@@ -360,6 +360,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertTrue(command["use_acp"])
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertTrue(command["automation_deliverables_v1"])
+        self.assertEqual(command["automation_task_name"], occurrence.task.name)
         self.assertEqual(command["automation_reference_time"], self.now.isoformat())
         self.assertEqual(command["tenant_uuid"], str(self.tenant.pk))
         self.assertEqual(command["loaded_mcps"], [])

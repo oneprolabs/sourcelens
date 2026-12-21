@@ -18,36 +18,44 @@ MAX_DELIVERABLE_FILES = 64
 AUTOMATION_FILE_TOOL = "save_automation_file"
 
 
-def build_automation_file_tool(resources, config):
-    """Allow a read-only automation to write only its own final text files."""
+def save_automation_output(resources, config, filename, data):
+    """Write a bounded final file in this Run's deliverables directory."""
 
     directory = resources.root.resolve() / DELIVERABLE_DIRECTORY
+    if (
+        filename.startswith(".")
+        or any(char in "/\\" or ord(char) < 32 for char in filename)
+        or len(filename.encode("utf-8")) > 255
+        or Path(filename).suffix.lower() not in {".md", ".html", ".txt", ".csv", ".json"}
+    ):
+        return {"ok": False, "error": "Use a plain filename ending in .md, .html, .txt, .csv or .json."}
+    if not data.strip() or len(data) > config.deliverable_max_bytes:
+        return {"ok": False, "error": "The file must have content and fit the attachment size limit."}
+    path = directory / filename
+    try:
+        if directory.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
+            return {"ok": False, "error": "The requested output path is unavailable."}
+        directory.mkdir(exist_ok=True)
+        if not path.exists() and len(list(directory.iterdir())) >= MAX_DELIVERABLE_FILES:
+            return {"ok": False, "error": "The run has reached its deliverable file limit."}
+        path.write_bytes(data)
+    except (OSError, ValueError):
+        return {"ok": False, "error": "The file could not be saved."}
+    return {"ok": True, "filename": filename}
+
+
+def build_automation_file_tool(resources, config, *, reserved_filename=None, rendered_html_only=False):
+    """Allow a read-only automation to save text files that do not require a renderer."""
 
     @tool(AUTOMATION_FILE_TOOL)
     def save_automation_file(filename: str, content: str) -> dict:
         """Save complete final Markdown, HTML, plain text, CSV, or JSON content as an automation deliverable."""
 
-        if (
-            filename.startswith(".")
-            or any(char in "/\\" or ord(char) < 32 for char in filename)
-            or len(filename.encode("utf-8")) > 255
-            or Path(filename).suffix.lower() not in {".md", ".html", ".txt", ".csv", ".json"}
+        if (reserved_filename and filename.casefold() == reserved_filename) or (
+            rendered_html_only and Path(filename).suffix.lower() == ".html"
         ):
-            return {"ok": False, "error": "Use a plain filename ending in .md, .html, .txt, .csv or .json."}
-        data = content.encode("utf-8")
-        if not content.strip() or len(data) > config.deliverable_max_bytes:
-            return {"ok": False, "error": "The file must have content and fit the attachment size limit."}
-        path = directory / filename
-        try:
-            if directory.is_symlink() or path.is_symlink() or (path.exists() and not path.is_file()):
-                return {"ok": False, "error": "The requested output path is unavailable."}
-            directory.mkdir(exist_ok=True)
-            if not path.exists() and len(list(directory.iterdir())) >= MAX_DELIVERABLE_FILES:
-                return {"ok": False, "error": "The run has reached its deliverable file limit."}
-            path.write_bytes(data)
-        except (OSError, ValueError):
-            return {"ok": False, "error": "The file could not be saved."}
-        return {"ok": True, "filename": filename}
+            return {"ok": False, "error": "Use the bound Skill's approved renderer for this file."}
+        return save_automation_output(resources, config, filename, content.encode("utf-8") if content.strip() else b"")
 
     save_automation_file.metadata = {"capability_family": "artifact_delivery"}
     return save_automation_file
@@ -56,7 +64,7 @@ def build_automation_file_tool(resources, config):
 class AutomaticDeliverables:
     """Stage only final output files, independently of model tool selection."""
 
-    def __init__(self, command, resources, config, emit_event=None, *, evidence=None):
+    def __init__(self, command, resources, config, emit_event=None, *, evidence=None, required_filename=None):
         from ..agent_tools import _build_deliverable_stager
 
         self.root = resources.root.resolve()
@@ -69,6 +77,7 @@ class AutomaticDeliverables:
         self.rejected_fingerprints = self.evidence.setdefault("_rejected_deliverable_fingerprints", {})
         self.config = config
         self.stage = _build_deliverable_stager(command, resources, config, emit_event)
+        self.required_filename = required_filename
         if not self.directory.exists() and not self.directory.is_symlink():
             self.directory.mkdir(exist_ok=True)
 
@@ -115,6 +124,9 @@ class AutomaticDeliverables:
         self.evidence["answer_artifacts"] = []
         try:
             files = self._files()
+            if self.required_filename and self.directory / self.required_filename not in files:
+                self.manifest.clear()
+                return [self._issue(f"Generate {self.required_filename} using the bound Skill's approved renderer.")]
             current = {path.relative_to(self.root).as_posix() for path in files}
             for path in list(self.manifest):
                 if path not in current:

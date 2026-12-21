@@ -44,8 +44,9 @@ Use the supplied capability and read-only data source labels as the available sc
 Do not invent sources, tools, permissions, or facts. If a prerequisite is missing or unavailable,
 instruct the assistant to report the gap and continue only where supported; never fabricate
 results or treat unavailable data as no changes. Define a brief outcome when there are no matches.
-For a requested report or file, require the assistant to call save_automation_file with the
-complete deliverable before summarizing, and to reference it only if saved. A status-only
+For a requested report or file, use the bound Skill's required renderer if the runtime offers it.
+For other deliverables, use save_automation_file with the complete file before summarizing.
+Reference the deliverable only after it is generated successfully. A status-only
 update can be a text reply. Notifications are handled by the schedule; do not instruct the
 assistant to contact recipients, change source data, or act outside its read-only scope."""
 
