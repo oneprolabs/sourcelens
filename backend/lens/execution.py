@@ -41,7 +41,6 @@ from .services import (
     build_loaded_skills,
     create_run_execution_snapshot,
     dispatch_run_to_lensnode,
-    execution_uses_acp,
     finish_lensnode_run,
     get_run_resume_deadline,
     release_undispatched_run_reservations,
@@ -399,9 +398,7 @@ def _lensnode_dispatch(state):
             if chatgpt_read_only:
                 if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
                     raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-                if locked.source != Run.Source.AUTOMATION or not (
-                    execution_uses_acp(execution) or testplanit_automation
-                ):
+                if locked.source != Run.Source.AUTOMATION:
                     execution.loaded_plugins = []
                     execution.loaded_skills = []
                     execution.loaded_mcps = []

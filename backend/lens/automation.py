@@ -157,7 +157,7 @@ def automation_testplanit_skill(task):
     }
 
 
-def validate_automation_assistant(tenant, assistant, *, testplanit=False):
+def validate_automation_assistant(tenant, assistant):
     """Return the authorized model and bindings for unattended execution."""
 
     if (
@@ -171,10 +171,7 @@ def validate_automation_assistant(tenant, assistant, *, testplanit=False):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
     if assistant.routing_mode != Assistant.Mode.DIRECT or (assistant.use_acp and not assistant.can_use_acp):
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if assistant.mcp_bindings.filter(enabled=True).exists() or (
-        not assistant.use_acp and not testplanit
-        and (assistant.plugin_bindings.exists() or assistant.skill_bindings.exists())
-    ):
+    if assistant.mcp_bindings.filter(enabled=True).exists():
         raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
@@ -194,7 +191,7 @@ def validate_automation_assistant(tenant, assistant, *, testplanit=False):
     return model_ref, bindings
 
 
-def build_automation_acp_resources(assistant):
+def build_automation_resources(assistant):
     """Freeze only tenant-bound read tools and Skill instructions, without Skill secrets."""
 
     plugins = build_loaded_plugins(assistant, freeze_scope=True)
@@ -254,7 +251,7 @@ def validate_automation_run(run):
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
             raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
     testplanit_skill = automation_testplanit_skill(task)
-    _, bindings = validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
+    _, bindings = validate_automation_assistant(task.tenant, task.assistant)
     principal = run.session.execution_principal
     if (
         run.tenant_id != task.tenant_id
@@ -284,8 +281,8 @@ def validate_automation_run(run):
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
     if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability, use_acp=use_acp):
         raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-    if use_acp:
-        plugins, skills = build_automation_acp_resources(task.assistant)
+    if not testplanit_skill:
+        plugins, skills = build_automation_resources(task.assistant)
         if runtime.loaded_plugins != plugins or runtime.loaded_skills != skills or runtime.loaded_mcps:
             raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     allowed = {(binding.datasource_id, binding.item_id) for binding in bindings}
@@ -318,7 +315,7 @@ def _start(execution):
             if task.assistant_id is not None:
                 task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
             testplanit_skill = automation_testplanit_skill(task)
-            validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
+            validate_automation_assistant(task.tenant, task.assistant)
             key = _execution_principal(task)
             if (
                 key.tenant_id != task.tenant_id

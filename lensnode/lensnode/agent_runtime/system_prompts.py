@@ -510,6 +510,25 @@ def _general_chat_system_prompt(
             "Do not claim to change source records. "
             if automation else "Do not claim to change records or create files. "
         )
+        skill_guidance = (
+            _general_chat_guidance(context_skill_contents or [])
+            if automation and context_skill_contents else ""
+        )
+        automation_guidance = ""
+        if automation:
+            automation_guidance = (
+                "\n\nThis is an unattended tenant automation. Read bound Skills for their "
+                "reporting instructions using read_skill_file. Use read_workspace_guide for "
+                "the bound workspace guide when available. When run_skill_script is offered, "
+                "use it for the approved renderer required by the bound Skill. Correct invalid "
+                "renderer inputs or report the failure; do not hand-write HTML to replace a "
+                "required renderer. Use save_automation_file for deliverables that do not "
+                "require a renderer. Do not call Skill APIs or ask for approval. The workspace "
+                "guide can be used directly; do not reread it or repeat completed lookups. Once "
+                "all requested files have been generated successfully, summarize the result and finish."
+            )
+            if command.get("automation_reference_time"):
+                automation_guidance += f" Scheduled time: {command['automation_reference_time']}."
         return (
             f"{_platform_safety_boundary()}\n"
             f"{language_requirement}\n\n"
@@ -524,7 +543,8 @@ def _general_chat_system_prompt(
             "answer directly. "
             f"{write_guidance}"
             "When citing a file you read, add [[source: <path>]] using its "
-            "path from the tool result; never invent a path.\n\n"
+            "path from the tool result; never invent a path."
+            f"{skill_guidance}{automation_guidance}\n\n"
             f"{_confidentiality_guidance()}"
         )
     if command.get("routing_mode") == "smart":

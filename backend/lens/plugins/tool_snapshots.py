@@ -60,7 +60,6 @@ def automation_connection_allowed(run, connection, scope_hash):
             assistant__tenant_id=run.tenant_id,
             assistant__is_enabled=True,
             assistant__status=Assistant.Status.ACTIVE,
-            assistant__use_acp=True,
             enabled=True,
         ).exists()
     )

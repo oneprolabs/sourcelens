@@ -2828,7 +2828,8 @@ def create_run_execution_snapshot(
         routing_assistant_uuids,
         routing_assistant_explicit,
     )
-    automation_acp = run.source == Run.Source.AUTOMATION and assistant.use_acp
+    automation = run.source == Run.Source.AUTOMATION
+    automation_acp = automation and assistant.use_acp
     if (
         (not chatgpt_read_only or automation_acp)
         and assistant.use_acp
@@ -2850,10 +2851,10 @@ def create_run_execution_snapshot(
     if chatgpt_read_only:
         runtime_snapshot["chatgpt_read_only_v1"] = True
         runtime_snapshot["subagents"] = []
-    if automation_acp:
-        from .automation import build_automation_acp_resources
+    if automation:
+        from .automation import build_automation_resources
 
-        loaded_plugins, loaded_skills = build_automation_acp_resources(assistant)
+        loaded_plugins, loaded_skills = build_automation_resources(assistant)
         runtime_snapshot["tool_budget"] = {"max_calls": min(runtime_snapshot["tool_budget"]["max_calls"] or 80, 80)}
     elif chatgpt_read_only:
         runtime_snapshot["tool_budget"] = {
@@ -2875,7 +2876,7 @@ def create_run_execution_snapshot(
             "lensnode": run.lensnode,
             "task": execution_task_for_capability(assistant.capability),
             "loaded_skills": loaded_skills,
-            "loaded_mcps": [] if chatgpt_read_only else build_loaded_mcps(assistant),
+            "loaded_mcps": [] if chatgpt_read_only or automation else build_loaded_mcps(assistant),
             "loaded_plugins": loaded_plugins,
             "agent_rounds": agent_rounds,
             "run_timeout_s": run_timeout_for_rounds(agent_rounds),
@@ -3565,6 +3566,8 @@ def dispatch_run_to_lensnode(
     automation = run.source == Run.Source.AUTOMATION
     testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
     acp_resources = use_acp and (execution.task == "general_chat" or automation)
+    if automation and execution.loaded_mcps:
+        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     if acp_resources and execution.loaded_mcps:
         raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
     if use_acp and chatgpt_read_only and not automation:
@@ -3760,9 +3763,9 @@ def dispatch_run_to_lensnode(
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
                 "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
-                    execution.loaded_skills, tenant_id=run.tenant_id if testplanit_automation else None,
+                    execution.loaded_skills, tenant_id=run.tenant_id if automation else None,
                 ),
-                "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(execution.loaded_mcps),
+                "loaded_mcps": [] if use_acp or automation else resolve_loaded_mcp_environment(execution.loaded_mcps),
                 "loaded_plugins": [] if use_acp and not acp_resources else execution.loaded_plugins,
                 "decision_gates": decision_gates,
                 "decision_analyses": decision_analyses,

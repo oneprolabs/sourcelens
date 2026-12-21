@@ -59,6 +59,12 @@ from ..plugin_tools import (
 )
 from ..runtime_modes import runtime_mode_for
 from .assembly import _agent_middleware, _fast_subagent
+from .automation_tools import (
+    automation_delivery_requirements,
+    automation_helper_tools,
+    automation_tool_names,
+    build_automation_tools,
+)
 from .builtin_decisions import build_decision_score_tool
 from .capabilities import CapabilityBoundaryMiddleware
 from .capability_protocol import CAPABILITY_FAMILIES
@@ -68,10 +74,8 @@ from .decision_policy import (
     build_decision_ranker,
 )
 from .deliverable import (
-    AUTOMATION_FILE_TOOL,
     AppendWriteDeduplicationMiddleware,
     AutomaticDeliverables,
-    build_automation_file_tool,
 )
 from .direct_answer import (
     _answer_general_chat_directly,
@@ -164,12 +168,18 @@ SCOPED_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspa
 CHATGPT_READ_ONLY_TOOLS = SCOPED_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
 
 
-def _read_only_tools(command):
-    """Give automations one output tool without changing the ChatGPT allowlist."""
+def _read_only_tools(state):
+    """Give automations their authorized tools without changing the ChatGPT allowlist."""
 
-    if command.get("automation_deliverables_v1") is True:
-        return CHATGPT_READ_ONLY_TOOLS | {AUTOMATION_FILE_TOOL}
-    return CHATGPT_READ_ONLY_TOOLS
+    command = state.command
+    if command.get("automation_deliverables_v1") is not True:
+        return CHATGPT_READ_ONLY_TOOLS
+    return CHATGPT_READ_ONLY_TOOLS | automation_tool_names(
+        command,
+        getattr(state, "resources", None),
+        getattr(state, "plugin_tools", ()),
+        getattr(state, "agent_extensions", None),
+    )
 
 
 def _model_decision_policy():
@@ -1198,7 +1208,13 @@ class LensDeepAgentRuntime:
             agent_extensions=state.agent_extensions,
         )
         state.tools.extend(state.plugin_tools)
-        state.tools.extend(state.agent_extensions.tools)
+        if (
+            state.command.get("chatgpt_read_only_v1") is True
+            and state.command.get("automation_deliverables_v1") is True
+        ):
+            state.tools.extend(automation_helper_tools(state.agent_extensions))
+        else:
+            state.tools.extend(state.agent_extensions.tools)
         state.decision_policy = build_decision_policy(
             state.command,
             self.config,
@@ -1328,7 +1344,7 @@ class LensDeepAgentRuntime:
         if chatgpt_read_only:
             tools = [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
             if state.command.get("automation_deliverables_v1") is True:
-                tools.append(build_automation_file_tool(state.resources, self.config))
+                tools.extend(build_automation_tools(state.resources, self.config, state.command))
         return tools
 
     def _apply_execution_extensions(self, state, decision):
@@ -1368,7 +1384,7 @@ class LensDeepAgentRuntime:
                 state.capability_middleware = CapabilityBoundaryMiddleware(
                     emit_event=state.emit_agent_event,
                     required_capabilities=[],
-                    allowed_tools=_read_only_tools(state.command),
+                    allowed_tools=_read_only_tools(state),
                     on_state_change=state.persist_execution_state,
                     max_tool_calls=getattr(state, "tool_call_budget", 20) or 20,
                 )
@@ -1591,7 +1607,7 @@ class LensDeepAgentRuntime:
             emit_event=state.emit_agent_event,
             required_capabilities=state.required_capabilities,
             allowed_tools=(
-                _read_only_tools(state.command)
+                _read_only_tools(state)
                 if state.command.get("chatgpt_read_only_v1") is True else None
             ),
             require_initial_plan=(
@@ -1626,8 +1642,12 @@ class LensDeepAgentRuntime:
     def _build_agent(self, state):
         """Build the Deep Agents graph and configure its checkpoint."""
 
+        required_filename = None
+        if state.command.get("automation_deliverables_v1") is True:
+            _, required_filename = automation_delivery_requirements(state.resources, state.command)
         state.deliverable_collector = AutomaticDeliverables(
             state.command, state.resources, self.config, state.emit_agent_event, evidence=state.runtime_evidence,
+            required_filename=required_filename,
         )
         state.trace_middleware = (
             TraceObservationMiddleware(

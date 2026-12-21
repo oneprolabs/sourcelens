@@ -12,7 +12,7 @@ from time import monotonic
 from types import SimpleNamespace
 from uuid import uuid4
 
-from langchain.tools import ToolRuntime, tool
+from langchain.tools import ToolRuntime
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.messages import ToolMessage
 
@@ -22,15 +22,15 @@ from .acp_poc.codex import codex_env
 from .acp_poc.diagnostics import ACPFailure, log_failure
 from .acp_poc.workspace_tools import SOURCE_TOOLS, SourceWorkspace
 from .agent_tools import build_general_chat_tools
-from .agent_runtime.automation_report import (
-    FILENAME as ENGINEERING_REPORT_FILENAME,
-    bound_report_skill,
-    build_automation_report_tool,
-    requires_engineering_report,
+from .agent_runtime.automation_tools import (
+    automation_artifact_tools,
+    automation_delivery_requirements,
+    automation_helper_tools,
+    build_skill_tools,
 )
 from .agent_runtime.capabilities import CapabilityBoundaryMiddleware
 from .agent_runtime.decision_policy import build_decision_policy
-from .agent_runtime.deliverable import AutomaticDeliverables, build_automation_file_tool
+from .agent_runtime.deliverable import AutomaticDeliverables
 from .agent_runtime.evidence_gate import _review_status
 from .agent_runtime.limits import resolve_tool_call_budget
 from .agent_runtime.outcomes import _finalize_runtime_outcome
@@ -40,7 +40,6 @@ from .plugin_tools import build_plugin_tools
 from .runtime_resources import cleanup_runtime_resources, prepare_runtime_resources
 from .session_datasources import materialize_datasources
 from .tls import create_config_ssl_context
-from .tool_evidence import ToolEvidenceExtension
 
 SOURCE_GUIDANCE = (
     "Use only list_source_files and read_source_file to inspect the selected sources. "
@@ -107,29 +106,7 @@ def prepare_acp_tools(
         tools = []
     else:
         tools = build_general_chat_tools(command, resources, config, emit_event=emit_event, http_client=http_client)
-    skill_workspace = SourceWorkspace({
-        "target_dirs": [
-            {"name": Path(path).name, "path": str(resources.root / path)} for path in resources.skill_paths
-        ],
-    })
-
-    @tool("read_skill_file")
-    def read_skill_file(path: str, start_line: int = 1) -> str:
-        """Read a bound Skill file, for example /skills/engineering-report/OUTPUT_FORMAT.md."""
-        if path.startswith("/skills/"):
-            path = path[len("/skills/"):]
-        elif path.startswith("skills/"):
-            path = path[len("skills/"):]
-        return skill_workspace.call("read_source_file", json.dumps({"path": path, "start_line": start_line}))
-
-    tools.append(read_skill_file)
-    if command.get("workspace_guide"):
-        @tool("read_workspace_guide")
-        def read_workspace_guide() -> str:
-            """Read the assistant's bound workspace guide and observation scope."""
-            return str(command["workspace_guide"])
-
-        tools.append(read_workspace_guide)
+    tools.extend(build_skill_tools(resources, command))
     if extensions is None:
         extensions = prepare_agent_extensions(
             command, config.workspace_path, skills=resources.context_skill_contents,
@@ -140,26 +117,9 @@ def prepare_acp_tools(
             command, config, http_client, emit_event=emit_event,
             plugin_http_pool=plugin_http_pool, agent_extensions=extensions, on_provider_response=on_provider_response,
         )
-    helpers = extensions.tools
-    if automation:
-        helpers = tuple(
-            reader
-            for extension in extensions.extensions
-            if type(extension) is ToolEvidenceExtension
-            for reader in extension.tools
-        )
+    helpers = automation_helper_tools(extensions) if automation else extensions.tools
     tools = [*tools, *plugin_tools, *helpers]
-    artifact_tools = []
-    if automation:
-        report_skill = bound_report_skill(resources)
-        required_report = requires_engineering_report(command, report_skill)
-        artifact_tools.append(build_automation_file_tool(
-            resources, config,
-            reserved_filename=ENGINEERING_REPORT_FILENAME if report_skill else None,
-            rendered_html_only=required_report,
-        ))
-        if report_skill:
-            artifact_tools.append(build_automation_report_tool(resources, config, report_skill))
+    artifact_tools = automation_artifact_tools(resources, config, command) if automation else []
     extensions.validate_tool_names([*tools, *artifact_tools])
     policy = extensions.apply_policy({"route": "plan_execute", "evidence_requirement": "none"}, tools)
     tools = extensions.filter_tools(tools)
@@ -442,10 +402,12 @@ class LensACPRuntime:
                             loop.call_soon_threadsafe(on_activity)
 
                     evidence = {}
-                    required_report = automation and requires_engineering_report(command, bound_report_skill(resources))
+                    _, required_filename = (
+                        automation_delivery_requirements(resources, command) if automation else (None, None)
+                    )
                     collector = AutomaticDeliverables(
                         scoped_command, resources, self.config, evidence=evidence,
-                        required_filename=ENGINEERING_REPORT_FILENAME if required_report else None,
+                        required_filename=required_filename,
                     )
                     capabilities = CapabilityBoundaryMiddleware(required_capabilities=[])
                     tools, extensions, policy = await asyncio.to_thread(
