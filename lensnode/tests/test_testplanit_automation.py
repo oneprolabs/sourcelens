@@ -48,6 +48,7 @@ def job(monkeypatch, tmp_path):
     data = archive.getvalue()
     digest = hashlib.sha256(data).hexdigest()
     monkeypatch.setattr(runner, "PACKAGE_HASH", digest)
+    monkeypatch.setattr(runner, "PACKAGE_TREE_HASH", runner._package_tree_hash(data))
     monkeypatch.setattr(runner, "_download_skill_package", lambda *_: data)
     monkeypatch.setenv("LENS_TESTPLANIT_AUTOMATION_ORIGIN", "https://testplanit.example")
     monkeypatch.delenv("LENS_TESTPLANIT_GITHUB_PROXY", raising=False)
@@ -102,7 +103,22 @@ def test_unapproved_job_cannot_produce_deliverables(job, mode, monkeypatch):
     elif mode == "unprotected":
         command.pop("admission_id")
     else:
-        monkeypatch.setattr(runner, "_download_skill_package", lambda *_: b"unapproved bundle")
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("SKILL.md", "# Fixture")
+            bundle.writestr("scripts/generate_daily_reports.py", ENTRYPOINT + "\nraise SystemExit(1)")
+        monkeypatch.setattr(runner, "_download_skill_package", lambda *_: archive.getvalue())
     with pytest.raises(runner.TestPlanItAutomationError, match="AUTOMATION_TOOL_GRANT_REQUIRED"):
         run_job(job)
     assert not files
+
+
+def test_repacking_does_not_change_the_content_fingerprint():
+    packed = []
+    for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", compression) as archive:
+            archive.writestr("skill/script.py", ENTRYPOINT)
+        packed.append(stream.getvalue())
+    assert packed[0] != packed[1]
+    assert runner._package_tree_hash(packed[0]) == runner._package_tree_hash(packed[1])

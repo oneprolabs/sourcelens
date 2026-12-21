@@ -2,12 +2,14 @@
 
 import asyncio
 import hashlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +21,7 @@ from .deliverable import MAX_DELIVERABLE_FILES, AutomaticDeliverables
 
 PACKAGE = "testplanit-quality-dashboard"
 PACKAGE_HASH = "c16d79433f048ae3727b4e215af5e1d7f617417af026dd2bf563ea93bb23470e"
+PACKAGE_TREE_HASH = "9d2913e89aab6014b6b2235e5afd09c6a686be3aa37ecdd0cbceec25bac03b05"
 DASHBOARD = "00-testplanit-dashboard.html"
 MANIFEST = "daily-report-manifest.json"
 ORIGINS = {"TESTPLANIT_URL": "LENS_TESTPLANIT_AUTOMATION_ORIGIN", "JIRA_URL": "LENS_TESTPLANIT_JIRA_ORIGIN"}
@@ -57,6 +60,21 @@ def testplanit_automation_available():
     """Advertise support only when an operator has configured a trusted origin."""
 
     return _origin(os.environ.get(ORIGINS["TESTPLANIT_URL"])) is not None
+
+
+def _package_tree_hash(data):
+    """Hash exact names and contents; the API repacks the stored files as a ZIP."""
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        entries = archive.infolist()
+        if len(entries) > 64 or sum(entry.file_size for entry in entries) > 2 * 1024 * 1024:
+            raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+        files = sorted(
+            (entry.filename, hashlib.sha256(archive.read(entry)).hexdigest())
+            for entry in entries if not entry.is_dir()
+        )
+    payload = json.dumps(files, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _report_environment(values):
@@ -129,7 +147,7 @@ def _collect_report(config, command, cancel_event, on_activity, emit_progress):
         data = _download_skill_package(config, skills[0])
         if cancel_event.is_set():
             raise TestPlanItAutomationError("AUTOMATION_TESTPLANIT_FAILED")
-        if hashlib.sha256(data).hexdigest() != PACKAGE_HASH:
+        if _package_tree_hash(data) != PACKAGE_TREE_HASH:
             raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
         root_dir = TenantPaths.for_config(config).runtime
         root_dir.mkdir(parents=True, exist_ok=True)
