@@ -5,6 +5,7 @@ const LENSNODE_ERROR_KEYS = {
   ASSISTANT_DISABLED: 'assistantDisabled',
   LENSNODE_REQUIRED: 'required',
   ACP_RUNTIME_UNAVAILABLE: 'acpUnavailable',
+  RUNTIME_CONNECTION_UNAVAILABLE: 'runtimeConnectionUnavailable',
   ACP_RUNTIME_FAILED: 'acpFailed',
   ACP_ATTACHMENTS_UNSUPPORTED: 'acpAttachmentsUnsupported',
   ACP_MODEL_REQUIRED: 'acpModelRequired',

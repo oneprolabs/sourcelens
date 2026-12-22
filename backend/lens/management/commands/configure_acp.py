@@ -6,6 +6,7 @@ from django.db import transaction
 from lens.acp_rollout import lock_acp_opt_in
 from lens.models import Assistant, EvaluationRun, Run, RunExecution
 from lens.runtime_capabilities import SNAPSHOT_KEY, lock_runtime_rollout
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY
 
 
 class Command(BaseCommand):
@@ -39,6 +40,20 @@ class Command(BaseCommand):
                 raise CommandError("Cancel unfinished versioned agent evaluation batches before rolling back.")
             if Assistant.objects.filter(use_acp=True).exists():
                 raise CommandError("Turn off ACP on all assistants before rolling back.")
+            if Assistant.objects.filter(runtime_connection__isnull=False).exists():
+                raise CommandError("Remove managed runtime connections from assistants before rolling back.")
+            if RunExecution.objects.filter(
+                **{f"runtime_snapshot__{CONNECTION_SNAPSHOT_KEY}__managed": True},
+                run__status__in=[
+                    Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING, Run.Status.AWAITING_USER_INPUT,
+                ],
+            ).exists():
+                raise CommandError("Wait for managed runtime Runs to finish or cancel them before rolling back.")
+            if EvaluationRun.objects.filter(
+                **{f"config_snapshot__{CONNECTION_SNAPSHOT_KEY}__managed": True},
+                status__in=[EvaluationRun.Status.QUEUED, EvaluationRun.Status.RUNNING, EvaluationRun.Status.PAUSED],
+            ).exists():
+                raise CommandError("Cancel unfinished managed runtime evaluation batches before rolling back.")
             if RunExecution.objects.filter(
                 runtime_snapshot__use_acp=True,
                 run__status__in=[

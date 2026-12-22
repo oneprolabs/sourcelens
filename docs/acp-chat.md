@@ -1,14 +1,19 @@
 # Codex runtime
 
-New tenant assistants use Codex when the deployment allows new opt-ins and a
-compatible LensNode is available. Other new assistants use Deep Agents.
-Existing assistants keep their saved runtime.
+In **Connections → Runtime connections**, tenant administrators can create
+named connections for the Codex ACP and Deep Agents runtime plugins. Let the
+platform choose a compatible LensNode or pin an ordinary LensNode authorized
+for the tenant. A pinned node must also satisfy the assistant's existing
+node, data placement, and execution requirements.
 
-Tenant administrators can select **Codex** or **Deep Agents** under
+Select a built-in or configured runtime connection when creating an assistant,
+or change it under
 **Assistant management → Assistant details → Runtime configuration → Execution mode**.
-Codex is available for every assistant regardless of visibility, capability,
-routing mode, model selection, or bound tools. Changes take effect for new
-Runs; submitted Runs retain their selected runtime.
+The creation form starts with Deep Agents. Existing assistants keep their
+saved runtime. The model defaults to the tenant model; choose an override in
+**Advanced settings**. Submitted Runs and evaluation batches keep their
+connection version, fixed target (if any), and model source. Disabling a
+connection blocks new Runs, new batches, and retries.
 
 ## LensNode setup
 
@@ -55,17 +60,19 @@ prompts, model replies, tool arguments, attachment paths, or adapter stderr.
 
 ## Assistant evaluation
 
-New evaluation batches freeze the assistant's runtime when launched. ACP cases
-run on any ACP-capable node within the configured evaluation pool and keep that
-runtime on retry. If no suitable ACP node is available, pending ACP cases wait
-for a compatible node. They never switch to Deep Agents.
+New evaluation batches freeze the assistant's runtime and connection when
+launched. Cases use a node in the configured evaluation pool that matches the
+frozen runtime and any fixed target. If none is available, pending cases wait.
+They keep their runtime and target constraints on retry.
 
 ## Personal Codex subscriptions
 
-**Codex ACP** defaults to the platform gateway. In the assistant's **Advanced
-settings → Model source**, its owner can select **Personal subscription** once a
-personal LensNode reports a ChatGPT login. Switch back to restore the platform
-configuration. The personal option is for private, unshared text chat owned by
+**Codex ACP** defaults to the platform gateway. When its runtime connection
+allows personal subscriptions, the assistant's owner can select **Personal
+subscription** under **Advanced settings → Model source** once their personal
+LensNode reports a ChatGPT login. The connection's platform LensNode applies
+only to gateway Runs. Switch back to restore the platform configuration. The
+personal option is for private, unshared text chat owned by
 the signed-in tenant member. Attachments, bound tools, evaluation, automation,
 and answer sharing are unavailable in that mode. Codex manages reasoning and
 model limits; the platform's thinking and execution budget settings remain
@@ -115,8 +122,9 @@ dedicated; use a separate node for platform gateway work.
 
 ## Blue/green deployment and rollback
 
-On the blue/green stack, new ACP opt-ins start disabled. Once the release is
-active and the previous API color has been retired, allow opt-ins:
+Apply migration `lens.0080_runtime_connections` before using managed runtime
+connections. On the blue/green stack, retire the previous API color before
+binding assistants to managed connections. To allow new ACP opt-ins, run:
 
 ```sh
 scripts/sourcelensctl.sh enable-acp
@@ -127,11 +135,13 @@ configure_acp pause` on the active color to block new opt-ins and personal
 subscription Runs. If versioned platform Runs were enabled, run
 `python manage.py configure_agent_runtimes pause` there as well. Turn off ACP
 on every assistant, and let all submitted ACP Runs finish or cancel them.
-Cancel any unfinished ACP evaluation batches.
+Switch assistants using managed connections to the built-in Deep Agents
+connection. Drain or cancel active managed connection Runs, and cancel any
+unfinished ACP or managed connection evaluation batches.
 If an archived assistant has ACP enabled, restore it, turn off ACP, then
 archive it again. Run `scripts/sourcelensctl.sh rollback`. It
 checks the shared database before switching traffic and refuses to proceed if
-ACP assistants or unfinished ACP Runs remain, or if the check cannot complete.
+ACP or managed runtime bindings or unfinished Runs remain, or if the check cannot complete.
 The check keeps opt-ins paused through the switch. To allow them again after a
 rollback has been abandoned or a compatible release is active, retire any
 previous API color first, then run `scripts/sourcelensctl.sh enable-acp`.

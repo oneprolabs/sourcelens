@@ -99,6 +99,22 @@ export async function listAssistantRuntimeConnections() {
   return unwrapResponse(await api.get('/lens/assistants/runtime-connections/'))
 }
 
+const runtimeConnectionsPath = '/lens/admin/runtime-connections/'
+
+export async function listRuntimeConnections() {
+  return unwrapList(unwrapResponse(await api.get(runtimeConnectionsPath)))
+}
+
+export async function listRuntimeConnectionTargets() {
+  return unwrapResponse(await api.get(`${runtimeConnectionsPath}targets/`))
+}
+
+export async function saveRuntimeConnection(uuid, payload) {
+  return unwrapResponse(await (uuid
+    ? api.patch(`${runtimeConnectionsPath}${uuid}/`, payload)
+    : api.post(runtimeConnectionsPath, payload)))
+}
+
 export async function replaceAssistantModels(payload) {
   const response = await api.post('/lens/assistants/replace-model/', payload)
   return unwrapResponse(response)

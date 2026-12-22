@@ -81,9 +81,14 @@ class AssistantManagementTests(TestCase):
         self.assertNotIn("api_key", str(response.data))
         self.assertIsNone(self.client.get(url).data["results"][0]["management_checks"])
 
-    def test_optional_models_and_automatic_node_do_not_report_missing_configuration(self):
-        """Skip optional slots and avoid inferring automatic node readiness."""
+    def test_management_checks_accept_an_inherited_model_and_automatic_node(self):
+        """Only report a missing primary model when the tenant has no eligible fallback."""
         Assistant.objects.filter(pk=self.rows[0].pk).update(lensnode=None, agent_model_ref=None)
+        rows = self.client.get("/api/lens/assistants/", {"managed": "true"}).data["results"]
+        row = next(item for item in rows if item["uuid"] == str(self.rows[0].uuid))
+        self.assertEqual(row["management_checks"]["issues"], [])
+
+        LLMConfig.objects.filter(pk=self.model.pk).update(is_active=False)
         rows = self.client.get("/api/lens/assistants/", {"managed": "true"}).data["results"]
         row = next(item for item in rows if item["uuid"] == str(self.rows[0].uuid))
         self.assertEqual(row["management_checks"]["issues"], [{"code": "model_missing", "field": "agent_model_ref"}])

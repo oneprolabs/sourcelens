@@ -1056,6 +1056,7 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     use_acp = serializers.BooleanField(read_only=True)
     runtime_connection_ref = RuntimeConnectionField()
+    runtime_connection_name = serializers.CharField(source="runtime_connection.name", read_only=True, default=None)
     runtime_model_mode = serializers.ChoiceField(choices=MODEL_MODES, required=False)
 
     class Meta:
@@ -1085,6 +1086,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             "deep_thinking",
             "use_acp",
             "runtime_connection_ref",
+            "runtime_connection_name",
             "runtime_model_mode",
             "token_budget_profile",
             "max_concurrency",
@@ -1166,7 +1168,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
         tenant_id = getattr(tenant, "pk", None)
-        if assistant.lensnode_id:
+        if assistant.lensnode_id or assistant.runtime_connection_id:
             return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
         cache = getattr(self, "_document_capability_cache", None)
         if cache is None:
@@ -1997,7 +1999,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             require_member_authority(request, tenant)
             validated_data["owner_user"] = request.user
         explicit_connection = "use_acp" in validated_data
-        validate_connection_change(validated_data)
+        validate_connection_change(validated_data, tenant=tenant)
         validate_model_mode(validated_data, request=request, tenant=tenant, access_grants=access_grants)
         assistant = Assistant.objects.create(**validated_data)
         replace_datasource_bindings(assistant, datasource_bindings)
@@ -2029,7 +2031,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         """Update assistant and optional bindings."""
 
         instance = Assistant.objects.select_for_update().get(pk=instance.pk)
-        validate_connection_change(validated_data, was_enabled=instance.use_acp)
+        validate_connection_change(validated_data, assistant=instance)
         validate_model_mode(
             validated_data, request=self.context.get("request"), assistant=instance,
             access_grants=validated_data.get("access_grants"),

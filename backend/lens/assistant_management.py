@@ -114,9 +114,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
         )
     }
     fields = ("agent_model_ref", "decision_model_ref", "multimodal_model_ref")
-    inherited_agent = (
-        default_model_ref(tenant) if any(row.use_acp and not row.agent_model_ref for row in assistants) else None
-    )
+    inherited_agent = default_model_ref(tenant) if any(not row.agent_model_ref for row in assistants) else None
     refs = {getattr(row, field) for row in assistants for field in fields if getattr(row, field)}
     models = {
         row["uuid"]: row
@@ -130,8 +128,10 @@ def management_checks(assistants, tenant, *, include_usage=False):
         for field in fields:
             ref = getattr(assistant, field)
             if not ref:
-                if field == "agent_model_ref" and assistant.runtime_model_mode == "platform_managed" and not (
-                    assistant.use_acp and inherited_agent
+                if (
+                    field == "agent_model_ref"
+                    and assistant.runtime_model_mode == "platform_managed"
+                    and not inherited_agent
                 ):
                     issues.append({"code": "model_missing", "field": field})
                 continue

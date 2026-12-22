@@ -12,11 +12,13 @@
       </div>
       <div class="assistant-runtime-grid">
         <AssistantRuntimeConnectionSelect
-          v-model="draft.runtime_connection_ref"
+          :model-value="draft.runtime_connection_ref"
+          :connection-name="assistant.runtime_connection_name || ''"
           :model-source="draft.runtime_model_mode"
           variant="unstyled"
           :connections="connections"
           :disabled="locked || loadingConnections"
+          @update:model-value="selectConnection"
         />
       </div>
       <div
@@ -32,19 +34,12 @@
     </section>
 
     <section class="detail-panel">
-      <component
-        :is="draft.runtime_connection_ref ? 'details' : 'div'"
-        class="assistant-runtime-other"
-      >
-        <summary v-if="draft.runtime_connection_ref">
+      <details class="assistant-runtime-other">
+        <summary>
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
         </summary>
-        <div v-else class="detail-panel-heading">
-          <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
-        </div>
         <div class="assistant-runtime-grid">
           <AssistantRuntimeModelSource
-            v-if="draft.runtime_connection_ref"
             v-model="draft.runtime_model_mode"
             variant="unstyled"
             :connection-ref="draft.runtime_connection_ref"
@@ -119,7 +114,7 @@
         <p v-if="!personal" :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
           {{ t('lensAdmin.executionBudgetHint') }}
         </p>
-      </component>
+      </details>
     </section>
 
     <section class="detail-panel">
@@ -128,9 +123,9 @@
       </div>
       <div class="assistant-runtime-node">
         <Server :size="16" aria-hidden="true" />
-        <span>{{ personal ? t('lensAdmin.assistantRuntime.personalNode') : lensnodeName }}</span>
+        <span>{{ personal ? t('lensAdmin.assistantRuntime.personalNode') : connectionNode || lensnodeName }}</span>
         <span
-          v-if="!personal && nodeState"
+          v-if="!personal && !connectionNode && nodeState"
           class="assistant-runtime-node-state"
           :data-online="nodeState === 'online'"
         >
@@ -224,6 +219,9 @@ const locked = computed(
 const personal = computed(
   () => Boolean(draft.value.runtime_connection_ref) && draft.value.runtime_model_mode === 'instance_managed'
 )
+const connectionNode = computed(() =>
+  connections.value.find(({ ref }) => ref === draft.value.runtime_connection_ref)?.lensnode_name
+)
 const missingModel = computed(
   () =>
     baseline.value.agent_model_ref &&
@@ -254,7 +252,7 @@ function reset(assistant) {
   baseline.value = {
     agent_model_ref: assistant.agent_model_ref || '',
     deep_thinking: assistant.deep_thinking ? 'deep' : 'standard',
-    runtime_connection_ref: assistant.runtime_connection_ref || '',
+    runtime_connection_ref: assistant.runtime_connection_ref || (assistant.use_acp ? 'codex-local' : 'deep-agents-local'),
     runtime_model_mode: assistant.runtime_model_mode || 'platform_managed',
     ...Object.fromEntries(
       budgetFields.map((key) => [
@@ -377,9 +375,13 @@ watch(
   },
   { immediate: true }
 )
-watch(() => draft.value.runtime_connection_ref, (ref) => {
-  if (!ref && draft.value.runtime_model_mode) draft.value.runtime_model_mode = 'platform_managed'
-})
+function selectConnection(ref) {
+  draft.value.runtime_connection_ref = ref
+  const connection = connections.value.find((item) => item.ref === ref)
+  if (!connection?.allowed_model_modes?.includes(draft.value.runtime_model_mode)) {
+    draft.value.runtime_model_mode = 'platform_managed'
+  }
+}
 watch(personal, (enabled) => {
   if (!enabled && props.active) loadModels()
 })

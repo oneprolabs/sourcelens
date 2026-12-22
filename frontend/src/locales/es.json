@@ -178,6 +178,7 @@
   },
   "lensNodeErrors": {
     "acpUnavailable": "El entorno de ejecución de este asistente no está disponible. Pide al administrador que revise su configuración.",
+    "runtimeConnectionUnavailable": "La conexión está deshabilitada o su LensNode no está disponible. Pide a un administrador que revise la conexión.",
     "acpFailed": "El asistente no pudo completar la respuesta. Vuelve a intentarlo o contacta con el administrador.",
     "acpAttachmentsUnsupported": "El modo de ejecución de este asistente solo admite texto. Retira los documentos o las imágenes y vuelve a intentarlo.",
     "acpSubscriptionUnavailable": "Conecta y autoriza tu LensNode personal o cambia a la pasarela de la plataforma para iniciar una nueva solicitud.",

@@ -65,7 +65,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
         if assistant.updated_at != validated_data.pop("updated_at"):
             raise StaleAssistantBatch()
         validate_connection_change(
-            validated_data, was_enabled=assistant.use_acp,
+            validated_data, assistant=assistant,
             field="use_acp" if "use_acp" in self.initial_data else "runtime_connection_ref",
         )
         validate_model_mode(validated_data, request=self.context["request"], assistant=assistant)
@@ -90,7 +90,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
                 except ValueError as exc:
                     raise serializers.ValidationError({name: str(exc)}) from exc
             setattr(assistant, name, value)
-            changes.append(name)
+            changes.append("runtime_connection_ref" if name == "runtime_connection_id" else name)
             fields.add(name)
         if not changes:
             return assistant

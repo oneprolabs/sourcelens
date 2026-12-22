@@ -99,14 +99,14 @@
         />
       </FormRow>
       <AssistantRuntimeConnectionSelect
-        v-if="runtimeConnections.length || form.runtime_connection_ref"
         :model-value="form.runtime_connection_ref"
+        :connection-name="form.runtime_connection_name"
         :model-source="form.runtime_model_mode"
         :connections="runtimeConnections"
         :disabled="formResourcesLoading"
-        @update:model-value="selectQuickConnection"
+        @update:model-value="selectConnection"
       />
-      <details v-if="form.runtime_connection_ref" class="space-y-3">
+      <details class="space-y-3">
         <summary class="cursor-pointer text-sm font-medium">
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
         </summary>
@@ -352,24 +352,20 @@
             </p>
           </FormRow>
           <AssistantRuntimeConnectionSelect
-            v-if="runtimeConnections.length || form.runtime_connection_ref"
-            v-model="form.runtime_connection_ref"
+            :model-value="form.runtime_connection_ref"
+            :connection-name="form.runtime_connection_name"
+            @update:model-value="selectConnection"
             :model-source="form.runtime_model_mode"
             :connections="runtimeConnections"
             :disabled="formResourcesLoading"
           />
-          <component
-            :is="form.runtime_connection_ref ? 'details' : 'div'"
-            class="space-y-4"
-          >
+          <details class="space-y-4">
             <summary
-              v-if="form.runtime_connection_ref"
               class="cursor-pointer text-sm font-medium"
             >
               {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
             </summary>
             <AssistantRuntimeModelSource
-              v-if="form.runtime_connection_ref"
               v-model="form.runtime_model_mode"
               :connection-ref="form.runtime_connection_ref"
               :connections="runtimeConnections"
@@ -378,24 +374,14 @@
             />
             <FormRow
               v-if="!personalSubscription"
-              :label="
-                t('lensAdmin.fields.agentModel') +
-                (form.runtime_connection_ref ? '' : ' *')
-              "
+              :label="t('lensAdmin.fields.agentModel')"
             >
               <BaseSelect
                 v-model="form.agent_model_ref"
-                :required="!form.runtime_connection_ref"
                 :disabled="formResourcesLoading"
               >
                 <option value="">
-                  {{
-                    t(
-                      form.runtime_connection_ref
-                        ? 'lensAdmin.assistantRuntime.defaultModel'
-                        : 'lensAdmin.placeholders.selectModel'
-                    )
-                  }}
+                  {{ t('lensAdmin.assistantRuntime.defaultModel') }}
                 </option>
                 <option
                   v-for="c in chatModelOptions"
@@ -624,7 +610,7 @@
                 </div>
               </div>
             </FormRow>
-          </component>
+          </details>
           <FormRow
             v-if="mode === 'edit'"
             :label="t('lensAdmin.fields.maxConcurrency')"
@@ -2620,11 +2606,7 @@ const wizardStepsMeta = computed(() => {
     {
       key: 'basic',
       title: t('lensAdmin.wizard.step1Title'),
-      description: t(
-        props.form.runtime_connection_ref
-          ? 'lensAdmin.wizard.step1AcpDesc'
-          : 'lensAdmin.wizard.step1Desc'
-      )
+      description: t('lensAdmin.wizard.step1RuntimeDesc')
     }
   ]
   if (isSmartMode.value || requiresWorkspace.value) {
@@ -2679,7 +2661,7 @@ const basicConfigurationComplete = computed(
     slugPattern.test(canonicalSlug.value) &&
     canonicalSlug.value.length <= slugMaxLength &&
     (personalSubscription.value ||
-      (props.form.runtime_connection_ref && !props.form.agent_model_ref) ||
+      !props.form.agent_model_ref ||
       chatModelOptions.value.some(
         (model) => model.uuid === props.form.agent_model_ref
       ))
@@ -2748,11 +2730,7 @@ const quickModelLabel = computed(() => {
   )
   return model
     ? formatLLMConfigLabel(model)
-    : t(
-        props.form.runtime_connection_ref
-          ? 'lensAdmin.assistantRuntime.defaultModel'
-          : 'lensAdmin.creation.needsModel'
-      )
+    : t('lensAdmin.assistantRuntime.defaultModel')
 })
 const canSaveAssistant = computed(
   () =>
@@ -2773,9 +2751,12 @@ const canSaveAssistant = computed(
         )))
 )
 
-function selectQuickConnection(ref) {
+function selectConnection(ref) {
   props.form.runtime_connection_ref = ref
-  props.form.agent_model_ref = ref ? '' : chatModelOptions.value[0]?.uuid || ''
+  const connection = props.runtimeConnections.find((item) => item.ref === ref)
+  if (!connection?.allowed_model_modes?.includes(props.form.runtime_model_mode)) {
+    props.form.runtime_model_mode = 'platform_managed'
+  }
 }
 
 function selectAssistantType(type, quick = false) {
@@ -2795,14 +2776,6 @@ function selectAssistantType(type, quick = false) {
   typePickerOpen.value = false
   if (quickCreate.value) {
     props.form.slug ||= `assistant-${generateUUID()}`
-    if (
-      !props.form.runtime_connection_ref &&
-      !chatModelOptions.value.some(
-        (model) => model.uuid === props.form.agent_model_ref
-      )
-    ) {
-      props.form.agent_model_ref = chatModelOptions.value[0]?.uuid || ''
-    }
     props.form.visibility = 'private'
     props.form.access_group_ids = []
     props.form.access_user_ids = []
@@ -2951,20 +2924,6 @@ function submitAssistant(advance = false) {
   if (canSaveAssistant.value) emit('save', advance)
 }
 
-watch(
-  () => props.llmConfigOptions,
-  () => {
-    if (
-      quickCreate.value &&
-      !props.form.runtime_connection_ref &&
-      !props.form.agent_model_ref &&
-      !props.saving
-    ) {
-      props.form.agent_model_ref = chatModelOptions.value[0]?.uuid || ''
-    }
-  }
-)
-
 const datasourceSearch = ref('')
 const knowledgePicker = ref(null)
 const selectedDatasourceCount = computed(
@@ -3028,10 +2987,6 @@ const subscriptionEligible = computed(
     !props.form.access_user_ids?.length &&
     !props.form.access_group_ids?.length
 )
-
-watch(() => props.form.runtime_connection_ref, (ref) => {
-  if (!ref) props.form.runtime_model_mode = 'platform_managed'
-})
 
 watch(
   () => props.form.mode,

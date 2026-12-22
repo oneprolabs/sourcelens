@@ -264,6 +264,26 @@ class AssistantQuerySet(models.QuerySet):
         return queryset.filter(public | (owned & allowed)).distinct()
 
 
+class RuntimeConnection(TimestampedUUIDModel):
+    """Tenant configuration for a runtime installed on trusted LensNodes."""
+
+    class Runtime(models.TextChoices):
+        DEEP_AGENTS = "deep-agents", "Deep Agents"
+        CODEX = "codex", "Codex ACP"
+
+    tenant = models.ForeignKey("accounts.Tenant", on_delete=models.CASCADE, related_name="runtime_connections")
+    name = models.CharField(max_length=120)
+    runtime_id = models.CharField(max_length=32, choices=Runtime.choices)
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT, null=True, blank=True)
+    allow_subscription = models.BooleanField(default=False)
+    enabled = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ("name", "uuid")
+        constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="lens_runtime_connection_name_uniq")]
+
+
 class Assistant(TimestampedUUIDModel):
     """Externally visible capability bound to one LensNode."""
 
@@ -365,6 +385,9 @@ class Assistant(TimestampedUUIDModel):
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
     use_acp = models.BooleanField(default=False, db_default=False)
+    runtime_connection = models.ForeignKey(
+        RuntimeConnection, to_field="uuid", on_delete=models.RESTRICT, null=True, blank=True, related_name="assistants",
+    )
     runtime_model_mode = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
     agent_rounds = models.CharField(
         max_length=16,

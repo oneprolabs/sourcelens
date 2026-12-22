@@ -112,9 +112,31 @@ class ACPSubscriptionTests(TestCase):
         self.assertEqual(self.switch("instance_managed").status_code, 200)
 
         call_command("configure_acp", "pause", verbosity=0)
-        self.assertEqual(self.client.get(catalog).data, [])
+        self.assertEqual([item["ref"] for item in self.client.get(catalog).data], ["deep-agents-local"])
         with self.assertRaisesMessage(LensNodeDispatchError, "ACP_SUBSCRIPTION_UNAVAILABLE"):
             self.run_question()
+        self.assertEqual(self.switch("platform_managed").status_code, 200)
+        self.assertEqual(self.run_question().lensnode, self.platform)
+
+    def test_managed_subscription_policy_does_not_grant_access_to_the_platform_target(self):
+        connection = self.tenant.runtime_connections.create(
+            name="Tenant Codex", runtime_id="codex", lensnode=self.platform,
+        )
+        self.assistant.runtime_connection = connection
+        self.assistant.save(update_fields=["runtime_connection"])
+        self.assertEqual(self.switch("instance_managed").status_code, 400)
+        connection.allow_subscription = True
+        connection.save(update_fields=["allow_subscription"])
+        self.assertEqual(self.switch("instance_managed").status_code, 200)
+        run = self.run_question()
+        self.assertEqual(run.lensnode, self.personal)
+        snapshot = run.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY]
+        self.assertEqual(snapshot["ref"], str(connection.uuid))
+        self.assertIsNone(snapshot["lensnode_uuid"])
+        connection.allow_subscription = False
+        connection.save(update_fields=["allow_subscription"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
+            self.run_question(retry_of_run=run)
         self.assertEqual(self.switch("platform_managed").status_code, 200)
         self.assertEqual(self.run_question().lensnode, self.platform)
 

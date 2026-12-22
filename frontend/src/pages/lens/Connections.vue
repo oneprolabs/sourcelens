@@ -40,6 +40,10 @@
           </router-link>
         </p>
       </header>
+      <RuntimeConnectionsPanel
+        v-if="userStore.delegation || userStore.userInfo?.tenant_role === 'tenant_admin'"
+        :readonly="readonly"
+      />
       <ListResultState
         v-if="listError"
         error
@@ -975,6 +979,7 @@ import {
 } from '@lucide/vue'
 import CatalogTile from './components/CatalogTile.vue'
 import ListResultState from './components/ListResultState.vue'
+import RuntimeConnectionsPanel from './RuntimeConnectionsPanel.vue'
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

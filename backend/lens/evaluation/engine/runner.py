@@ -36,7 +36,9 @@ def evaluation_node_capacity(node):
     return max(int(node.evaluation_concurrency_limit or 0) - active, 0)
 
 
-def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=None, agent_runtime=None):
+def evaluation_candidate_nodes(
+    assistant=None, *, tenant_id=None, require_acp=None, agent_runtime=None, connection_node_uuid=None,
+):
     """Return online candidates from the configured pool without cross-pool fallback."""
 
     if require_acp is None:
@@ -51,6 +53,8 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
         acp_subscription_only=False,
     ).exclude(labels__has_key=SUBSCRIPTION_LABEL)
     online = nodes_available_to_tenant(tenant_id, online)
+    if connection_node_uuid:
+        online = online.filter(uuid=connection_node_uuid)
     if require_acp and agent_runtime is None:
         from lens.services import acp_runtime_label_filter
 
@@ -63,7 +67,9 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
 
         return [
             node
-            for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER, tenant_id=tenant_id)
+            for node in _compatible_execution_lensnodes(
+                assistant, run_source=Run.Source.USER, tenant_id=tenant_id, connection_node_uuid=connection_node_uuid,
+            )
             if node.pool == pool
             and (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
             and (
@@ -103,13 +109,16 @@ def select_evaluation_lensnode():
     )[0]
 
 
-def destination_nodes_with_capacity(assistant, *, tenant_id=None, require_acp=None, agent_runtime=None):
+def destination_nodes_with_capacity(
+    assistant, *, tenant_id=None, require_acp=None, agent_runtime=None, connection_node_uuid=None,
+):
     """Return candidate nodes with capacity, drained and sorted for dispatch."""
 
     available = [
         node
         for node in evaluation_candidate_nodes(
             assistant, tenant_id=tenant_id, require_acp=require_acp, agent_runtime=agent_runtime,
+            connection_node_uuid=connection_node_uuid,
         )
         if evaluation_node_capacity(node) > 0
     ]

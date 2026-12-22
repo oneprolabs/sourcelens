@@ -178,6 +178,7 @@
   },
   "lensNodeErrors": {
     "acpUnavailable": "The execution environment for this assistant is unavailable. Ask your administrator to check its runtime settings.",
+    "runtimeConnectionUnavailable": "This runtime connection is disabled or its LensNode is unavailable. Ask an administrator to check the connection.",
     "acpFailed": "The assistant could not finish this answer. Try again or contact your administrator.",
     "acpAttachmentsUnsupported": "This assistant's execution mode supports text only. Remove any documents or images and try again.",
     "acpSubscriptionUnavailable": "Connect and authorize your personal LensNode, or switch to the platform gateway for a new request.",

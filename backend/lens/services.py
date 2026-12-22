@@ -85,12 +85,16 @@ from .routing_descriptions import build_routing_description
 from .runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
 from .runtime_connections import (
     CONNECTION_SNAPSHOT_KEY,
+    CONNECTION_UNAVAILABLE,
     INSTANCE_MANAGED,
+    LOCAL_DEEP_AGENTS,
     LOCAL_CODEX,
-    PERSONAL_CODEX,
     SUBSCRIPTION_LABEL,
     SUBSCRIPTION_SCOPE,
     SUBSCRIPTION_UNAVAILABLE,
+    assistant_connection_snapshot,
+    connection_available_for_admission,
+    connection_runtime_id,
     is_subscription_node,
     is_subscription_snapshot,
     personal_authorization,
@@ -1247,6 +1251,7 @@ def create_execution_run(
     evaluation_lensnode=None,
     evaluation_use_acp=False,
     evaluation_runtime=None,
+    evaluation_connection=None,
 ):
     """Create a queued run for LensNode execution."""
 
@@ -1324,9 +1329,27 @@ def create_execution_run(
     agent_runtime = None
     previous_execution = getattr(retry_of_run, "execution", None)
     previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
-    subscription = (
+    if run_source != Run.Source.EVALUATION and (
         is_subscription_snapshot(previous) if retry_of_run else assistant.runtime_model_mode == INSTANCE_MANAGED
-    )
+    ) and lock_acp_opt_in().value is not True:
+        raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+    if run_source == Run.Source.EVALUATION:
+        connection = evaluation_connection
+    elif retry_of_run:
+        connection = previous.get(CONNECTION_SNAPSHOT_KEY)
+    else:
+        selected_connection = assistant_connection_snapshot(assistant)
+        connection = selected_connection if not read_only or selected_connection.get("managed") else None
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
+            connection = selected_connection
+    connection_id = connection_runtime_id(connection)
+    if connection is not None:
+        if not connection_id or (
+            run_source != Run.Source.EVALUATION and not connection_available_for_admission(connection, session.tenant_id)
+        ):
+            raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
+    connection_node_uuid = (connection or {}).get("lensnode_uuid")
+    subscription = is_subscription_snapshot({CONNECTION_SNAPSHOT_KEY: connection})
     authorization = None
     subscription_node = None
     if subscription:
@@ -1337,8 +1360,6 @@ def create_execution_run(
             or is_delegated_request() or not subscription_scope(assistant, session, getattr(principal, "pk", None))
         ):
             raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
-        if lock_acp_opt_in().value is not True:
-            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
         agent_runtime = previous.get(SNAPSHOT_KEY) if retry_of_run else subscription_requirement()
         if not agent_runtime or (retry_of_run and "revision" not in agent_runtime):
             raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
@@ -1363,14 +1384,12 @@ def create_execution_run(
             else bool(assistant.use_acp)
         )
         agent_runtime = previous.get(SNAPSHOT_KEY)
-        if CONNECTION_SNAPSHOT_KEY in previous:
-            if previous[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX or read_only:
-                raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
-            use_acp = True
+        if connection_id:
+            use_acp = connection_id == "codex"
         if agent_runtime is not None and not runtime_matching_enabled():
             raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     else:
-        use_acp = bool(assistant.use_acp)
+        use_acp = connection_id == "codex" if connection_id else bool(assistant.use_acp)
         if not read_only and runtime_matching_enabled():
             agent_runtime = runtime_requirement(
                 execution_task_for_capability(assistant.capability),
@@ -1379,6 +1398,8 @@ def create_execution_run(
     if agent_runtime is not None:
         agent_runtime = {**agent_runtime, "features": sorted(set(agent_runtime["features"]) | attachment_features)}
         use_acp = agent_runtime["id"] == "codex"
+    if connection_id and (connection_id == "codex") != use_acp:
+        raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
@@ -1389,7 +1410,10 @@ def create_execution_run(
         tenant_id=session.tenant_id,
         require_acp=use_acp,
         agent_runtime=agent_runtime,
+        connection_node_uuid=connection_node_uuid,
     )
+    if connection_node_uuid and str(lensnode.uuid) != connection_node_uuid:
+        raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
     if automation_read_only:
         from .automation import automation_node_allowed
 
@@ -1487,7 +1511,7 @@ def create_execution_run(
         chatgpt_read_only=read_only,
         evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
         agent_runtime=agent_runtime,
-        acp_connection=use_acp and not read_only,
+        runtime_connection=connection or (LOCAL_CODEX if use_acp and not read_only else None),
         subscription_authorization=authorization,
         has_input_images="input_images" in attachment_features,
     )
@@ -1613,6 +1637,7 @@ def select_execution_lensnode(
     tenant_id=None,
     require_acp=None,
     agent_runtime=None,
+    connection_node_uuid=None,
 ):
     """Return the bound node or the least-loaded compatible online node."""
 
@@ -1626,6 +1651,7 @@ def select_execution_lensnode(
 
         candidates = evaluation_candidate_nodes(
             assistant, tenant_id=tenant_id, require_acp=require_acp, agent_runtime=agent_runtime,
+            connection_node_uuid=connection_node_uuid,
         )
         if not candidates:
             raise LensNodeDispatchError(
@@ -1646,6 +1672,20 @@ def select_execution_lensnode(
                 node.created_at,
             ),
         )[0]
+    if connection_node_uuid:
+        candidates = _compatible_execution_lensnodes(
+            assistant, require_document_attachments=require_document_attachments, run_source=run_source,
+            tenant_id=tenant_id, connection_node_uuid=connection_node_uuid,
+        )
+        if assistant.lensnode_id:
+            candidates = [node for node in candidates if node.pk == assistant.lensnode_id]
+        for node in candidates:
+            if agent_runtime is not None and not match_runtime(node, agent_runtime):
+                continue
+            if agent_runtime is None and require_acp and not supports_acp_runtime(node, assistant.capability):
+                continue
+            return node
+        raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
     if assistant.lensnode_id:
         if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists() or is_subscription_node(
             assistant.lensnode
@@ -1719,6 +1759,7 @@ def _compatible_execution_lensnodes(
     require_document_attachments=False,
     run_source=Run.Source.USER,
     tenant_id=None,
+    connection_node_uuid=None,
 ):
     """Return online nodes that can execute an unbound Assistant."""
 
@@ -1738,6 +1779,8 @@ def _compatible_execution_lensnodes(
         )
     )
     queryset = nodes_available_to_tenant(tenant_id, queryset)
+    if connection_node_uuid:
+        queryset = queryset.filter(uuid=connection_node_uuid)
     if run_source == Run.Source.EVALUATION:
         queryset = queryset.filter(pool=LensNode.Pool.EVALUATION)
     if run_source == Run.Source.AUTOMATION:
@@ -1986,6 +2029,20 @@ def assistant_supports_document_attachments(assistant, *, tenant_id=None):
 
     if assistant.runtime_model_mode == INSTANCE_MANAGED:
         return False
+    if assistant.runtime_connection_id:
+        connection = assistant.runtime_connection
+        if connection.tenant_id != tenant_id or not connection.enabled:
+            return False
+        if connection.lensnode_id:
+            if assistant.lensnode_id and assistant.lensnode_id != connection.lensnode_id:
+                return False
+            return any(
+                not assistant.use_acp or supports_acp_runtime(node)
+                for node in _compatible_execution_lensnodes(
+                    assistant, require_document_attachments=True, tenant_id=tenant_id,
+                    connection_node_uuid=connection.lensnode.uuid,
+                )
+            )
     if assistant.lensnode_id:
         return (
             nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists()
@@ -2005,6 +2062,15 @@ def document_attachment_support_by_assistant(assistants, *, tenant_id=None):
     candidates = list(assistants)
     if not candidates:
         return {}
+    managed = [assistant for assistant in candidates if assistant.runtime_connection_id]
+    prefetch_related_objects(managed, "runtime_connection__lensnode")
+    support = {
+        assistant.pk: assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
+        for assistant in managed
+    }
+    candidates = [assistant for assistant in candidates if not assistant.runtime_connection_id]
+    if not candidates:
+        return support
     unbound = [assistant for assistant in candidates if not assistant.lensnode_id]
     bound_ids = {assistant.lensnode_id for assistant in candidates if assistant.lensnode_id}
     scope = Q(pk__in=bound_ids)
@@ -2036,7 +2102,6 @@ def document_attachment_support_by_assistant(assistants, *, tenant_id=None):
     ).values_list("datasource_id", "lensnode_id"):
         node_ids_by_source[source_id].add(node_id)
 
-    support = {}
     for assistant in candidates:
         if assistant.lensnode_id:
             support[assistant.pk] = assistant.lensnode_id in available_ids
@@ -2869,7 +2934,7 @@ def create_run_execution_snapshot(
     chatgpt_read_only=False,
     evaluation_use_acp=False,
     agent_runtime=None,
-    acp_connection=False,
+    runtime_connection=None,
     subscription_authorization=None,
     has_input_images=False,
 ):
@@ -2907,7 +2972,10 @@ def create_run_execution_snapshot(
         acp_enabled = bool(evaluation_use_acp)
     else:
         acp_enabled = bool(assistant.use_acp)
-    if acp_enabled or acp_connection:
+    if runtime_connection:
+        runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = runtime_connection
+        acp_enabled = connection_runtime_id(runtime_connection) == "codex"
+    if acp_enabled:
         runtime_snapshot["use_acp"] = True
     if agent_runtime is not None:
         runtime_snapshot[SNAPSHOT_KEY] = agent_runtime
@@ -2915,12 +2983,9 @@ def create_run_execution_snapshot(
             runtime_snapshot["use_acp"] = True
         else:
             runtime_snapshot.pop("use_acp", None)
-    if acp_connection:
-        runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = LOCAL_CODEX
     if subscription_authorization:
-        runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = PERSONAL_CODEX
         runtime_snapshot[SUBSCRIPTION_LABEL] = subscription_authorization
-    elif agent_runtime is not None or acp_connection:
+    elif agent_runtime is not None or (runtime_connection and runtime_connection != LOCAL_DEEP_AGENTS):
         previous_execution = getattr(run.retry_of_run, "execution", None) if run.retry_of_run_id else None
         previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
         if SNAPSHOT_KEY in previous or CONNECTION_SNAPSHOT_KEY in previous:
@@ -3633,6 +3698,13 @@ def supports_chatgpt_read_only(lensnode):
 def validate_subscription_dispatch(run, node, snapshot, *, resume=False):
     """Fence personal work to the frozen binding, including at the socket claim."""
 
+    if CONNECTION_SNAPSHOT_KEY in snapshot:
+        connection = snapshot[CONNECTION_SNAPSHOT_KEY]
+        runtime_id = connection_runtime_id(connection)
+        if not runtime_id or (runtime_id == "codex") != (snapshot.get("use_acp") is True) or (
+            connection.get("lensnode_uuid") and connection["lensnode_uuid"] != str(node.uuid)
+        ):
+            raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
     if not is_subscription_snapshot(snapshot):
         if is_subscription_node(node) or (snapshot.get(SNAPSHOT_KEY) or {}).get("model_mode") == INSTANCE_MANAGED:
             raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
@@ -3696,11 +3768,8 @@ def dispatch_run_to_lensnode(
     agent_runtime = runtime_snapshot.get(SNAPSHOT_KEY)
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
-    pinned_connection = CONNECTION_SNAPSHOT_KEY in runtime_snapshot
-    if pinned_connection and (
-        not use_acp or runtime_snapshot[CONNECTION_SNAPSHOT_KEY] not in (LOCAL_CODEX, PERSONAL_CODEX)
-    ):
-        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+    connection = runtime_snapshot.get(CONNECTION_SNAPSHOT_KEY)
+    pinned_connection = connection is not None and connection != LOCAL_DEEP_AGENTS
     automation = run.source == Run.Source.AUTOMATION
     testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
     if chatgpt_read_only and not LensNode.objects.filter(
@@ -3822,7 +3891,7 @@ def dispatch_run_to_lensnode(
         agent_model_ref = ""
     elif frozen_models:
         agent_model_ref = model_refs.get("multimodal" if image_data_urls else "agent") or ""
-        if pinned_connection and not agent_model_ref:
+        if pinned_connection and use_acp and not agent_model_ref:
             raise LensNodeDispatchError("ACP_MODEL_REQUIRED")
     elif image_data_urls:
         agent_model_ref = (

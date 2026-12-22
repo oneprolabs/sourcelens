@@ -25,10 +25,12 @@ from lens.models import (
     Session,
     Skill,
 )
-from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX, LOCAL_DEEP_AGENTS
 from lens.serializers import AssistantListSerializer, AssistantSerializer
 from lens.services import (
+    DOCUMENT_ATTACHMENT_CAPABILITY,
     LensNodeDispatchError,
+    assistant_supports_document_attachments,
     create_execution_run,
     dispatch_run_to_lensnode,
     select_execution_lensnode,
@@ -250,6 +252,11 @@ class AssistantACPDefaultTests(TestCase):
             "default_model_mode": "platform_managed",
             "allowed_model_modes": ["platform_managed", "instance_managed"],
             "subscription_status": "not_configured",
+        }, {
+            **LOCAL_DEEP_AGENTS,
+            "default_model_mode": "platform_managed",
+            "allowed_model_modes": ["platform_managed"],
+            "subscription_status": "unavailable",
         }])
         response = client.post(
             "/api/lens/assistants/",
@@ -305,6 +312,98 @@ class AssistantACPDefaultTests(TestCase):
         with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MODEL_REQUIRED"):
             dispatch_run_to_lensnode(run, "Before configuration")
 
+    def test_managed_connections_bind_and_keep_the_run_target_across_edits(self):
+        user = get_user_model().objects.create_user(username="runtime-connection-admin")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        client = APIClient()
+        client.force_authenticate(user)
+        url = "/api/lens/admin/runtime-connections/"
+        deep = client.post(url, {"name": "Workspace runtime", "runtime_id": "deep-agents"}, format="json")
+        self.assertEqual(deep.status_code, 201, deep.data)
+        codex = client.post(url, {
+            "name": "Chat runtime", "runtime_id": "codex", "lensnode_uuid": str(self.node.uuid),
+        }, format="json")
+        self.assertEqual(codex.status_code, 201, codex.data)
+        ref = codex.data["uuid"]
+        connection_url = f"{url}{ref}/"
+        catalog = {
+            row["ref"]: row for row in client.get("/api/lens/assistants/runtime-connections/").data
+        }
+        self.assertEqual(catalog[ref]["allowed_model_modes"], ["platform_managed"])
+        self.assertIn(deep.data["uuid"], catalog)
+        created = client.post("/api/lens/assistants/", {
+            "name": "Managed assistant", "slug": "managed-assistant", "runtime_connection_ref": deep.data["uuid"],
+            "skill_bindings": [{"skill_uuid": str(self.skill.uuid)}],
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIsNone(created.data["agent_model_ref"])
+        self.assertEqual(created.data["runtime_connection_name"], "Workspace runtime")
+        assistant = Assistant.objects.get(uuid=created.data["uuid"])
+        runtime_url = f"/api/lens/assistants/{assistant.uuid}/runtime/"
+        selected = client.patch(runtime_url, {
+            "runtime_connection_ref": ref, "updated_at": assistant.updated_at.isoformat(),
+        }, format="json")
+        self.assertEqual(selected.status_code, 200, selected.data)
+        self.assertEqual(selected.data["runtime_connection_ref"], ref)
+        self.assertTrue(selected.data["use_acp"])
+        session = Session.objects.create(user=user, tenant=self.tenant, assistant=assistant)
+        run = create_execution_run(session, "First", user=user, enqueue=False)
+        frozen = run.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY]
+        self.assertEqual(frozen["lensnode_uuid"], str(self.node.uuid))
+        self.assertEqual(frozen["config_version"], 1)
+        alternative = LensNode.objects.create(
+            name="Alternative", owner_tenant=self.tenant, status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
+            labels={**self.node.labels, DOCUMENT_ATTACHMENT_CAPABILITY: True},
+            tasks=self.node.tasks,
+        )
+        assistant.refresh_from_db()
+        self.assertFalse(assistant_supports_document_attachments(assistant, tenant_id=self.tenant.pk))
+        changed = client.patch(connection_url, {"lensnode_uuid": str(alternative.uuid)}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data["version"], 2)
+        assistant.refresh_from_db()
+        self.assertTrue(assistant_supports_document_attachments(assistant, tenant_id=self.tenant.pk))
+        rerun = create_execution_run(session, "Retry", user=user, enqueue=False, retry_of_run=run)
+        self.assertEqual(rerun.lensnode, self.node)
+        self.assertEqual(rerun.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY], frozen)
+        newer = create_execution_run(session, "New settings", user=user, enqueue=False)
+        self.assertEqual(newer.lensnode, alternative)
+        LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.OFFLINE)
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
+            create_execution_run(session, "Unavailable target", user=user, enqueue=False, retry_of_run=run)
+        cleared = client.patch(connection_url, {"lensnode_uuid": None, "enabled": False}, format="json")
+        self.assertEqual(cleared.status_code, 200, cleared.data)
+        self.assertIsNone(cleared.data["lensnode_uuid"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
+            create_execution_run(session, "Disabled", user=user, enqueue=False)
+        selected = client.patch(runtime_url, {
+            "runtime_connection_ref": deep.data["uuid"], "updated_at": selected.data["updated_at"],
+        }, format="json")
+        self.assertEqual(selected.status_code, 200, selected.data)
+        self.assertFalse(selected.data["use_acp"])
+        current = create_execution_run(session, "Deep Agents", user=user, enqueue=False)
+        self.assertEqual(current.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY]["ref"], deep.data["uuid"])
+
+    def test_managed_connections_and_targets_are_tenant_scoped(self):
+        user = get_user_model().objects.create_user(username="other-runtime-admin")
+        tenant = Tenant.objects.create(name="Other tenant", slug="other-runtime")
+        TenantMembership.objects.create(user=user, tenant=tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        client = APIClient()
+        client.force_authenticate(user)
+        url = "/api/lens/admin/runtime-connections/"
+        denied = client.post(url, {
+            "name": "Foreign node", "runtime_id": "codex", "lensnode_uuid": str(self.node.uuid),
+        }, format="json")
+        self.assertEqual(denied.status_code, 400, denied.data)
+        foreign = self.tenant.runtime_connections.create(name="Foreign runtime", runtime_id="deep-agents")
+        self.assertEqual(client.get(f"{url}{foreign.uuid}/").status_code, 404)
+        response = client.post("/api/lens/assistants/", {
+            "name": "Invalid selection", "slug": "other-runtime-invalid",
+            "runtime_connection_ref": str(foreign.uuid),
+        }, format="json")
+        self.assertIn("runtime_connection_ref", response.data)
+
     def test_connection_catalog_and_binds_follow_rollout_policy(self):
         user = get_user_model().objects.create_user(username="acp-connection-policy")
         TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
@@ -316,7 +415,10 @@ class AssistantACPDefaultTests(TestCase):
         unknown = client.patch(url, {**data, "runtime_connection_ref": "unknown"}, format="json")
         self.assertEqual(unknown.status_code, 400)
         call_command("configure_acp", "prepare-rollback")
-        self.assertEqual(client.get("/api/lens/assistants/runtime-connections/").data, [])
+        self.assertEqual(
+            [item["ref"] for item in client.get("/api/lens/assistants/runtime-connections/").data],
+            ["deep-agents-local"],
+        )
         self.assertEqual(client.patch(url, data, format="json").status_code, 400)
         assistant.refresh_from_db()
         self.assertFalse(assistant.use_acp)

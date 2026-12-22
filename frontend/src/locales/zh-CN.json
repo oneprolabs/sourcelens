@@ -178,6 +178,7 @@
   },
   "lensNodeErrors": {
     "acpUnavailable": "此助手的运行环境暂不可用。请联系管理员检查运行配置。",
+    "runtimeConnectionUnavailable": "该运行时连接已停用，或所选 LensNode 不可用。请联系管理员检查连接。",
     "acpFailed": "助手未能完成这次回答。请重试，或联系管理员。",
     "acpAttachmentsUnsupported": "此助手的运行方式只支持文本问题，请移除文档或图片后重试。",
     "acpSubscriptionUnavailable": "请检查个人 LensNode 的连接和授权，或切换到平台网关后发起新请求。",

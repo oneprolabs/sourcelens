@@ -48,7 +48,8 @@ async function drawer(
       capability: '',
       mode: 'direct',
       agent_model_ref: '',
-      runtime_connection_ref: '',
+      runtime_connection_ref: 'deep-agents-local',
+      runtime_model_mode: 'platform_managed',
       datasource_bindings: [],
       skill_uuids: [],
       mcp_uuids: [],
@@ -367,19 +368,15 @@ test('new assistants start with a type picker and use only the steps required by
   }
 })
 
-test('quick creation waits for usable resources and emits through the existing save event', async () => {
-  const { props, events, run } = await drawer({ llmConfigOptions: [] })
+test('quick creation waits for resources and can save without choosing a model', async () => {
+  const { props, events, run } = await drawer({ llmConfigOptions: [], formResourcesLoading: true })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Quick draft'
   props.form.skill_uuids = ['skill']
   assert.equal(run('canSaveAssistant.value'), false)
-  props.llmConfigOptions = [
-    { uuid: 'disabled', is_active: false },
-    { uuid: 'decision', model_type: 'decision', is_active: true },
-    { uuid: 'model', model_type: 'llm', is_active: true }
-  ]
+  props.formResourcesLoading = false
   await vue.nextTick()
-  assert.equal(props.form.agent_model_ref, 'model')
+  assert.equal(props.form.agent_model_ref, '')
   assert.equal(props.form.slug, 'assistant-generated-id')
   assert.equal(props.form.visibility, 'private')
   assert.equal(run('canSaveAssistant.value'), true)
@@ -461,15 +458,14 @@ test('switching quick creation to steps retains the draft and edit opens the sto
   assert.equal(run('wizardStepsMeta.value.length'), 3)
 })
 
-test('selecting ACP in quick creation clears the automatic model and submits only the connection', async () => {
+test('quick creation submits a connection and only uses a model when explicitly overridden', async () => {
   const { props, run, render, payload } = await drawer({
     runtimeConnections: [{ ref: 'codex-local', name: 'Codex ACP' }]
   })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Connection only'
   props.form.skill_uuids = ['skill']
-  assert.equal(props.form.agent_model_ref, 'model')
-  run("selectQuickConnection('codex-local')")
+  run("selectConnection('codex-local')")
   assert.equal(run('canSaveAssistant.value'), true)
   assert.equal(payload().runtime_connection_ref, 'codex-local')
   assert.equal(payload().agent_model_ref, null)
@@ -479,6 +475,10 @@ test('selecting ACP in quick creation clears the automatic model and submits onl
   )
 
   props.form.agent_model_ref = 'model'
+  props.form.runtime_model_mode = 'instance_managed'
+  run("selectConnection('deep-agents-local')")
+  assert.equal(payload().runtime_model_mode, 'platform_managed')
+  assert.equal(payload().runtime_connection_ref, 'deep-agents-local')
   assert.equal(payload().agent_model_ref, 'model')
   props.form.agent_model_ref = ''
   assert.equal(payload().agent_model_ref, null)
@@ -566,7 +566,8 @@ test('quick creation submits the advertised defaults through the real payload bu
     else run('toggleQuickDatasource(props.datasourceOptions[0], true)')
     assert.equal(run('canSaveAssistant.value'), true)
     const data = payload()
-    assert.equal(data.agent_model_ref, 'model')
+    assert.equal(data.agent_model_ref, null)
+    assert.equal(data.runtime_connection_ref, 'deep-agents-local')
     assert.equal(data.visibility, 'private')
     assert.deepEqual(data.access_grants, [])
     assert.deepEqual(data.settings.execution_budget, {
@@ -737,6 +738,7 @@ test('created Skills preserve the draft, bind only the returned eligible ID and 
   })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Keep this draft'
+  props.form.agent_model_ref = 'model'
   props.form.skill_uuids = ['existing']
   props.resourceHandoff = {
     kind: 'skills',
