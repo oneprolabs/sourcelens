@@ -821,6 +821,7 @@ class AssistantListSerializer(serializers.ModelSerializer):
     mcp_summary = serializers.SerializerMethodField()
     plugin_summary = serializers.SerializerMethodField()
     supports_document_attachments = serializers.SerializerMethodField()
+    supports_deep_thinking = serializers.SerializerMethodField()
     vision_model_capability = serializers.SerializerMethodField()
     can_process_images = serializers.SerializerMethodField()
     show_citations = serializers.SerializerMethodField()
@@ -857,6 +858,7 @@ class AssistantListSerializer(serializers.ModelSerializer):
             "mcp_summary",
             "plugin_summary",
             "supports_document_attachments",
+            "supports_deep_thinking",
             "vision_model_capability",
             "can_process_images",
             "show_citations",
@@ -878,6 +880,11 @@ class AssistantListSerializer(serializers.ModelSerializer):
         """Expose the citation display preference for chat clients."""
 
         return assistant.show_citations
+
+    def get_supports_deep_thinking(self, assistant) -> bool:
+        """Expose whether the host can set the Run's reasoning effort."""
+
+        return assistant.runtime_model_mode != INSTANCE_MANAGED
 
     def get_datasource_routing(self, assistant):
         """Expose the data selection mode without other runtime settings."""
@@ -989,6 +996,7 @@ class AssistantUsageSerializer(AssistantListSerializer):
             "visibility",
             "collaboration_members",
             "supports_document_attachments",
+            "supports_deep_thinking",
             "can_process_images",
             "show_citations",
         ]

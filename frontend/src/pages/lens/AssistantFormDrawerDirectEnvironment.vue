@@ -640,10 +640,11 @@
               {{ t('lensAdmin.wizard.maxConcurrencyHint') }}
             </p>
           </FormRow>
-          <h4 class="assistant-budget-heading">
+          <h4 v-if="!personalSubscription" class="assistant-budget-heading">
             {{ t('lensAdmin.assistantDetail.executionBudget') }}
           </h4>
           <FormRow
+            v-if="!personalSubscription"
             class="assistant-budget-field"
             :label="t('lensAdmin.fields.executionMaxTokens')"
           >
@@ -657,6 +658,7 @@
             />
           </FormRow>
           <FormRow
+            v-if="!personalSubscription"
             class="assistant-budget-field"
             :label="t('lensAdmin.fields.executionMaxTurns')"
           >

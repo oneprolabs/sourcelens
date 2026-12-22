@@ -2427,7 +2427,10 @@
                     v-if="assistantAllowsCitations"
                     v-model="citationPreference"
                   />
-                  <DeepThinkingToggle v-model="effectiveDeepThinking" />
+                  <DeepThinkingToggle
+                    v-if="supportsDeepThinking"
+                    v-model="effectiveDeepThinking"
+                  />
                 </div>
                 <button
                   class="composer-action-btn"
@@ -3017,6 +3020,9 @@ const selectedAssistant = computed(
     ) || null
 )
 
+const supportsDeepThinking = computed(
+  () => selectedAssistant.value?.supports_deep_thinking !== false
+)
 const effectiveDeepThinking = computed({
   get: () => deepThinking.value ?? false,
   set: (value) => {
@@ -5776,7 +5782,9 @@ async function submit() {
     showWarning(t('lens.chat.participatingAssistantsRequired'))
     return
   }
-  const deepThinkingAtSubmit = effectiveDeepThinking.value
+  const deepThinkingAtSubmit = supportsDeepThinking.value
+    ? effectiveDeepThinking.value
+    : null
   const draftTextAtSubmit = question.value
   const mentionUuidsAtSubmit = [...mentionedAssistantUuids.value]
   const mentionAssistantsAtSubmit = [...mentionedAssistants.value]

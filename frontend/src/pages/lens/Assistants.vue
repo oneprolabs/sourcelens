@@ -2067,7 +2067,7 @@ function buildPayload() {
       ? { max_concurrency: Number(form.value.max_concurrency) || 5 }
       : {}),
     ...(!personal && { multimodal_model_ref: form.value.multimodal_model_ref || null }),
-    settings: buildAssistantSettings(),
+    settings: buildAssistantSettings(personal),
     workspace_guide: {
       ...buildWorkspaceGuidePayload({ content: guideContent })
     },
@@ -2125,7 +2125,7 @@ function buildAccessGrants() {
   ]
 }
 
-function buildAssistantSettings() {
+function buildAssistantSettings(personal) {
   const settings = { ...(form.value.settings || {}) }
   settings.datasource_routing = 'selected'
   settings.retrieval_policy = {
@@ -2159,9 +2159,11 @@ function buildAssistantSettings() {
   } else {
     delete settings.public_share
   }
-  settings.execution_budget = {
-    max_tokens: executionBudgetValue(form.value.execution_max_tokens),
-    max_agent_turns: executionBudgetValue(form.value.execution_max_agent_turns)
+  if (!personal) {
+    settings.execution_budget = {
+      max_tokens: executionBudgetValue(form.value.execution_max_tokens),
+      max_agent_turns: executionBudgetValue(form.value.execution_max_agent_turns)
+    }
   }
   return settings
 }

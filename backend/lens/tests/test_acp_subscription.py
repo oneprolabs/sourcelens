@@ -71,12 +71,15 @@ class ACPSubscriptionTests(TestCase):
         return create_execution_run(self.session, "Hello", enqueue=False, **kwargs)
 
     def test_switching_preserves_platform_model_and_retries_keep_original_source(self):
+        workspace = "/api/lens/assistants/?view=workspace"
+        self.assertTrue(self.client.get(workspace).data["results"][0]["supports_deep_thinking"])
         platform = self.run_question()
         self.assertEqual(platform.lensnode, self.platform)
         self.assertEqual(platform.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY], LOCAL_CODEX)
         self.assertNotIn(SNAPSHOT_KEY, platform.execution.runtime_snapshot)
         response = self.switch("instance_managed")
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(self.client.get(workspace).data["results"][0]["supports_deep_thinking"])
         personal = self.run_question()
         self.assertEqual(personal.lensnode, self.personal)
         snapshot = personal.execution.runtime_snapshot
@@ -89,6 +92,7 @@ class ACPSubscriptionTests(TestCase):
         self.assertEqual(self.run_question(retry_of_run=platform).lensnode, self.platform)
         response = self.switch("platform_managed")
         self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(self.client.get(workspace).data["results"][0]["supports_deep_thinking"])
         self.assertEqual(self.run_question(retry_of_run=personal).lensnode, self.personal)
         after_switch = self.run_question()
         self.assertEqual(after_switch.lensnode, self.platform)
@@ -182,8 +186,11 @@ class ACPSubscriptionTests(TestCase):
 
     @patch("lens.services._publish_lensnode_message")
     def test_protected_dispatch_carries_no_platform_model_and_revocation_blocks_retry(self, publish):
+        self.assistant.settings = {"execution_budget": {"max_tokens": 512, "max_agent_turns": 3}}
+        self.assistant.save(update_fields=["settings"])
         self.assertEqual(self.switch("instance_managed").status_code, 200)
-        run = self.run_question()
+        run = self.run_question(deep_thinking=True)
+        self.assertNotIn("reasoning_effort_requested", run.execution.runtime_snapshot)
         run.admission_id = uuid4()
         run.execution.dispatch_id = uuid4()
         run.execution.save(update_fields=["dispatch_id"])
@@ -192,6 +199,9 @@ class ACPSubscriptionTests(TestCase):
         frame = publish.call_args.args[2]["payload"]
         self.assertEqual(frame["type"], "run_start_v2")
         self.assertEqual(frame["agent_model_ref"], "")
+        self.assertNotIn("deep_thinking", frame)
+        self.assertEqual(frame["max_agent_turns"], 0)
+        self.assertEqual(frame["token_budget"]["max_tokens"], 0)
         self.assertEqual(frame["decision_model"], {})
         self.assertEqual(frame["loaded_mcps"], [])
         self.assertEqual(frame["datasource_snapshots"], [])

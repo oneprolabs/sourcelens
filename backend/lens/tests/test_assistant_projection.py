@@ -25,6 +25,7 @@ class AssistantProjectionTests(TestCase):
         "visibility",
         "collaboration_members",
         "supports_document_attachments",
+        "supports_deep_thinking",
         "can_process_images",
         "show_citations",
     }

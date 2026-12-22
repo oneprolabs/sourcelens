@@ -67,7 +67,9 @@ settings → Model source**, its owner can select **Personal subscription** once
 personal LensNode reports a ChatGPT login. Switch back to restore the platform
 configuration. The personal option is for private, unshared text chat owned by
 the signed-in tenant member. Attachments, bound tools, evaluation, automation,
-and answer sharing are unavailable in that mode.
+and answer sharing are unavailable in that mode. Codex manages reasoning and
+model limits; the platform's thinking and execution budget settings remain
+saved for use when the assistant switches back to the gateway.
 
 To provision a pilot:
 
