@@ -6,7 +6,7 @@ import threading
 import pytest
 
 from lensnode.acp_poc.workspace_tools import SourceWorkspace
-from lensnode.acp_runtime import complete_with_sources, normalize_source_references
+from lensnode.acp_runtime import SOURCE_GUIDANCE, complete_with_sources, normalize_source_references
 
 
 @pytest.fixture(autouse=True)
@@ -118,15 +118,20 @@ def test_converted_documents_inherit_source_exclusions(tmp_path, policy):
     assert workspace.read_file(allowed, 1)["lines"] == ["1: Example document"]
 
 
-def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_path):
+def test_model_reads_source_through_bridge_and_returns_native_tools(tmp_path):
     (tmp_path / "code.py").write_text("FIRST = 39")
     workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
     seen = []
+    native_call = {
+        "id": "native-1",
+        "type": "function",
+        "function": {"name": "shell_command", "arguments": '{"command":"pwd"}'},
+    }
 
     def model(payload):
         seen.append(payload)
         offered = [tool["function"]["name"] for tool in payload.get("tools", [])]
-        assert "shell_command" not in offered
+        assert offered == ["list_source_files", "read_source_file", "shell_command"]
         if len(seen) == 1:
             return {
                 "message": {
@@ -141,20 +146,25 @@ def test_model_reads_source_through_bridge_without_exposing_native_tools(tmp_pat
                 "usage": {"total_tokens": 9},
             }
         assert "FIRST = 39" in payload["messages"][-1]["content"]
-        return {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 11}}
+        return {"message": {"content": "Checking.", "tool_calls": [native_call]}, "usage": {"total_tokens": 11}}
 
     events = []
     result = complete_with_sources(
-        {"messages": [{"role": "user", "content": "How much?"}], "tools": [{"function": {"name": "shell_command"}}]},
+        {
+            "messages": [{"role": "user", "content": "How much?"}],
+            "tools": [{"type": "function", "function": {"name": "shell_command", "parameters": {"type": "object"}}}],
+        },
         model,
         workspace,
         threading.Event(),
         {},
-        max_turns=2,
+        max_turns=3,
         max_tools=2,
         notify=lambda event, **detail: events.append((event, detail)),
     )
-    assert result == {"message": {"content": "39 in repo/code.py:1"}, "usage": {"total_tokens": 20}}
+    assert result["message"] == {"content": "Checking.", "tool_calls": [native_call]}
+    assert result["usage"] == {"total_tokens": 20}
+    assert all("FIRST = 39" not in str(item) for item in seen[0]["messages"])
 
     assert [event for event, _ in events] == [
         "model.started", "model.completed", "tool.started", "tool.completed", "model.started", "model.completed"
@@ -413,7 +423,7 @@ def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path, automation
         tools = (extension_helper,)
 
         def execution_policy(self, route, tools):
-            assert ("extension_helper" in {item.name for item in tools}) is not automation
+            assert "extension_helper" in {item.name for item in tools}
             return AgentExecutionPolicy(route, allowed_tool_names=frozenset({"approved_lookup"}))
 
     resources = RuntimeResources(
@@ -710,7 +720,9 @@ def test_acp_general_chat_run_delivers_with_scoped_tools(monkeypatch, tmp_path, 
         yield "http://localhost/v1", "temporary"
 
     async def fake_ask(_command, _workspace, prompt, _env, _emit, **kwargs):
-        assert kwargs["instruction"].startswith("Complete the request")
+        assert kwargs["instruction"] == acp_runtime.ACP_INSTRUCTION
+        assert str(_workspace) == str(tmp_path)
+        assert str(tmp_path) in kwargs["additional_directories"]
         assert ("Generate a report" if automation else "Make a report") in prompt
         assert (tmp_path / "deliverables").is_dir()
         calls = []
@@ -719,14 +731,16 @@ def test_acp_general_chat_run_delivers_with_scoped_tools(monkeypatch, tmp_path, 
             calls.append(request)
             assert "private" not in repr(request)
             if len(calls) == 1:
-                assert "Use report skill" in request["messages"][-1]["content"]
+                guidance = request["messages"][0]["content"]
+                assert request["messages"][0]["role"] == "system"
+                assert "Use report skill" in guidance
                 names = {entry["function"]["name"] for entry in request["tools"]}
+                assert "run_skill_script" in names
+                assert "append_file" in names
                 if automation:
                     assert "save_automation_file" in names
-                    assert not names & {"run_skill_script", "run_skill_transform", "call_skill_api", "append_file"}
-                    assert "2026-12-16T08:30:00+08:00" in request["messages"][-1]["content"]
+                    assert "2026-12-16T08:30:00+08:00" in guidance
                 else:
-                    assert "run_skill_script" in names
                     assert "save_automation_file" not in names
                 return {"message": {"tool_calls": [{"id": "read", "function": {
                     "name": "read_skill_file", "arguments": '{"path":"report/OUTPUT_FORMAT.md"}',
@@ -931,8 +945,9 @@ def test_acp_images_reach_only_last_user_message_without_mutating_payload(tmp_pa
         {"type": "text", "text": "What is wrong?"},
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAA"}},
     ]
-    assert requests[0]["messages"][2]["content"] == expected
-    assert requests[1]["messages"][2]["content"] == expected
+    assert requests[0]["messages"][0] == {"role": "system", "content": SOURCE_GUIDANCE}
+    assert requests[0]["messages"][3]["content"] == expected
+    assert requests[1]["messages"][3]["content"] == expected
 
 
 def test_acp_image_injection_appends_blocks_and_skips_existing_images(tmp_path):
@@ -949,7 +964,7 @@ def test_acp_image_injection_appends_blocks_and_skips_existing_images(tmp_path):
         notify=lambda *_args, **_kwargs: None,
         image_data_urls=["data:image/png;base64,AAA"],
     )
-    assert requests[0]["messages"][0]["content"] == [
+    assert requests[0]["messages"][1]["content"] == [
         {"type": "text", "text": "Question"},
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAA"}},
     ]
@@ -965,7 +980,7 @@ def test_acp_image_injection_appends_blocks_and_skips_existing_images(tmp_path):
         notify=lambda *_args, **_kwargs: None,
         image_data_urls=["data:image/png;base64,OTHER"],
     )
-    assert requests[0]["messages"][0]["content"] == existing
+    assert requests[0]["messages"][1]["content"] == existing
 
 
 def test_acp_resume_skips_completed_tool_calls_and_restores_budget(tmp_path):
@@ -1016,8 +1031,8 @@ def test_acp_resume_skips_completed_tool_calls_and_restores_budget(tmp_path):
     assert result["message"]["content"] == "finished"
     messages = requests[0]["messages"]
     assert all("ignored payload" not in str(item) for item in messages)
-    assert messages[0] == {"role": "user", "content": "Read it"}
-    assert messages[-1] == {"role": "system", "content": "ACP guidance"}
+    assert messages[0] == {"role": "system", "content": "ACP guidance"}
+    assert messages[1] == {"role": "user", "content": "Read it"}
     tool_messages = [item for item in messages if item.get("role") == "tool"]
     assert [item["tool_call_id"] for item in tool_messages] == ["done", "pending"]
     assert tool_messages[0]["content"] == "kept result"
@@ -1143,13 +1158,13 @@ def test_acp_runtime_seeds_checkpoint_and_injects_subject_guidance_and_images(
     assert output == ["Subject answered"]
     assert ready == [True]
     assert seen["ready_before_bridge"] == 1
-    system_prompt = seen["messages"][-1]
+    system_prompt = seen["messages"][0]
     assert system_prompt["role"] == "system"
     assert "User-uploaded subject documents" in system_prompt["content"]
     assert "- Document 1" in system_prompt["content"]
     assert "Current subject document policy:" in system_prompt["content"]
     assert str(doc_root) not in system_prompt["content"]
-    assert seen["messages"][0]["content"] == [
+    assert seen["messages"][1]["content"] == [
         {"type": "text", "text": "Summarize the document"},
         {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAA"}},
     ]
@@ -1415,7 +1430,156 @@ def test_acp_runtime_resume_continues_unfinished_tool_calls(monkeypatch, tmp_pat
     assert [item["tool_call_id"] for item in tool_messages] == ["pending"]
     assert json.loads(tool_messages[0]["content"])["paths"] == ["documents/a.txt"]
     state = checkpoint.load_resume_state(run_uuid, str(tmp_path))
+    assert "_resume_consumed" not in state.acp_state
     assert state.acp_state["final_answer"] == "Resumed answer"
     assert state.acp_state["turns_used"] == 2
     assert state.acp_state["remaining"] == 1
     assert state.acp_state["usage"] == {"total_tokens": 3}
+
+
+def test_acp_custom_native_tool_roundtrip_returns_custom_tool_names(tmp_path):
+    workspace = SourceWorkspace({"target_dirs": []})
+    payload = {
+        "messages": [{"role": "user", "content": "Patch"}],
+        "tools": [{"type": "function", "function": {
+            "name": "apply_patch", "description": "Patch", "parameters": {"type": "object"},
+        }}],
+        "_acp_custom_tools": ["apply_patch"],
+    }
+    seen = []
+
+    def model(request):
+        seen.append(request)
+        assert "_acp_custom_tools" not in request
+        return {"message": {"tool_calls": [{
+            "id": "call_patch",
+            "function": {"name": "apply_patch", "arguments": '{"input":"PATCH"}'},
+        }]}}
+
+    result = complete_with_sources(
+        payload, model, workspace, threading.Event(), {}, max_turns=2, max_tools=1,
+        notify=lambda *_args, **_kwargs: None,
+    )
+    assert result["custom_tool_names"] == ["apply_patch"]
+    assert result["message"]["tool_calls"][0]["function"]["name"] == "apply_patch"
+    assert "tools" in seen[0]
+
+
+def test_acp_source_recorder_records_public_citations(tmp_path):
+    from lensnode.consulted_sources import ConsultedSources
+
+    (tmp_path / "code.py").write_text("FIRST = 39\nSECOND = 12\n")
+    command = {"target_dirs": [{"name": "repo", "path": str(tmp_path)}]}
+    workspace = SourceWorkspace(command)
+    recorder = ConsultedSources(command)
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {"message": {"tool_calls": [{
+                "id": "read",
+                "function": {"name": "read_source_file", "arguments": '{"path":"repo/code.py","start_line":2}'},
+            }]}}
+        return {"message": {"content": "Second line is 12."}}
+
+    result = complete_with_sources(
+        {"messages": [{"role": "user", "content": "Read"}], "tools": []},
+        model, workspace, threading.Event(), {}, max_turns=3, max_tools=2,
+        notify=lambda *_args, **_kwargs: None, source_recorder=recorder,
+    )
+    assert result["message"]["content"] == "Second line is 12."
+    citations = recorder.citations("English")
+    assert [(item["path"], item["start_line"], item["end_line"]) for item in citations] == [
+        ("repo/code.py", 2, 2),
+    ]
+    assert "SECOND = 12" in citations[0]["source"]
+    assert str(tmp_path) not in repr(citations)
+
+
+def test_acp_token_budget_switches_to_tool_free_wrapup(tmp_path):
+    workspace = SourceWorkspace({"target_dirs": []})
+    budget = {"max_tokens": 100, "final_reserve_tokens": 20}
+    requests = []
+
+    def model(request):
+        requests.append(request)
+        if len(requests) == 1:
+            return {
+                "message": {"tool_calls": [{"id": "list", "function": {
+                    "name": "list_source_files", "arguments": "{}",
+                }}]},
+                "usage": {"total_tokens": 85},
+            }
+        return {"message": {"content": "Wrapped up."}, "usage": {"total_tokens": 5}}
+
+    result = complete_with_sources(
+        {"messages": [{"role": "user", "content": "List"}], "tools": []},
+        model, workspace, threading.Event(), {}, max_turns=3, max_tools=2,
+        notify=lambda *_args, **_kwargs: None, token_budget=budget,
+    )
+    assert result["message"]["content"] == "Wrapped up."
+    assert result["usage"] == {"total_tokens": 90}
+    assert "tools" in requests[0]
+    assert "tools" not in requests[1]
+
+
+def test_acp_runtime_streams_chunks_and_resets_final_answer(monkeypatch, tmp_path):
+    import asyncio
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from lensnode import acp_runtime
+    from lensnode.runtime_resources import RuntimeResources
+
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[], context_skill_contents=[], skill_environments={},
+        mcp_config_path=tmp_path / "mcp.json",
+    )
+    config = SimpleNamespace(
+        acp_agent_path="/bin/true", workspace_path=str(tmp_path), tool_budget_max_calls=8,
+        ai_gateway_url="http://gateway", token="private", request_timeout_s=20, deliverable_max_bytes=10000,
+    )
+    monkeypatch.setattr(acp_runtime, "prepare_runtime_resources", lambda *_args, **_kwargs: resources)
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda *_args: True)
+    monkeypatch.setattr(acp_runtime, "cleanup_runtime_resources", lambda *_args: None)
+    monkeypatch.setattr(acp_runtime, "create_config_ssl_context", lambda *_args: True)
+    bridge_state = {}
+    seen = {}
+
+    @contextmanager
+    def bridge(*_args, complete, observe, **_kwargs):
+        bridge_state.update(complete=complete, observe=observe)
+        yield "http://localhost/v1", "temporary"
+
+    async def fake_ask(command, workspace, prompt, env, emit, **kwargs):
+        seen["workspace"] = workspace
+        seen["kwargs"] = kwargs
+        emit("partial ")
+        result = bridge_state["complete"]({"messages": [{"role": "user", "content": prompt}]},
+                                          lambda _request: {"message": {"content": "Final answer"}})
+        bridge_state["observe"](200)
+        return result["message"]["content"]
+
+    monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
+    monkeypatch.setattr(acp_runtime, "ask", fake_ask)
+    outputs = []
+
+    def emit_output(content, reset=False):
+        outputs.append((content, reset))
+
+    run_workspace = tmp_path / "run-workspace"
+    command = {
+        "task": "general_chat", "question": "Question", "run_uuid": "stream-run",
+        "agent_model_ref": "model", "workspace_path": str(run_workspace),
+        "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+    }
+    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+        command, lambda *_args: None, emit_output, lambda: None, threading.Event(),
+    ))
+    assert result["answer"] == "Final answer"
+    assert seen["workspace"] == run_workspace
+    assert run_workspace.is_dir()
+    assert str(run_workspace) in seen["kwargs"]["additional_directories"]
+    assert str(tmp_path) in seen["kwargs"]["additional_directories"]
+    assert seen["kwargs"]["instruction"] == acp_runtime.ACP_INSTRUCTION
+    assert outputs == [("partial ", False), ("Final answer", True)]

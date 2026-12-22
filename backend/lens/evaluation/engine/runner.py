@@ -37,11 +37,8 @@ def evaluation_node_capacity(node):
 def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=None):
     """Return online candidates from the configured pool without cross-pool fallback."""
 
-    acp_enabled = assistant is not None and assistant.use_acp and assistant.can_use_acp
     if require_acp is None:
-        require_acp = acp_enabled
-    if require_acp and not acp_enabled:
-        return []
+        require_acp = assistant is not None and bool(assistant.use_acp)
 
     pool = evaluation_execution_pool()
     online = LensNode.objects.filter(
@@ -52,9 +49,9 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
     )
     online = nodes_available_to_tenant(tenant_id, online)
     if require_acp:
-        from lens.services import acp_node_capability
+        from lens.services import acp_runtime_label_filter
 
-        online = online.filter(**{f"labels__{acp_node_capability(assistant.capability)}": True})
+        online = online.filter(acp_runtime_label_filter())
     if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []

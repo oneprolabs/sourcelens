@@ -26,6 +26,7 @@ from .node_access import nodes_available_to_tenant
 from .plugins.registry import READ_ONLY_TOOL_CAPABILITIES
 from .services import (
     LensNodeDispatchError,
+    build_loaded_mcps,
     build_loaded_plugin_skills,
     build_loaded_plugins,
     build_loaded_skills,
@@ -129,7 +130,7 @@ def automation_testplanit_skill(task):
 
     if task.name.strip() not in TESTPLANIT_TASK_NAMES:
         return None
-    if task.assistant is None or task.assistant.capability != "general_chat" or task.assistant.use_acp:
+    if task.assistant is None or task.assistant.capability != "general_chat":
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
 
     skills = [
@@ -169,10 +170,8 @@ def validate_automation_assistant(tenant, assistant):
         or assistant.status != Assistant.Status.ACTIVE
     ):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
-    if assistant.routing_mode != Assistant.Mode.DIRECT or (assistant.use_acp and not assistant.can_use_acp):
+    if assistant.routing_mode != Assistant.Mode.DIRECT:
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if assistant.mcp_bindings.filter(enabled=True).exists():
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
         if (
@@ -221,9 +220,7 @@ def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
         and not node.token_revoked
         and (node.labels or {}).get("tenant_storage_v1") is True
         and (node.labels or {}).get("chatgpt_read_only_v1") is True
-        and (not use_acp or (
-            (node.labels or {}).get("acp_automation_v1") is True and supports_acp_runtime(node, capability)
-        ))
+        and (not use_acp or supports_acp_runtime(node, capability))
         and requires_protected_run_start(node.auth_token_hash)
         and capability in task_names(node)
         and nodes_available_to_tenant(tenant_id).filter(pk=node.pk).exists()
@@ -283,7 +280,11 @@ def validate_automation_run(run):
         raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
     if not testplanit_skill:
         plugins, skills = build_automation_resources(task.assistant)
-        if runtime.loaded_plugins != plugins or runtime.loaded_skills != skills or runtime.loaded_mcps:
+        if (
+            runtime.loaded_plugins != plugins
+            or runtime.loaded_skills != skills
+            or runtime.loaded_mcps != build_loaded_mcps(task.assistant)
+        ):
             raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     allowed = {(binding.datasource_id, binding.item_id) for binding in bindings}
     for source in run.session.datasource_snapshots.select_related("item"):

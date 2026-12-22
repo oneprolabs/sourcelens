@@ -279,14 +279,14 @@ class ChatGPTProtocolTests(TestCase):
         self.assertEqual(execution.loaded_skills, [])
         self.assertEqual(execution.loaded_mcps, [])
 
-    def test_chatgpt_uses_its_read_only_runtime_for_an_acp_assistant(self):
-        """An ACP opt-in for web chat must not change the connector's runtime."""
+    def test_chatgpt_keeps_its_read_only_boundaries_with_acp(self):
+        """Connector read-only filtering still applies when ACP is selected."""
         user = get_user_model().objects.create_user(username="acp-connector-member")
         node = LensNode.objects.create(
             name="Read-only connector node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-            labels={"chatgpt_read_only_v1": True},
+            labels={"chatgpt_read_only_v1": True, "acp_general_chat_v1": True},
         )
         assistant = Assistant.objects.create(
             slug="acp-connector",
@@ -300,11 +300,18 @@ class ChatGPTProtocolTests(TestCase):
 
         execution = run.execution
         self.assertIs(execution.runtime_snapshot["chatgpt_read_only_v1"], True)
-        self.assertNotIn("use_acp", execution.runtime_snapshot)
-        execution.runtime_snapshot["use_acp"] = True
-        execution.save(update_fields=["runtime_snapshot"])
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+        self.assertIs(execution.runtime_snapshot["use_acp"], True)
+        self.assertEqual(execution.loaded_plugins, [])
+        self.assertEqual(execution.loaded_skills, [])
+        self.assertEqual(execution.loaded_mcps, [])
+        with (
+            patch("lens.services.get_channel_layer", return_value=object()),
+            patch("lens.services._publish_lensnode_message") as publish,
+        ):
             dispatch_run_to_lensnode(run, "Question")
+        payload = publish.call_args.args[2]["payload"]
+        self.assertIs(payload["use_acp"], True)
+        self.assertIs(payload["chatgpt_read_only_v1"], True)
 
     def test_chatgpt_execution_budget_respects_lower_assistant_limits(self):
         """Connector ceilings cap higher budgets without replacing lower ones."""

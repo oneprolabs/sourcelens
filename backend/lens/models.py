@@ -381,18 +381,6 @@ class Assistant(TimestampedUUIDModel):
     )
 
     class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(use_acp=False)
-                | Q(
-                    visibility="private",
-                    capability__in=["code_analysis", "general_chat"],
-                    routing_mode="direct",
-                    is_system=False,
-                ),
-                name="lens_assistant_acp_private_code",
-            ),
-        ]
         indexes = [
             models.Index(
                 fields=["lensnode"],
@@ -470,13 +458,8 @@ class Assistant(TimestampedUUIDModel):
 
     @property
     def can_use_acp(self):
-        """Restrict ACP to private direct code and general-chat assistants."""
-        return (
-            not self.is_system
-            and self.visibility == self.Visibility.PRIVATE
-            and self.routing_mode == self.RoutingMode.DIRECT
-            and self.capability in {self.Capability.CODE_ANALYSIS, self.Capability.GENERAL_CHAT}
-        )
+        """Return whether this assistant can use the ACP runtime."""
+        return True
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""

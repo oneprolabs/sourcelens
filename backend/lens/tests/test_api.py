@@ -3367,13 +3367,7 @@ class LensApiTests(TestCase):
             "session__assistant",
         ).get(pk=run.pk)
 
-        with self.assertRaises(LensNodeDispatchError) as context:
-            validate_run_dispatch(run)
-
-        self.assertEqual(
-            str(context.exception),
-            "GENERAL_CHAT_SKILL_REQUIRED",
-        )
+        validate_run_dispatch(run)
 
     def test_runtime_resolves_environment_without_snapshot_plaintext(self):
         self.skill.definition = {

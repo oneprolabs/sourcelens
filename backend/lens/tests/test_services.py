@@ -634,24 +634,40 @@ class LensServiceTests(TransactionTestCase):
         self.assertIs(payload["use_acp"], True)
         self.assertEqual(payload["parent_run_uuid"], str(parent.uuid))
 
-    def test_acp_dispatch_requires_agent_model(self):
-        """ACP runs fail dispatch before reaching a node without an agent model."""
+    @patch("lens.services._publish_lensnode_message")
+    def test_acp_dispatch_uses_tenant_default_model(self, publish):
+        """ACP runs fall back to the tenant default model when none is explicit."""
+        from accounts.models import Tenant
+        from agentcore_metering.adapters.django.models import LLMConfig
+        from lens.models import LLMConfigScope
+
+        tenant = Tenant.objects.create(name="ACP model", slug="acp-model")
+        self.session.tenant = tenant
+        self.session.save(update_fields=["tenant"])
         self.lensnode.tasks = [{"name": "code_analysis"}]
-        self.lensnode.labels = {"acp_code_qa_v1": True}
+        self.lensnode.labels = {"acp_automation_v1": True}
         self.lensnode.save(update_fields=["tasks", "labels"])
-        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.tenant = tenant
+        self.assistant.visibility = Assistant.Visibility.PUBLIC
         self.assistant.capability = Assistant.Capability.CODE_ANALYSIS
         self.assistant.use_acp = True
-        self.assistant.save(update_fields=["visibility", "capability", "use_acp"])
+        self.assistant.save(update_fields=["tenant", "visibility", "capability", "use_acp"])
+        model = LLMConfig.objects.create(
+            scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "chat"},
+        )
+        LLMConfigScope.objects.create(config=model, tenant=tenant)
         run = create_execution_run(session=self.session, question="Analyze", enqueue=False)
 
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MODEL_REQUIRED"):
-            dispatch_run_to_lensnode(run, "Analyze")
+        self.assertEqual(run.execution.runtime_snapshot["model_refs"]["agent"], str(model.uuid))
+        dispatch_run_to_lensnode(run, "Analyze")
+        payload = publish.call_args.args[2]["payload"]
+        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload["agent_model_ref"], str(model.uuid))
 
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
-    def test_acp_general_chat_never_silently_drops_bound_mcp(self, get_channel_layer, mock_async_to_sync):
-        """An unsupported MCP binding fails before a command reaches the node."""
+    def test_acp_general_chat_keeps_bound_mcp(self, get_channel_layer, mock_async_to_sync):
+        """ACP dispatch retains authorized MCP servers for every assistant."""
         self.lensnode.tasks = [{"name": "general_chat"}]
         self.lensnode.labels = {"acp_general_chat_v1": True}
         self.lensnode.save(update_fields=["tasks", "labels"])
@@ -663,9 +679,10 @@ class LensServiceTests(TransactionTestCase):
         run.execution.loaded_mcps = [{"mcp_name": "bound"}]
         run.execution.save(update_fields=["loaded_mcps"])
 
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MCP_UNSUPPORTED"):
-            dispatch_run_to_lensnode(run, "Summarize")
-        mock_async_to_sync.assert_not_called()
+        dispatch_run_to_lensnode(run, "Summarize")
+        payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
+        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "bound")
 
     def test_delegated_attempts_share_one_logical_retry_chain(self):
         self.session.routing_mode = Session.RoutingMode.SMART

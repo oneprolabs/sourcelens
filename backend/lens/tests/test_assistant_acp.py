@@ -1,4 +1,4 @@
-"""ACP runtime selection is private and frozen at Run submission."""
+"""ACP runtime selection is available to every assistant and frozen at Run submission."""
 
 from unittest.mock import patch
 from uuid import uuid4
@@ -30,22 +30,29 @@ from lens.services import LensNodeDispatchError, create_execution_run, select_ex
 
 
 class AssistantACPTests(TestCase):
-    def test_public_assistant_cannot_enable_acp(self):
-        assistant = Assistant(
+    def test_public_assistant_can_enable_acp_without_explicit_model(self):
+        assistant = Assistant.objects.create(
+            slug="public-acp",
             visibility=Assistant.Visibility.PUBLIC,
             capability=Assistant.Capability.CODE_ANALYSIS,
         )
+        request = RequestFactory().patch("/")
+        request.user = get_user_model().objects.create_user(username="acp-public", email="acp-public@example.com")
         serializer = AssistantRuntimeUpdateSerializer(
-            assistant, data={"updated_at": "2026-12-06T00:00:00Z", "use_acp": True}
+            assistant,
+            data={"updated_at": assistant.updated_at.isoformat(), "use_acp": True},
+            context={"request": request},
         )
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("use_acp", serializer.errors)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        assistant.refresh_from_db()
+        self.assertTrue(assistant.use_acp)
 
     def test_default_runtime_does_not_require_acp_node_capability(self):
         assistant = Assistant(capability=Assistant.Capability.CODE_ANALYSIS)
         self.assertFalse(assistant.use_acp)
 
-    def test_private_general_chat_uses_acp_node_capability(self):
+    def test_any_acp_node_capability_supports_every_assistant(self):
         node = LensNode.objects.create(
             name="ACP node", labels={"acp_code_qa_v1": True},
         )
@@ -54,10 +61,9 @@ class AssistantACPTests(TestCase):
             capability=Assistant.Capability.GENERAL_CHAT, use_acp=True, lensnode=node,
         )
         self.assertTrue(assistant.can_use_acp)
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
-            select_execution_lensnode(assistant)
+        self.assertEqual(select_execution_lensnode(assistant), node)
 
-        node.labels["acp_general_chat_v1"] = True
+        node.labels = {"acp_automation_v1": True}
         node.save(update_fields=["labels"])
         self.assertEqual(select_execution_lensnode(assistant), node)
 
@@ -166,7 +172,7 @@ class AssistantACPDefaultTests(TestCase):
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
             labels={"acp_general_chat_v1": True, "acp_code_qa_v1": True},
-            tasks=[{"name": "general_chat"}, {"name": "code_analysis"}],
+            tasks=[{"name": "general_chat"}, {"name": "code_analysis"}, {"name": "knowledge_qa"}],
         )
         self.skill = Skill.objects.create(name="Report", tenant=self.tenant)
         self.model = uuid4()
@@ -219,14 +225,14 @@ class AssistantACPDefaultTests(TestCase):
         self.assertEqual(run.lensnode, self.node)
         self.assertTrue(run.execution.runtime_snapshot["use_acp"])
 
-    def test_ineligible_assistants_keep_standard_runtime(self):
+    def test_assistant_configuration_does_not_block_default_acp(self):
         for changes in (
-            {"visibility": Assistant.Visibility.TENANT},
+            {"visibility": Assistant.Visibility.PUBLIC},
             {"capability": Assistant.Capability.KNOWLEDGE_QA},
             {"agent_model_ref": None},
         ):
             with self.subTest(changes=changes):
-                self.assertFalse(self.create_assistant(**changes).use_acp)
+                self.assertTrue(self.create_assistant(**changes).use_acp)
 
     def test_no_compatible_or_authorized_node_keeps_standard_runtime(self):
         self.node.owner_tenant = Tenant.objects.create(name="Other", slug="acp-other")
@@ -273,14 +279,14 @@ class AssistantACPDefaultTests(TestCase):
         self.assertEqual(updated.lensnode_id, self.node.pk)
         self.assertFalse(updated.use_acp)
 
-    def test_mcp_bindings_do_not_get_silently_dropped(self):
+    def test_mcp_bindings_do_not_block_or_get_silently_dropped(self):
         mcp = MCPServer.objects.create(name="MCP", tenant=self.tenant, transport="url")
         assistant = self.create_assistant(mcp_bindings=[{"mcp_uuid": mcp.uuid}])
-        self.assertFalse(assistant.use_acp)
+        self.assertTrue(assistant.use_acp)
         self.assertTrue(assistant.mcp_bindings.filter(enabled=True).exists())
 
-    def test_code_analysis_respects_data_location_and_bound_tools(self):
-        self.assertFalse(
+    def test_code_analysis_defaults_to_acp_while_respecting_data_location(self):
+        self.assertTrue(
             self.create_assistant(capability=Assistant.Capability.CODE_ANALYSIS, skill_bindings=[]).use_acp
         )
         source = DataSource.objects.create(name="Code", tenant=self.tenant, source_type="git", lensnode=self.node)
@@ -290,7 +296,7 @@ class AssistantACPDefaultTests(TestCase):
             "datasource_bindings": [{"datasource": source, "mount_name": "code"}],
         }
         self.assertTrue(self.create_assistant(**data).use_acp)
-        self.assertFalse(self.create_assistant(**{**data, "skill_bindings": [{"skill_uuid": self.skill.uuid}]}).use_acp)
+        self.assertTrue(self.create_assistant(**{**data, "skill_bindings": [{"skill_uuid": self.skill.uuid}]}).use_acp)
         source.lensnode = LensNode.objects.create(name="Standard", status=LensNode.Status.ONLINE)
         source.save(update_fields=["lensnode"])
         self.assertFalse(self.create_assistant(**data).use_acp)

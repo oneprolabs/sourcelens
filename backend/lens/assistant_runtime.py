@@ -12,16 +12,8 @@ from lens.model_scope import configured_model_ref
 
 
 def enable_default_acp(assistant):
-    """Enable ACP for a new assistant only when its configuration can use it."""
-    if not assistant.tenant_id or not assistant.can_use_acp or not assistant.agent_model_ref:
-        return
-    if assistant.mcp_bindings.filter(enabled=True).exists():
-        return
-    if assistant.capability == "code_analysis" and (
-        not assistant.datasource_bindings.exists()
-        or assistant.skill_bindings.filter(enabled=True).exists()
-        or assistant.plugin_bindings.filter(enabled=True).exists()
-    ):
+    """Enable ACP for a new assistant when a compatible LensNode is available."""
+    if not assistant.tenant_id:
         return
 
     from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
@@ -50,13 +42,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
     max_tokens = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
 
     def validate(self, attrs):
-        """Check the effective configuration before saving a runtime choice."""
-        assistant = self.instance
-        if attrs.get("use_acp", assistant.use_acp):
-            if not assistant.can_use_acp:
-                raise serializers.ValidationError({"use_acp": "ACP requires a private direct code or chat assistant."})
-            if not attrs.get("agent_model_ref", assistant.agent_model_ref):
-                raise serializers.ValidationError({"agent_model_ref": "Select a conversation model for ACP."})
+        """Accept runtime choices regardless of assistant configuration."""
         return attrs
 
     @transaction.atomic

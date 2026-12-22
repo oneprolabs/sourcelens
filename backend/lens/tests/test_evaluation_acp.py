@@ -48,7 +48,7 @@ class EvaluationACPTests(TestCase):
         self.node.save(update_fields=["pool"])
         self.assertEqual(_select_node(batch)[0], self.node)
 
-    def test_general_chat_evaluation_waits_for_general_chat_acp_node(self):
+    def test_general_chat_evaluation_uses_any_acp_node(self):
         GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
         self.assistant.capability = Assistant.Capability.GENERAL_CHAT
         self.assistant.save(update_fields=["capability"])
@@ -56,18 +56,15 @@ class EvaluationACPTests(TestCase):
         self.node.save(update_fields=["pool"])
 
         batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
-        self.assertIsNone(_select_node(batch)[0])
-        self.node.labels["acp_general_chat_v1"] = True
-        self.node.save(update_fields=["labels"])
         self.assertEqual(_select_node(batch)[0], self.node)
 
-    def test_batch_does_not_switch_runtime_when_assistant_is_edited(self):
+    def test_batch_keeps_frozen_runtime_when_assistant_is_edited(self):
         acp_batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)
         acp_batch.refresh_from_db()
-        self.assertIsNone(_select_node(acp_batch)[0])
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
-            ensure_case_run(acp_batch, self.case, self.node)
+        self.assertEqual(_select_node(acp_batch)[0], self.node)
+        acp_run = ensure_case_run(acp_batch, self.case, self.node)
+        self.assertTrue(acp_run.execution.runtime_snapshot.get("use_acp"))
         standard_batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=True)
         run = ensure_case_run(standard_batch, self.case, self.node)

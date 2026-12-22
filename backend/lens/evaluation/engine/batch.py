@@ -84,7 +84,7 @@ def _assistant_snapshot(assistant):
         "slug": assistant.slug,
         "capability": assistant.capability,
         "routing_mode": assistant.routing_mode,
-        "use_acp": assistant.use_acp and assistant.can_use_acp,
+        "use_acp": bool(assistant.use_acp),
         "deep_thinking": assistant.deep_thinking,
         "agent_rounds": assistant.agent_rounds,
         "token_budget_profile": assistant.token_budget_profile,

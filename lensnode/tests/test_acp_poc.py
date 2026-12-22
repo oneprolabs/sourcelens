@@ -277,3 +277,117 @@ def test_bridge_logs_tool_rejection_after_successful_upstream_call(monkeypatch, 
     )
     assert record["call_id"].startswith("acp-model:")
     assert all(private not in caplog.text for private in (private_name, "private-token", "Private question"))
+
+
+def test_generic_agent_selects_allow_option_for_permission_and_forwards_session_paths(tmp_path):
+    agent = tmp_path / "agent.py"
+    agent.write_text("""
+import json
+def read():
+    return json.loads(input())
+def send(**message):
+    print(json.dumps(dict(jsonrpc="2.0", **message)), flush=True)
+def reply(request, **result):
+    send(id=request["id"], result=result)
+reply(read(), protocolVersion=1, agentCapabilities={})
+session = read()["params"]
+assert session["additionalDirectories"] == ["/extra/root"]
+assert session["mcpServers"] == [{"name": "docs", "url": "https://mcp.test"}]
+reply({"id": 2}, sessionId="test")
+prompt_request = read()
+assert prompt_request["params"]["prompt"][0]["text"].startswith("Custom instruction.")
+send(id="permission", method="session/request_permission", params={"options": [
+    {"kind": "reject_once", "optionId": "no"},
+    {"kind": "allow_once", "optionId": "yes-once"},
+    {"kind": "allow_always", "optionId": "yes-always"},
+]})
+assert read()["result"]["outcome"] == {"outcome": "selected", "optionId": "yes-once"}
+send(method="session/update", params={"sessionId":"test", "update":{
+    "sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"Allowed"}}})
+reply(prompt_request, stopReason="end_turn")
+""")
+    result = asyncio.run(ask(
+        [sys.executable, str(agent)], tmp_path, "Question", {}, lambda _chunk: None,
+        instruction="Custom instruction.", additional_directories=["/extra/root"],
+        mcp_servers=[{"name": "docs", "url": "https://mcp.test"}],
+    ))
+    assert result == "Allowed"
+
+
+def test_gateway_translates_custom_tools_and_emits_custom_tool_events():
+    payload = gateway_payload(
+        {
+            "input": [
+                {"role": "user", "content": "Patch the file"},
+                {"type": "custom_tool_call", "call_id": "call_custom", "name": "apply_patch", "input": "PATCH BODY"},
+                {"type": "custom_tool_call_output", "call_id": "call_custom", "output": "patched"},
+            ],
+            "tools": [{
+                "type": "custom", "name": "apply_patch", "description": "Apply a patch.",
+                "format": {"type": "grammar", "syntax": "lark", "definition": "start: /.+/"},
+            }],
+        },
+        "bound-model",
+        "bound-run",
+    )
+    assert payload["_acp_custom_tools"] == ["apply_patch"]
+    assert payload["tools"][0]["function"]["name"] == "apply_patch"
+    assert payload["tools"][0]["function"]["parameters"]["required"] == ["input"]
+    assert payload["messages"][1]["tool_calls"][0]["function"] == {
+        "name": "apply_patch", "arguments": '{"input": "PATCH BODY"}',
+    }
+    assert payload["messages"][2] == {"role": "tool", "tool_call_id": "call_custom", "content": "patched"}
+    events = list(response_events(
+        {"message": {"tool_calls": [{
+            "id": "call_custom_new",
+            "function": {"name": "apply_patch", "arguments": json.dumps({"input": "SECOND PATCH"})},
+        }]}},
+        "poc",
+        custom_tool_names=["apply_patch"],
+    ))
+    done = next(event for event in events if event["type"] == "response.output_item.done")
+    assert done["item"]["type"] == "custom_tool_call"
+    assert done["item"]["input"] == "SECOND PATCH"
+    assert any(event.get("delta") == "SECOND PATCH" for event in events)
+
+
+def test_bridge_strips_private_custom_metadata_before_upstream_and_emits_custom_calls():
+    requests = []
+
+    class Gateway(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(body)
+            message = {"tool_calls": [{
+                "id": "call_1",
+                "function": {"name": "apply_patch", "arguments": json.dumps({"input": "PATCH"})},
+            }]}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"message": message}).encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Gateway) as server, httpx.Client(trust_env=False) as client:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            gateway_url = f"http://127.0.0.1:{server.server_port}/gateway"
+            with bridge.serve_gateway(gateway_url, "node-only", "model", "run", "catalog") as (base, key):
+                result = client.post(
+                    f"{base}/responses",
+                    json={
+                        "input": [{"role": "user", "content": "Patch"}],
+                        "tools": [{"type": "custom", "name": "apply_patch", "description": "Patch"}],
+                    },
+                    headers={"Authorization": f"Bearer {key}"},
+                )
+        finally:
+            server.shutdown()
+            worker.join()
+    assert result.status_code == 200
+    assert "_acp_custom_tools" not in requests[0]
+    assert "custom_tool_call" in result.text
+    assert "response.custom_tool_call_input.delta" in result.text

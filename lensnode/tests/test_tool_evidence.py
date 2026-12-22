@@ -123,7 +123,7 @@ def test_acp_automation_retries_until_real_saved_evidence_is_read(tmp_path):
         if len(turns) == 1:
             offered = {definition["function"]["name"] for definition in request["tools"]}
             assert "read_tool_evidence" in offered
-            assert "unrelated_plugin_helper" not in offered
+            assert "unrelated_plugin_helper" in offered
             return {"message": {"tool_calls": [{"id": "source", "function": {
                 "name": "jira_activity_summary", "arguments": "{}",
             }}]}}

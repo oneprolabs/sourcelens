@@ -226,13 +226,16 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 )
             tracker_state["user_id"] = run.session.user_id
             tracker_state["_model_scope"] = (run.tenant,)
-            from lens.model_scope import authorized_model_ref
+            from lens.model_scope import authorized_model_ref, default_model_ref
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
             allowed_refs = set((snapshot.get("model_refs") or {}).values())
             allowed_refs.update(
                 item.get("agent_model_ref") for item in snapshot.get("subagents", []) if isinstance(item, dict)
             )
+            tenant_default_model = default_model_ref(run.tenant) if run.tenant_id else None
+            if tenant_default_model:
+                allowed_refs.add(tenant_default_model)
             if str(model_ref) not in {str(ref) for ref in allowed_refs if ref}:
                 return Response({"detail": "Model is not bound to this Run."}, status=403)
             try:

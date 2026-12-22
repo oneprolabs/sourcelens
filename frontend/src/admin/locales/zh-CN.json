@@ -3826,7 +3826,7 @@
     },
     "assistantRuntime": {
       "executionMode": "运行方式",
-      "codexHelp": "Codex 需要兼容的运行环境和指定的对话模型，暂不支持文档和图片附件。",
+      "codexHelp": "Codex 在 Run 工作区中运行，可使用原生 shell 与文件工具，以及助手绑定的 Skills、插件、MCP 服务、自动化、文档和图片附件。",
       "model": "模型",
       "defaultModel": "跟随租户默认模型",
       "thinking": "默认思考模式",

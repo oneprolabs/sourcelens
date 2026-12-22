@@ -23,6 +23,7 @@ from lens.lensnode_auth import hash_lensnode_token
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
+    AssistantMCP,
     AssistantPluginBinding,
     AssistantSkill,
     AutomationDelivery,
@@ -34,6 +35,7 @@ from lens.models import (
     EnvironmentVariableSet,
     LensNode,
     LLMConfigScope,
+    MCPServer,
     Message,
     ProtectedRunEnqueue,
     Run,
@@ -388,11 +390,44 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(occurrence.reason, "AUTOMATION_NO_OUTPUT")
         self.assertFalse(AutomationReport.objects.filter(execution=occurrence).exists())
 
-    def test_acp_automation_requires_an_upgraded_node(self):
+    def test_acp_automation_uses_any_acp_capable_node(self):
         self.enable_acp(unattended=False)
         occurrence = self.fire()
-        self.assertIsNone(occurrence.run_id)
-        self.assertEqual(occurrence.reason, "AUTOMATION_NODE_UNAVAILABLE")
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        payload = publish.call_args.args[2]["payload"]
+        self.assertTrue(payload["use_acp"])
+
+    def test_automation_dispatch_retains_bound_mcp(self):
+        mcp = MCPServer.objects.create(
+            tenant=self.tenant,
+            name="QA MCP",
+            transport=MCPServer.Transport.URL,
+            endpoint="https://mcp.example.test/rpc",
+        )
+        AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        validate_automation_run(occurrence.run)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        payload = publish.call_args.args[2]["payload"]
+        self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "QA MCP")
+        self.assertTrue(payload["chatgpt_read_only_v1"])
+        self.finish(occurrence)
+
+        self.enable_acp()
+        self.task.refresh_from_db()
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            acp_occurrence = dispatch_task(self.task.pk, self.now + timedelta(days=1))
+        self.assertIsNotNone(acp_occurrence.run_id, acp_occurrence.reason)
+        validate_automation_run(acp_occurrence.run)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(acp_occurrence.run)
+        payload = publish.call_args.args[2]["payload"]
+        self.assertTrue(payload["use_acp"])
+        self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "QA MCP")
 
     def test_acp_automation_dispatches_tenant_tools_and_publishes_html(self):
         self.enable_acp()

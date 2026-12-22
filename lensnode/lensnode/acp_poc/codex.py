@@ -9,8 +9,9 @@ def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effor
     return {
         **env,
         "NO_BROWSER": "1",
-        # A nested macOS sandbox cannot start. The outer profile confines all descendants.
-        "INITIAL_AGENT_MODE": "agent-full-access" if outer_sandbox else "read-only",
+        # The Run workspace is the agent's working directory; the optional outer
+        # profile confines descendants on hosts that still isolate the process.
+        "INITIAL_AGENT_MODE": "agent-full-access",
         "DEFAULT_AUTH_REQUEST": json.dumps({"methodId": "api-key"}),
         "CODEX_API_KEY": key,
         "MODEL_PROVIDER": provider,
@@ -28,7 +29,7 @@ def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effor
                         "stream_max_retries": 0,
                     }
                 },
-                "web_search": "disabled",
+                "web_search": "live",
                 "model_reasoning_effort": reasoning_effort,
             }
         ),

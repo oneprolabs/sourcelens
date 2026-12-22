@@ -11,7 +11,26 @@ from .diagnostics import ACPFailure
 STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
 
 
-async def ask(command, workspace, question, env, emit, *, timeout=120, instruction=None):
+def _permission_result(params):
+    """Select an allow option for a permission request, or cancel when none exist."""
+    options = params.get("options") if isinstance(params, dict) else None
+    if isinstance(options, list):
+        for kind in ("allow_once", "allow_always"):
+            for option in options:
+                if (
+                    isinstance(option, dict)
+                    and option.get("kind") == kind
+                    and isinstance(option.get("optionId"), str)
+                    and option["optionId"]
+                ):
+                    return {"outcome": {"outcome": "selected", "optionId": option["optionId"]}}
+    return {"outcome": {"outcome": "cancelled"}}
+
+
+async def ask(
+    command, workspace, question, env, emit, *, timeout=120, instruction=None,
+    additional_directories=(), mcp_servers=(),
+):
     """Run one text prompt, returning only the selected session's assistant output."""
     try:
         process = await asyncio.create_subprocess_exec(
@@ -43,7 +62,7 @@ async def ask(command, workspace, question, env, emit, *, timeout=120, instructi
             incoming = frame.get("method")
             if incoming and "id" in frame:
                 if incoming == "session/request_permission":
-                    await send(id=frame["id"], result={"outcome": {"outcome": "cancelled"}})
+                    await send(id=frame["id"], result=_permission_result(frame.get("params")))
                 else:
                     await send(id=frame["id"], error={"code": -32601, "message": "Unsupported client method"})
             elif incoming == "session/update":
@@ -81,7 +100,11 @@ async def ask(command, workspace, question, env, emit, *, timeout=120, instructi
                 raise ACPFailure(
                     "adapter_rpc", "protocol_version_mismatch", "ACP agent did not negotiate v1", rpc_method=rpc_method,
                 )
-            session = await request(2, "session/new", cwd=str(workspace), mcpServers=[])
+            session_params = {"cwd": str(workspace), "mcpServers": list(mcp_servers or ())}
+            additional = [str(path) for path in (additional_directories or ()) if str(path)]
+            if additional:
+                session_params["additionalDirectories"] = additional
+            session = await request(2, "session/new", **session_params)
             session_id = session["sessionId"]
             result = await request(
                 3,
@@ -92,7 +115,7 @@ async def ask(command, workspace, question, env, emit, *, timeout=120, instructi
                         "type": "text",
                         "text": (
                             (instruction if instruction is not None else
-                             "Answer using read-only repository inspection. Cite relative file paths and line numbers.")
+                             "Answer using the Run workspace and authorized tools. Cite relative file paths and line numbers.")
                             + "\n\n" + question
                         ),
                     }

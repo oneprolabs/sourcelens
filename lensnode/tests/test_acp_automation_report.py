@@ -77,8 +77,7 @@ def test_scheduled_report_publishes_verified_template_only(monkeypatch, resource
             latest = request["messages"][-1]["content"]
             if step == 1:
                 names = {entry["function"]["name"] for entry in request["tools"]}
-                assert {"run_skill_script", "save_automation_file"} <= names
-                assert not names & {"run_skill_transform", "call_skill_api", "append_file"}
+                assert {"run_skill_script", "save_automation_file", "append_file", "call_skill_api"} <= names
                 return tool_reply("save_automation_file", {"filename": "alternative.html", "content": "<h1>Draft</h1>"})
             if step == 2:
                 assert json.loads(latest)["ok"] is False

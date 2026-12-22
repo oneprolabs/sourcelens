@@ -3826,7 +3826,7 @@
     },
     "assistantRuntime": {
       "executionMode": "Modo de ejecución",
-      "codexHelp": "Codex requiere un entorno de ejecución compatible y un modelo de conversación seleccionado. No admite documentos ni imágenes adjuntos.",
+      "codexHelp": "Codex se ejecuta en el espacio de trabajo del Run con sus herramientas nativas de shell y archivos, además de las Skills, plugins, servidores MCP, automatizaciones y adjuntos de documentos o imágenes del asistente.",
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",

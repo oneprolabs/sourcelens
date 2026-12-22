@@ -12,8 +12,8 @@ import httpx
 from .diagnostics import ACPFailure, log_failure
 from .responses import gateway_payload, response_events
 
-MAX_REQUEST_BYTES = 2 * 1024 * 1024
-MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+MAX_REQUEST_BYTES = 16 * 1024 * 1024
+MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 MAX_MODEL_CALLS = 16
 
 
@@ -43,8 +43,11 @@ def serve_gateway(
                 if calls >= max_model_calls:
                     raise ACPFailure("model_gateway", "call_limit", "ACP model call limit reached")
                 calls += 1
+            external_payload = {
+                key: value for key, value in payload.items() if not str(key).startswith("_acp_")
+            }
             headers = {"Authorization": f"Bearer {node_token}", "Accept-Encoding": "identity"}
-            with upstream.stream("POST", url, json=payload, headers=headers) as result:
+            with upstream.stream("POST", url, json=external_payload, headers=headers) as result:
                 result.raise_for_status()
                 if result.headers.get("Content-Encoding", "identity").lower() != "identity":
                     raise ACPFailure(
@@ -96,6 +99,7 @@ def serve_gateway(
                         )
                     params = json.loads(self.rfile.read(length))
                     payload = gateway_payload(params, model_ref, run_uuid)
+                    custom_tool_names = list(payload.get("_acp_custom_tools") or [])
                 except (ValueError, AttributeError, KeyError, TypeError, TimeoutError):
                     return self.error(
                         400, "Unsupported Responses request", stage="bridge_request", reason="invalid_request",
@@ -104,9 +108,13 @@ def serve_gateway(
                 try:
                     reply = complete(payload, call_model) if complete is not None else call_model(payload)
                     stage = "response_encoding"
+                    if isinstance(reply, dict) and isinstance(reply.get("custom_tool_names"), list):
+                        custom_tool_names = list(reply["custom_tool_names"])
                     body = "".join(
                         f"event: {event['type']}\ndata: {json.dumps({**event, 'sequence_number': index})}\n\n"
-                        for index, event in enumerate(response_events(reply, model))
+                        for index, event in enumerate(
+                            response_events(reply, model, custom_tool_names=custom_tool_names)
+                        )
                     ).encode()
                 except httpx.HTTPStatusError as exc:
                     upstream_status = exc.response.status_code

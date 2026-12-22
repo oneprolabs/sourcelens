@@ -292,17 +292,26 @@ class AutomationTaskTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data, {"instruction": "汇总上一个自然日的测试质量。"})
 
-    def test_instruction_optimization_rejects_bound_mcp_for_any_runtime(self):
+    def test_instruction_optimization_accepts_bound_mcp(self):
         self.configure_optimizer_model(self.a)
         mcp = MCPServer.objects.create(
             tenant=self.a, name="Bound MCP", transport=MCPServer.Transport.URL, endpoint="https://example.test/mcp"
         )
         AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
-        with patch(PROVIDER) as provider:
+        result = ModelResponse(
+            model="gpt-4o-mini",
+            choices=[
+                {
+                    "message": {"role": "assistant", "content": "检查上一个自然日的交付情况。"},
+                    "finish_reason": "stop",
+                }
+            ],
+            usage={"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+        )
+        with patch("litellm.completion", return_value=result):
             response = self.optimize()
-        self.assertEqual(response.status_code, 400, response.data)
-        self.assertEqual(response.data["reason"], "AUTOMATION_TOOL_GRANT_REQUIRED")
-        provider.assert_not_called()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"instruction": "检查上一个自然日的交付情况。"})
 
     def test_instruction_optimization_rejects_unscoped_requests_before_provider_call(self):
         self.configure_optimizer_model(self.b)

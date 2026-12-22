@@ -1348,14 +1348,6 @@ class AssistantSerializer(serializers.ModelSerializer):
                 {"capability": "capability is not available on LensNode"}
             )
 
-        if getattr(self.instance, "use_acp", False) and (
-            attrs.get("visibility", self.instance.visibility) != Assistant.Visibility.PRIVATE
-            or capability not in {Assistant.Capability.CODE_ANALYSIS, Assistant.Capability.GENERAL_CHAT}
-            or routing_mode != Assistant.RoutingMode.DIRECT
-            or not attrs.get("agent_model_ref", self.instance.agent_model_ref)
-        ):
-            raise serializers.ValidationError({"use_acp": "Turn off ACP before changing this assistant configuration."})
-
         if not requires_workspace:
             if mode_behavior.requires_skill:
                 skill_bindings = attrs.get("skill_bindings")

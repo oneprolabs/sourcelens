@@ -48,7 +48,6 @@
           </option>
         </BaseSelect>
         <BaseSelect
-          v-if="showRuntime"
           v-model="runtimeChoice"
           variant="unstyled"
           :label="t('lensAdmin.assistantRuntime.executionMode')"
@@ -187,13 +186,6 @@ const changes = computed(() =>
       ([key, value]) => value !== baseline.value[key]
     )
   )
-)
-const showRuntime = computed(
-  () =>
-    props.assistant.visibility === 'private' &&
-    ['code_analysis', 'general_chat'].includes(props.assistant.capability) &&
-    (props.assistant.mode || props.assistant.routing_mode || 'direct') ===
-      'direct'
 )
 const runtimeChoice = computed({
   get: () => (draft.value.use_acp ? 'codex' : 'deep-agents'),

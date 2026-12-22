@@ -52,6 +52,7 @@ from .llm import (
     run_completion,
     run_completion_multimodal,
 )
+from .model_scope import default_model_ref
 from .models import (
     Assistant,
     DataSourceDeployment,
@@ -1296,22 +1297,10 @@ def create_execution_run(
         question,
         requested_attachment_uuids,
     )
-    use_acp = (
-        not chatgpt_read_only
-        and assistant.use_acp
-        and assistant.can_use_acp
-        and run_source in {Run.Source.USER, Run.Source.AUTOMATION}
-        and session.routing_mode == Session.RoutingMode.DIRECT
-    )
-    if run_source == Run.Source.EVALUATION and evaluation_use_acp:
-        if (
-            not assistant.use_acp
-            or not assistant.can_use_acp
-            or parent_run is not None
-            or session.routing_mode != Session.RoutingMode.DIRECT
-        ):
-            raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
-        use_acp = True
+    if run_source == Run.Source.EVALUATION:
+        use_acp = bool(evaluation_use_acp)
+    else:
+        use_acp = bool(assistant.use_acp)
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
@@ -1538,7 +1527,7 @@ def select_execution_lensnode(
     """Return the bound node or the least-loaded compatible online node."""
 
     if require_acp is None:
-        require_acp = assistant.use_acp and assistant.can_use_acp
+        require_acp = bool(assistant.use_acp)
     if run_source == Run.Source.EVALUATION:
         from lens.evaluation.engine.runner import (
             evaluation_candidate_nodes,
@@ -1845,15 +1834,33 @@ def _schedule_answer_run_enqueue(run, expected_document_count):
         transaction.on_commit(partial(_enqueue_answer_run, run.uuid, expected_document_count))
 
 
+ACP_RUNTIME_CAPABILITIES = (
+    "acp_code_qa_v1",
+    "acp_general_chat_v1",
+    "acp_automation_v1",
+)
+
+
 def acp_node_capability(task):
-    """Keep general chat off nodes that only support ACP code analysis."""
+    """Return the legacy per-task ACP capability label."""
     return "acp_general_chat_v1" if task == "general_chat" else "acp_code_qa_v1"
 
 
-def supports_acp_runtime(lensnode, task):
-    """Require positive support for the Run task from the last LensNode hello."""
+def acp_runtime_label_filter():
+    """Return a queryset filter matching any advertised ACP capability."""
+    query = Q(**{f"labels__{ACP_RUNTIME_CAPABILITIES[0]}": True})
+    for name in ACP_RUNTIME_CAPABILITIES[1:]:
+        query |= Q(**{f"labels__{name}": True})
+    return query
+
+
+def supports_acp_runtime(lensnode, task=None):
+    """Return whether a LensNode advertises any ACP runtime capability."""
+    del task
     labels = lensnode.labels if lensnode else {}
-    return isinstance(labels, dict) and labels.get(acp_node_capability(task)) is True
+    return isinstance(labels, dict) and any(
+        labels.get(name) is True for name in ACP_RUNTIME_CAPABILITIES
+    )
 
 
 def supports_document_attachments(lensnode):
@@ -2601,22 +2608,11 @@ def validate_run_dispatch(run):
 
     runtime_skills = resolve_loaded_skill_environment(execution.loaded_skills)
     runtime_mcps = resolve_loaded_mcp_environment(execution.loaded_mcps)
-    if (
-        execution.task == "general_chat"
-        and run.session.routing_mode != Session.RoutingMode.SMART
-    ):
-        is_chatgpt = (
-            run.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
-            and (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is True
-        )
-        if not is_chatgpt and not runtime_skills and not execution.loaded_plugins:
-            raise LensNodeDispatchError("GENERAL_CHAT_SKILL_REQUIRED")
-    else:
-        available = available_dir_paths(lensnode)
-        for item in execution.target_dirs or []:
-            path = item.get("path")
-            if path not in available:
-                raise LensNodeDispatchError("LENSNODE_DIR_UNAVAILABLE")
+    available = available_dir_paths(lensnode)
+    for item in execution.target_dirs or []:
+        path = item.get("path")
+        if path not in available:
+            raise LensNodeDispatchError("LENSNODE_DIR_UNAVAILABLE")
 
     validate_loaded_environments(runtime_skills, runtime_mcps, execution.loaded_mcps)
 
@@ -2791,17 +2787,11 @@ def create_run_execution_snapshot(
         routing_assistant_explicit,
     )
     automation = run.source == Run.Source.AUTOMATION
-    automation_acp = automation and assistant.use_acp
-    if (
-        (not chatgpt_read_only or automation_acp)
-        and assistant.use_acp
-        and assistant.can_use_acp
-        and (
-            run.source in {Run.Source.USER, Run.Source.AUTOMATION}
-            or (run.source == Run.Source.EVALUATION and evaluation_use_acp)
-        )
-        and run.session.routing_mode == Session.RoutingMode.DIRECT
-    ):
+    if run.source == Run.Source.EVALUATION:
+        acp_enabled = bool(evaluation_use_acp)
+    else:
+        acp_enabled = bool(assistant.use_acp)
+    if acp_enabled:
         runtime_snapshot["use_acp"] = True
     source_run = run.parent_run or run.retry_of_run
     if deep_thinking is None and source_run is not None and hasattr(source_run, "execution"):
@@ -2838,7 +2828,7 @@ def create_run_execution_snapshot(
             "lensnode": run.lensnode,
             "task": execution_task_for_capability(assistant.capability),
             "loaded_skills": loaded_skills,
-            "loaded_mcps": [] if chatgpt_read_only or automation else build_loaded_mcps(assistant),
+            "loaded_mcps": [] if chatgpt_read_only and not automation else build_loaded_mcps(assistant),
             "loaded_plugins": loaded_plugins,
             "agent_rounds": agent_rounds,
             "run_timeout_s": run_timeout_for_rounds(agent_rounds),
@@ -2865,8 +2855,10 @@ def _build_run_runtime_snapshot(
 
     from lens.decisions import build_assistant_decision_model
 
+    tenant = assistant.tenant if assistant.tenant_id else session.tenant
+    default_agent_model = default_model_ref(tenant) if tenant is not None else None
     model_refs = {
-        "agent": str(assistant.agent_model_ref or ""),
+        "agent": str(assistant.agent_model_ref or default_agent_model or ""),
         "multimodal": str(assistant.multimodal_model_ref or ""),
         "decision": str(assistant.decision_model_ref or ""),
     }
@@ -2931,7 +2923,7 @@ def _build_run_runtime_snapshot(
                     ),
                     "target_dirs": [],
                     "workspace_guide": item.workspace_guide,
-                    "agent_model_ref": str(item.agent_model_ref or ""),
+                    "agent_model_ref": str(item.agent_model_ref or default_agent_model or ""),
                     "decision_model": build_assistant_decision_model(item),
                     "settings": item.settings or {},
                     "loaded_plugins": loaded_plugins,
@@ -3504,8 +3496,6 @@ def dispatch_run_to_lensnode(
     if run.source == Run.Source.AUTOMATION:
         from .automation import validate_automation_run
 
-        if resume:
-            raise LensNodeDispatchError("AUTOMATION_RESUME_UNSUPPORTED")
         validate_automation_run(run)
     if run.tenant_id != run.session.tenant_id or not nodes_available_to_tenant(run.tenant_id).filter(
         pk=run.lensnode_id
@@ -3527,20 +3517,11 @@ def dispatch_run_to_lensnode(
     use_acp = runtime_snapshot.get("use_acp") is True
     automation = run.source == Run.Source.AUTOMATION
     testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
-    acp_resources = use_acp and (execution.task == "general_chat" or automation)
-    if automation and execution.loaded_mcps:
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    if acp_resources and execution.loaded_mcps:
-        raise LensNodeDispatchError("ACP_MCP_UNSUPPORTED")
-    if use_acp and chatgpt_read_only and not automation:
-        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not LensNode.objects.filter(
         pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
     ).exists():
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-    if use_acp and (
-        not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode, execution.task)
-    ):
+    if use_acp and not supports_acp_runtime(run.lensnode, execution.task):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
 
     from .datasource.packages import run_datasource_snapshots
@@ -3633,14 +3614,21 @@ def dispatch_run_to_lensnode(
         if not data_url:
             raise LensNodeDispatchError("ATTACHMENT_UNREADABLE")
         image_data_urls.append(data_url)
-    agent_model_ref = (
-        model_refs.get("multimodal")
-        or str(run.session.assistant.multimodal_model_ref or "")
-        if image_data_urls
-        else model_refs.get("agent") or str(run.session.assistant.agent_model_ref or "")
-    )
-    if use_acp and not agent_model_ref:
-        raise LensNodeDispatchError("ACP_MODEL_REQUIRED")
+    tenant_default_model = default_model_ref(run.tenant) if run.tenant_id else None
+    if image_data_urls:
+        agent_model_ref = (
+            model_refs.get("multimodal")
+            or str(run.session.assistant.multimodal_model_ref or "")
+            or tenant_default_model
+            or ""
+        )
+    else:
+        agent_model_ref = (
+            model_refs.get("agent")
+            or str(run.session.assistant.agent_model_ref or "")
+            or tenant_default_model
+            or ""
+        )
     rewritten_question = build_clarification_continuation_question(
         run,
         rewritten_question,
@@ -3720,11 +3708,11 @@ def dispatch_run_to_lensnode(
                     runtime_snapshot.get("routing_assistant_explicit")
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", [])),
-                "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
+                "loaded_skills": resolve_loaded_skill_environment(
                     execution.loaded_skills, tenant_id=run.tenant_id if automation else None,
                 ),
-                "loaded_mcps": [] if use_acp or automation else resolve_loaded_mcp_environment(execution.loaded_mcps),
-                "loaded_plugins": [] if use_acp and not acp_resources else execution.loaded_plugins,
+                "loaded_mcps": resolve_loaded_mcp_environment(execution.loaded_mcps),
+                "loaded_plugins": execution.loaded_plugins,
                 "decision_gates": decision_gates,
                 "decision_analyses": decision_analyses,
                 "decision_model": runtime_snapshot.get("decision_model") or {},

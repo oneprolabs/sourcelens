@@ -3826,7 +3826,7 @@
     },
     "assistantRuntime": {
       "executionMode": "Execution mode",
-      "codexHelp": "Codex requires a compatible execution environment and an explicit conversation model. Document and image attachments are not supported.",
+      "codexHelp": "Codex runs in the Run workspace with its native shell and file tools, plus the assistant's Skills, plugins, MCP servers, automations, and document or image attachments.",
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",

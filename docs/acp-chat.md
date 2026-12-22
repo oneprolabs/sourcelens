@@ -1,16 +1,14 @@
-# Codex runtime for private assistants
+# Codex runtime
 
-Eligible new tenant assistants use Codex when the deployment allows new opt-ins,
-an explicit conversation model is selected, and a compatible LensNode is
-available. Other new assistants use Deep Agents. Existing assistants keep their
-saved runtime.
+New tenant assistants use Codex when the deployment allows new opt-ins and a
+compatible LensNode is available. Other new assistants use Deep Agents.
+Existing assistants keep their saved runtime.
 
 Tenant administrators can select **Codex** or **Deep Agents** under
 **Assistant management → Assistant details → Runtime configuration → Execution mode**.
-Codex is available for eligible private, direct code-analysis and general-chat
-assistants. General-chat assistants can use their bound Skills and supported
-plugins. Changes take effect for new Runs; submitted Runs retain their selected
-runtime.
+Codex is available for every assistant regardless of visibility, capability,
+routing mode, model selection, or bound tools. Changes take effect for new
+Runs; submitted Runs retain their selected runtime.
 
 ## LensNode setup
 
@@ -22,25 +20,25 @@ docker build --target acp -f lensnode/Dockerfile -t sourcelens-lensnode:acp .
 ```
 
 The ACP image includes Codex and its adapter. A node with the trusted adapter
-executable at
-`LENSNODE_ACP_AGENT_PATH` advertises `acp_code_qa_v1` and
-`acp_general_chat_v1`. ACP Runs require a node with the capability matching the
-assistant type. [Scheduled automations](automation-integration.md) also require
-`acp_automation_v1` and a node that supports protected dispatch.
+executable at `LENSNODE_ACP_AGENT_PATH` advertises one or more of
+`acp_code_qa_v1`, `acp_general_chat_v1`, and `acp_automation_v1`. Any
+advertised ACP capability runs ACP for every assistant task.
 
-The ACP client starts a fresh stdio session per Run. The Codex adapter uses an
-empty working directory and temporary home. Its loopback Responses bridge uses
-the Run's existing model gateway authorization and metering. The assistant's
-conversation model determines which upstream model the gateway calls;
-`LENSNODE_ACP_CODEX_MODEL` is the model identifier used inside the adapter.
-The bridge provides access to the assistant's authorized tools and selected
-sources, subject to its retrieval exclusions. Subject documents are
-materialized on the node and exposed as read-only sources, and image inputs
-are added host-side to the model messages sent through the bridge. ACP Runs
-persist their host loop state in the node checkpoint store and resume after a
-disconnect when the node advertises `run_checkpoint_resume`; a Run with no
-resumable checkpoint must be retried. ACP does not load MCP servers and
-rejects requests with `ACP_MCP_UNSUPPORTED`.
+The ACP client starts a fresh stdio session per Run with the Run workspace as
+its working directory and trusted additional directories exposed through the
+session. Codex keeps its native shell and file tools, and the bridge also
+offers the assistant's authorized Skills, plugins, MCP servers, automation
+helpers, and deliverables. Its loopback Responses bridge uses the Run's
+existing model gateway authorization and metering. The assistant's explicit
+conversation model or the tenant default model determines which upstream model
+the gateway calls; `LENSNODE_ACP_CODEX_MODEL` is the model identifier used
+inside the adapter. The bridge provides access to the assistant's authorized
+tools and selected sources, subject to its retrieval exclusions. Subject
+documents are materialized on the node and exposed as read-only sources, and
+image inputs are added host-side to the model messages sent through the
+bridge. ACP Runs persist their host loop state in the node checkpoint store and
+resume after a disconnect when the node advertises `run_checkpoint_resume`; a
+Run with no resumable checkpoint must be retried.
 
 ## Diagnosing a failed Run
 
@@ -58,10 +56,9 @@ prompts, model replies, tool arguments, attachment paths, or adapter stderr.
 ## Assistant evaluation
 
 New evaluation batches freeze the assistant's runtime when launched. ACP cases
-run on an ACP-capable node within the configured evaluation pool and keep that
-runtime on retry. If ACP is turned off on the assistant or no suitable node is
-available, pending ACP cases wait for a compatible configuration. They never
-switch to Deep Agents.
+run on any ACP-capable node within the configured evaluation pool and keep that
+runtime on retry. If no suitable ACP node is available, pending ACP cases wait
+for a compatible node. They never switch to Deep Agents.
 
 ## Blue/green deployment and rollback
 
