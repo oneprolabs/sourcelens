@@ -1,0 +1,5 @@
+type: feature
+audience: user
+en: Choose a model for the current conversation from the platform gateway or your connected Codex subscription, depending on how the assistant is configured.
+zh-CN: 聊天时可从助手当前使用的平台网关或已授权的 Codex 个人订阅中，为本次对话选择模型。
+es: Elige un modelo para la conversación actual desde la pasarela de la plataforma o tu suscripción de Codex vinculada, según la configuración del asistente.
