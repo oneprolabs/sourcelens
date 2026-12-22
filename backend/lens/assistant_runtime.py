@@ -10,7 +10,12 @@ from lens.assistant_management import StaleAssistantBatch
 from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
 from lens.runtime_capabilities import match_runtime, runtime_matching_enabled, runtime_requirement
-from lens.runtime_connections import RuntimeConnectionField, validate_connection_change
+from lens.runtime_connections import (
+    MODEL_MODES,
+    RuntimeConnectionField,
+    validate_connection_change,
+    validate_model_mode,
+)
 
 
 def enable_default_acp(assistant):
@@ -44,6 +49,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
     deep_thinking = serializers.BooleanField(required=False)
     use_acp = serializers.BooleanField(required=False)
     runtime_connection_ref = RuntimeConnectionField()
+    runtime_model_mode = serializers.ChoiceField(choices=MODEL_MODES, required=False)
     max_agent_turns = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
     max_tokens = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
 
@@ -62,6 +68,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
             validated_data, was_enabled=assistant.use_acp,
             field="use_acp" if "use_acp" in self.initial_data else "runtime_connection_ref",
         )
+        validate_model_mode(validated_data, request=self.context["request"], assistant=assistant)
 
         settings = assistant.settings.copy() if isinstance(assistant.settings, dict) else {}
         current_budget = settings.get("execution_budget")

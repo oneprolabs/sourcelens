@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Callable, Mapping, Protocol
 
 from .acp_runtime import LensACPRuntime, acp_runtime_available
+from .acp_subscription import INSTANCE_MANAGED, SUBSCRIPTION_LABEL, dedicated_subscription_node, subscription_home
 from .agent_runtime import LensDeepAgentRuntime
 
 DEEP_AGENTS_RUNTIME = "deep-agents"
@@ -41,6 +42,7 @@ _BUILTIN_CAPABILITIES = tuple(
     RuntimeCapability(task, profile, _V1_FEATURES)
     for task in _V1_TASKS for profile in _V1_PROFILES
 )
+_PERSONAL_CAPABILITIES = (RuntimeCapability("general_chat", "interactive", model_modes=(INSTANCE_MANAGED,)),)
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,9 @@ def describe_runtimes(config):
     revision = getattr(config, "agent_version", "")
     if not isinstance(revision, str) or not _RELEASE.fullmatch(revision) or revision in {"dev", "unknown"}:
         return []
+    personal = dedicated_subscription_node(config)
+    if personal and not subscription_home(config):
+        return []
     return [
         {
             "id": runtime_id,
@@ -94,20 +99,22 @@ def describe_runtimes(config):
                     "task": row.task, "profile": row.profile,
                     "features": list(row.features), "model_modes": list(row.model_modes),
                 }
-                for row in runtime.supports
+                for row in (_PERSONAL_CAPABILITIES if personal else runtime.supports)
             ],
         }
         for runtime_id, runtime in RUNTIME_REGISTRY.items()
-        if runtime.supports and (runtime.probe is None or runtime.probe(config))
+        if runtime.supports and (not personal or runtime_id == CODEX_RUNTIME)
+        and (runtime.probe is None or runtime.probe(config))
     ]
 
 
 def verify_runtime_contract(command, config, runtime_id):
     """Recheck the frozen contract against the current node and actual frame."""
 
-    if "agent_runtime" not in command:
+    personal = dedicated_subscription_node(config)
+    if "agent_runtime" not in command and not personal and SUBSCRIPTION_LABEL not in command:
         return
-    contract = command["agent_runtime"]
+    contract = command.get("agent_runtime")
     profile = command.get("runtime_profile", "interactive")
     if command.get("automation_deliverables_v1") is True:
         profile = "automation"
@@ -122,6 +129,19 @@ def verify_runtime_contract(command, config, runtime_id):
         or contract["api_version"] != RUNTIME_API_VERSION
     ):
         raise RuntimeSelectionError("The dispatched runtime contract is invalid.")
+    if personal or contract.get("model_mode") == INSTANCE_MANAGED or SUBSCRIPTION_LABEL in command:
+        binding = command.get(SUBSCRIPTION_LABEL)
+        if (
+            not personal or contract.get("model_mode") != INSTANCE_MANAGED or not subscription_home(config)
+            or not isinstance(binding, dict) or binding.get("authorization_id") != config.acp_subscription_id
+            or command.get("type") != "run_start_v2" or not command.get("tenant_uuid")
+            or any(command.get(key) for key in (
+                "resume", "agent_model_ref", "vision_model_ref", "decision_model", "target_dirs",
+                "subagents", "loaded_plugins", "loaded_mcps", "loaded_skills", "datasource_snapshots",
+                "parent_run_uuid", "history_artifacts", "testplanit_automation_v1",
+            ))
+        ):
+            raise RuntimeSelectionError("The personal Codex runtime does not accept this Run.")
     features = contract.get("features")
     if not isinstance(features, list) or not all(isinstance(feature, str) for feature in features):
         raise RuntimeSelectionError("The dispatched runtime requirements are invalid.")

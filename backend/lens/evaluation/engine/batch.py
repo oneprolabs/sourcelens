@@ -50,7 +50,7 @@ from lens.models import (
 from lens.node_access import nodes_available_to_tenant
 from lens.protected_run_delivery import schedule_protected_run_enqueue
 from lens.runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
-from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, INSTANCE_MANAGED, LOCAL_CODEX, SUBSCRIPTION_SCOPE
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +126,8 @@ def create_evaluation_run(
     from lens.evaluation.models import EvaluationDataset
 
     dataset = EvaluationDataset.objects.select_for_update().get(pk=dataset.pk)
+    if dataset.assistant.runtime_model_mode == INSTANCE_MANAGED:
+        raise ValueError(SUBSCRIPTION_SCOPE)
     if dataset.tenant_id != dataset.assistant.tenant_id:
         raise ValueError("EVALUATION_TENANT_MISMATCH")
     if dataset.tenant_id is not None and dataset.tenant.status != "active":

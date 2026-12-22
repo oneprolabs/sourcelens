@@ -3,6 +3,7 @@
 from lens.models import GlobalSetting, LensNode, Run
 from lens.node_access import nodes_available_to_tenant
 from lens.runtime_capabilities import match_runtime
+from lens.runtime_connections import SUBSCRIPTION_LABEL
 
 _ACTIVE_RUN_STATUSES = (
     Run.Status.QUEUED,
@@ -47,7 +48,8 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
         status=LensNode.Status.ONLINE,
         enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
-    )
+        acp_subscription_only=False,
+    ).exclude(labels__has_key=SUBSCRIPTION_LABEL)
     online = nodes_available_to_tenant(tenant_id, online)
     if require_acp and agent_runtime is None:
         from lens.services import acp_runtime_label_filter

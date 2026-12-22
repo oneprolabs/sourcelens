@@ -951,6 +951,9 @@ function assistantState(row) {
 }
 
 function assistantModelName(row) {
+  if (row.runtime_model_mode === 'instance_managed') {
+    return t('lensAdmin.assistantRuntime.subscriptionSource')
+  }
   return (
     row.management_checks?.models?.[row.agent_model_ref] ||
     (row.agent_model_ref
@@ -1858,6 +1861,7 @@ function defaultForm() {
     lensnode_uuid: '',
     datasource_bindings: [],
     runtime_connection_ref: '',
+    runtime_model_mode: 'platform_managed',
     agent_model_ref: '',
     decision_model_ref: '',
     decision_auto: true,
@@ -1917,6 +1921,7 @@ function formFromRow(row) {
       : [],
     agent_model_ref: row.agent_model_ref || '',
     runtime_connection_ref: row.runtime_connection_ref || '',
+    runtime_model_mode: row.runtime_model_mode || 'platform_managed',
     decision_model_ref: row.decision_model_ref || '',
     decision_auto: row.decision_auto !== false,
     decision_gates: structuredClone(row.decision_gates || {}),
@@ -2031,6 +2036,7 @@ async function saveByMode(uuid, payload, createFn, updateFn) {
 }
 
 function buildPayload() {
+  const personal = form.value.runtime_connection_ref && form.value.runtime_model_mode === 'instance_managed'
   const guideContent = (form.value.workspace_guide_overview || '').trim()
   return {
     name: form.value.name,
@@ -2050,16 +2056,17 @@ function buildPayload() {
       : {}),
     datasource_bindings:
       form.value.mode === 'smart' ? [] : form.value.datasource_bindings || [],
-    agent_model_ref: form.value.agent_model_ref || null,
+    ...(!personal && { agent_model_ref: form.value.agent_model_ref || null }),
     runtime_connection_ref: form.value.runtime_connection_ref || null,
-    decision_model_ref: form.value.decision_model_ref || null,
+    runtime_model_mode: personal ? 'instance_managed' : 'platform_managed',
+    ...(!personal && { decision_model_ref: form.value.decision_model_ref || null }),
     decision_auto: form.value.decision_auto !== false,
     decision_gates: form.value.decision_gates || {},
     decision_analyses: form.value.decision_analyses || {},
     ...(mode.value === 'edit'
       ? { max_concurrency: Number(form.value.max_concurrency) || 5 }
       : {}),
-    multimodal_model_ref: form.value.multimodal_model_ref || null,
+    ...(!personal && { multimodal_model_ref: form.value.multimodal_model_ref || null }),
     settings: buildAssistantSettings(),
     workspace_guide: {
       ...buildWorkspaceGuidePayload({ content: guideContent })

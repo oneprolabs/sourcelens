@@ -3830,6 +3830,18 @@
       "platformGateway": "通过平台网关调用模型，默认使用租户模型，可在高级设置中覆盖。",
       "advancedSettings": "高级设置",
       "connectionsFailed": "无法加载可用的 ACP 连接。",
+      "personalNode": "个人 LensNode",
+      "modelSource": "模型来源",
+      "platformSource": "平台网关",
+      "subscriptionSource": "自有订阅",
+      "personalSubscriptionHint": "Codex 使用你个人 LensNode 上的 ChatGPT 登录。",
+      "subscriptionStatus": {
+        "authorized": "个人 LensNode 已确认 ChatGPT 登录。",
+        "not_configured": "请管理员配置个人 LensNode，然后在该节点登录 Codex。",
+        "not_ready": "请检查个人 LensNode 是否在线，并在该节点登录 Codex。",
+        "unavailable": "自有订阅目前不可用。",
+        "private_only": "请使用本人私有且未共享的文本对话助手。"
+      },
       "model": "模型",
       "defaultModel": "跟随租户默认模型",
       "thinking": "默认思考模式",

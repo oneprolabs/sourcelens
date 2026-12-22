@@ -117,7 +117,13 @@ from .routing_descriptions import (
     build_routing_description,
     refresh_routing_description,
 )
-from .runtime_connections import RuntimeConnectionField, validate_connection_change
+from .runtime_connections import (
+    INSTANCE_MANAGED,
+    MODEL_MODES,
+    RuntimeConnectionField,
+    validate_connection_change,
+    validate_model_mode,
+)
 from .runtime_events import (
     public_step_detail,
     public_run_error,
@@ -926,6 +932,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
+            return False
         support = self.context.get("document_attachment_support")
         if support is not None:
             return support.get(assistant.pk, False)
@@ -952,6 +960,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the Assistant accepts image input."""
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
+            return False
         capability = self._vision_capability(assistant)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
@@ -1038,6 +1048,7 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     use_acp = serializers.BooleanField(read_only=True)
     runtime_connection_ref = RuntimeConnectionField()
+    runtime_model_mode = serializers.ChoiceField(choices=MODEL_MODES, required=False)
 
     class Meta:
         model = Assistant
@@ -1066,6 +1077,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             "deep_thinking",
             "use_acp",
             "runtime_connection_ref",
+            "runtime_model_mode",
             "token_budget_profile",
             "max_concurrency",
             "settings",
@@ -1165,6 +1177,8 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the current assistant can accept image input."""
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
+            return False
         capability = resolve_model_capability(assistant.multimodal_model_ref)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
@@ -1352,7 +1366,9 @@ class AssistantSerializer(serializers.ModelSerializer):
             )
 
         if not requires_workspace:
-            if mode_behavior.requires_skill:
+            model_mode = attrs.get("runtime_model_mode", getattr(self.instance, "runtime_model_mode", None))
+            use_acp = attrs.get("use_acp", getattr(self.instance, "use_acp", False))
+            if mode_behavior.requires_skill and not (use_acp and model_mode == INSTANCE_MANAGED):
                 skill_bindings = attrs.get("skill_bindings")
                 if (
                     skill_bindings is None
@@ -1974,6 +1990,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             validated_data["owner_user"] = request.user
         explicit_connection = "use_acp" in validated_data
         validate_connection_change(validated_data)
+        validate_model_mode(validated_data, request=request, tenant=tenant, access_grants=access_grants)
         assistant = Assistant.objects.create(**validated_data)
         replace_datasource_bindings(assistant, datasource_bindings)
         self._sync_bindings(
@@ -2005,6 +2022,10 @@ class AssistantSerializer(serializers.ModelSerializer):
 
         instance = Assistant.objects.select_for_update().get(pk=instance.pk)
         validate_connection_change(validated_data, was_enabled=instance.use_acp)
+        validate_model_mode(
+            validated_data, request=self.context.get("request"), assistant=instance,
+            access_grants=validated_data.get("access_grants"),
+        )
         datasource_bindings = validated_data.pop("datasource_bindings", None)
         replace_datasource_bindings(instance, datasource_bindings)
         was_smart = instance.mode_handler.supports_members

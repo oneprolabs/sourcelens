@@ -674,7 +674,8 @@ class LensServiceTests(TransactionTestCase):
         self.assistant.visibility = Assistant.Visibility.PRIVATE
         self.assistant.capability = Assistant.Capability.GENERAL_CHAT
         self.assistant.use_acp = True
-        self.assistant.save(update_fields=["visibility", "capability", "use_acp"])
+        self.assistant.agent_model_ref = uuid4()
+        self.assistant.save(update_fields=["visibility", "capability", "use_acp", "agent_model_ref"])
         run = create_execution_run(session=self.session, question="Summarize", enqueue=False)
         run.execution.loaded_mcps = [{"mcp_name": "bound"}]
         run.execution.save(update_fields=["loaded_mcps"])

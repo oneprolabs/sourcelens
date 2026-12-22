@@ -17,7 +17,6 @@ from accounts.models import Tenant, TenantMembership
 from accounts.permissions import HasRequiredFeature
 
 from core.paginations import APIPagination
-from lens.acp_rollout import acp_opt_in_enabled
 from lens.assistant_deletion import BulkDeletionSerializer, bulk_delete
 from lens.assistant_management import (
     AccessSubjectQuerySerializer,
@@ -42,7 +41,7 @@ from lens.models import (
     DataSourceItem,
     user_sees_all_assistants,
 )
-from lens.runtime_connections import LOCAL_CODEX
+from lens.runtime_connections import connection_catalog
 from lens.serializers import (
     AssistantListSerializer,
     AssistantManagementDetailSerializer,
@@ -127,7 +126,8 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
 
         if not assistant_configuration_scope(request)[0]:
             raise PermissionDenied("Assistant administration is required.")
-        return Response([LOCAL_CODEX] if acp_opt_in_enabled() else [])
+        tenant = get_user_tenant(request.user)
+        return Response(connection_catalog(tenant.pk if tenant else None, request.user.pk))
 
     def retrieve(self, request, *args, **kwargs):
         """Return configuration only to administrators of the owning tenant."""

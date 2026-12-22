@@ -27,7 +27,7 @@ def runtime_matching_enabled(*, lock=True):
     return (queryset.select_for_update() if lock else queryset).exists()
 
 
-def runtime_requirement(task, *, use_acp, profile, features=()):
+def runtime_requirement(task, *, use_acp, profile, features=(), model_mode="platform_managed"):
     """Describe the runtime and capabilities requested by a new Run."""
 
     return {
@@ -36,7 +36,7 @@ def runtime_requirement(task, *, use_acp, profile, features=()):
         "task": task,
         "profile": profile,
         "features": sorted(set(features)),
-        "model_mode": "platform_managed",
+        "model_mode": model_mode,
     }
 
 

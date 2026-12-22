@@ -46,7 +46,12 @@ from lens.models import (
     Skill,
 )
 from lens.runtime_capabilities import SNAPSHOT_KEY
-from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
+from lens.runtime_connections import (
+    CONNECTION_SNAPSHOT_KEY,
+    LOCAL_CODEX,
+    is_subscription_node,
+    is_subscription_snapshot,
+)
 from lens.services import (
     LensNodeDispatchError,
     create_delegated_run,
@@ -171,6 +176,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        if is_subscription_node(lensnode):
+            return Response({"detail": "Personal subscription nodes cannot use the platform gateway."}, status=403)
         model_ref = request.data.get("model_ref")
         messages = request.data.get("messages")
         if not model_ref or not isinstance(messages, list):
@@ -231,6 +238,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
             from lens.model_scope import authorized_model_ref, default_model_ref
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
+            if is_subscription_snapshot(snapshot):
+                return Response({"detail": "Personal subscription Runs cannot use the platform gateway."}, status=403)
             if CONNECTION_SNAPSHOT_KEY in snapshot and snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX:
                 return Response({"detail": "The Run's ACP connection is unavailable."}, status=403)
             allowed_refs = set((snapshot.get("model_refs") or {}).values())

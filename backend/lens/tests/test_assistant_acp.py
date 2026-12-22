@@ -245,7 +245,12 @@ class AssistantACPDefaultTests(TestCase):
         client = APIClient()
         client.force_authenticate(user)
         choices = client.get("/api/lens/assistants/runtime-connections/")
-        self.assertEqual(choices.data, [LOCAL_CODEX])
+        self.assertEqual(choices.data, [{
+            **LOCAL_CODEX,
+            "default_model_mode": "platform_managed",
+            "allowed_model_modes": ["platform_managed"],
+            "subscription_status": "unavailable",
+        }])
         response = client.post(
             "/api/lens/assistants/",
             {

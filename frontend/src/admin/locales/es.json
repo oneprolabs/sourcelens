@@ -3830,6 +3830,18 @@
       "platformGateway": "Usa la pasarela de la plataforma y el modelo predeterminado del inquilino. Puedes cambiar el modelo en la configuración avanzada.",
       "advancedSettings": "Configuración avanzada",
       "connectionsFailed": "No se pudieron cargar las conexiones ACP disponibles.",
+      "personalNode": "LensNode personal",
+      "modelSource": "Origen del modelo",
+      "platformSource": "Pasarela de la plataforma",
+      "subscriptionSource": "Suscripción personal",
+      "personalSubscriptionHint": "Codex usa la sesión de ChatGPT de tu LensNode personal.",
+      "subscriptionStatus": {
+        "authorized": "Se verificó el inicio de sesión de ChatGPT en tu LensNode personal.",
+        "not_configured": "Pide al administrador un LensNode personal e inicia sesión en Codex en ese nodo.",
+        "not_ready": "Comprueba la conexión del LensNode personal e inicia sesión en Codex en ese nodo.",
+        "unavailable": "Las suscripciones personales no están disponibles.",
+        "private_only": "Usa tu propio asistente privado de chat de texto sin compartirlo."
+      },
       "model": "Modelo",
       "defaultModel": "Usar el predeterminado del espacio",
       "thinking": "Modo de razonamiento predeterminado",

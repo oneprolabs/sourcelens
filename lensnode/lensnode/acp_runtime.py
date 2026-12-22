@@ -19,6 +19,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from langchain_core.messages import ToolMessage
 
 from .acp_poc.bridge import MAX_MODEL_CALLS, serve_gateway
+from .acp_subscription import INSTANCE_MANAGED, answer_subscription
 from .acp_poc.client import ask
 from .acp_poc.codex import codex_env
 from .acp_poc.diagnostics import ACPFailure, log_failure
@@ -683,6 +684,8 @@ class LensACPRuntime:
         if not acp_runtime_available(self.config):
             log_failure(run_uuid, "preflight", "adapter_unavailable")
             raise ACPUnavailable("ACP is not configured on this LensNode")
+        if (command.get("agent_runtime") or {}).get("model_mode") == INSTANCE_MANAGED:
+            return await answer_subscription(self.config, command, emit_output=emit_output, on_activity=on_activity)
         automation = command.get("automation_deliverables_v1") is True
         loop = asyncio.get_running_loop()
         usage = {}

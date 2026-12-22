@@ -9,6 +9,31 @@ import signal
 from .diagnostics import ACPFailure
 
 STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
+CHATGPT_AUTH_TIMEOUT = 12
+
+
+class ACPSubscriptionAuthRequired(ACPFailure):
+    """A personal adapter failed to establish ChatGPT authentication."""
+
+    code = "ACP_SUBSCRIPTION_LOGIN_REQUIRED"
+
+    def __init__(self):
+        super().__init__(
+            "adapter_auth", "chatgpt_login_required", "Codex needs a ChatGPT login on the personal LensNode",
+        )
+
+
+def _chatgpt_authenticated(status):
+    """Recognize Codex ACP 2.13's ChatGPT account without reporting account attributes."""
+
+    if not isinstance(status, dict) or status.get("state") != "authenticated":
+        return False
+    accounts = status.get("accounts")
+    return (
+        isinstance(accounts, list) and len(accounts) == 1 and isinstance(accounts[0], dict)
+        and accounts[0].get("active") is True and isinstance(accounts[0].get("label"), str)
+        and (accounts[0]["label"] == "ChatGPT" or accounts[0]["label"].startswith("ChatGPT "))
+    )
 
 
 def _permission_result(params):
@@ -30,6 +55,7 @@ def _permission_result(params):
 async def ask(
     command, workspace, question, env, emit, *, timeout=120, instruction=None,
     additional_directories=(), mcp_servers=(),
+    require_chatgpt=False, auth_only=False,
 ):
     """Run one text prompt, returning only the selected session's assistant output."""
     try:
@@ -48,23 +74,30 @@ async def ask(
     chunks = []
     session_id = None
     rpc_method = "initialize"
+    auth_status = None
 
     async def send(**fields):
         process.stdin.write((json.dumps({"jsonrpc": "2.0", **fields}) + "\n").encode())
         await process.stdin.drain()
 
-    async def request(request_id, method, **params):
-        nonlocal rpc_method
-        rpc_method = method
-        await send(id=request_id, method=method, params=params)
-        while line := await process.stdout.readline():
+    async def receive():
+        nonlocal auth_status
+        line = await process.stdout.readline()
+        if line:
             frame = json.loads(line)
             incoming = frame.get("method")
             if incoming and "id" in frame:
                 if incoming == "session/request_permission":
-                    await send(id=frame["id"], result=_permission_result(frame.get("params")))
+                    params = None if require_chatgpt else frame.get("params")
+                    await send(id=frame["id"], result=_permission_result(params))
                 else:
                     await send(id=frame["id"], error={"code": -32601, "message": "Unsupported client method"})
+            elif incoming == "_auth/status_update" and require_chatgpt:
+                status = frame.get("params", {}).get("authStatus")
+                if isinstance(status, dict) and status.get("state") != "unknown":
+                    auth_status = _chatgpt_authenticated(status)
+                    if session_id and not auth_status:
+                        raise ACPSubscriptionAuthRequired()
             elif incoming == "session/update":
                 update_params = frame.get("params", {})
                 update = update_params.get("update", {})
@@ -78,20 +111,30 @@ async def ask(
                 ):
                     chunks.append(content["text"])
                     emit(content["text"])
-            elif not incoming and frame.get("id") == request_id:
+            return frame
+        raise ACPFailure(
+            "adapter_rpc", "stdout_closed", f"ACP agent exited during {rpc_method}",
+            rpc_method=rpc_method, exit_status=process.returncode,
+        )
+
+    async def request(request_id, method, **params):
+        nonlocal rpc_method
+        rpc_method = method
+        await send(id=request_id, method=method, params=params)
+        while True:
+            frame = await receive()
+            if "method" not in frame and frame.get("id") == request_id:
                 if "error" in frame:
                     error = frame["error"]
                     code = error.get("code") if isinstance(error, dict) else None
+                    if require_chatgpt and code == -32000:
+                        raise ACPSubscriptionAuthRequired()
                     code = code if type(code) is int and -(2**31) <= code < 2**31 else None
                     raise ACPFailure(
                         "adapter_rpc", "rpc_error", f"ACP {method} failed (code {code})",
                         rpc_method=method, rpc_code=code,
                     )
                 return frame["result"]
-        raise ACPFailure(
-            "adapter_rpc", "stdout_closed", f"ACP agent exited during {method}",
-            rpc_method=method, exit_status=process.returncode,
-        )
 
     try:
         async with asyncio.timeout(timeout):
@@ -100,11 +143,24 @@ async def ask(
                 raise ACPFailure(
                     "adapter_rpc", "protocol_version_mismatch", "ACP agent did not negotiate v1", rpc_method=rpc_method,
                 )
+            if require_chatgpt:
+                try:
+                    async with asyncio.timeout(CHATGPT_AUTH_TIMEOUT):
+                        while auth_status is None:
+                            await receive()
+                except TimeoutError as exc:
+                    raise ACPSubscriptionAuthRequired() from exc
+                if not auth_status:
+                    raise ACPSubscriptionAuthRequired()
+                if auth_only:
+                    return True
             session_params = {"cwd": str(workspace), "mcpServers": list(mcp_servers or ())}
             additional = [str(path) for path in (additional_directories or ()) if str(path)]
             if additional:
                 session_params["additionalDirectories"] = additional
             session = await request(2, "session/new", **session_params)
+            if require_chatgpt and not auth_status:
+                raise ACPSubscriptionAuthRequired()
             session_id = session["sessionId"]
             result = await request(
                 3,

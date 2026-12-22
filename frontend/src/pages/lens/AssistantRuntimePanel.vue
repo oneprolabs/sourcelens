@@ -13,6 +13,7 @@
       <div class="assistant-runtime-grid">
         <AssistantRuntimeConnectionSelect
           v-model="draft.runtime_connection_ref"
+          :model-source="draft.runtime_model_mode"
           variant="unstyled"
           :connections="connections"
           :disabled="locked || loadingConnections"
@@ -42,7 +43,18 @@
           <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
         </div>
         <div class="assistant-runtime-grid">
+          <AssistantRuntimeModelSource
+            v-if="draft.runtime_connection_ref"
+            v-model="draft.runtime_model_mode"
+            variant="unstyled"
+            :connection-ref="draft.runtime_connection_ref"
+            :connections="connections"
+            :eligible="assistant.visibility === 'private' && assistant.capability === 'general_chat' &&
+              assistant.routing_mode === 'direct' && !assistant.access_grants?.length"
+            :disabled="locked || loadingConnections"
+          />
           <BaseSelect
+            v-if="!personal"
             v-model="draft.agent_model_ref"
             variant="unstyled"
             :label="t('lensAdmin.assistantRuntime.model')"
@@ -70,6 +82,7 @@
             </template>
           </BaseSelect>
           <BaseSelect
+            v-if="!personal"
             v-model="draft.deep_thinking"
             variant="unstyled"
             :label="t('lensAdmin.assistantRuntime.thinking')"
@@ -82,7 +95,7 @@
               {{ t('lensAdmin.assistantRuntime.deep') }}
             </option>
           </BaseSelect>
-          <label v-for="field in budgetFields" :key="field">
+          <label v-for="field in personal ? [] : budgetFields" :key="field">
             <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
             <input
               v-model.number="draft[field]"
@@ -97,13 +110,13 @@
             />
           </label>
         </div>
-        <div v-if="modelError" class="assistant-runtime-message" role="alert">
+        <div v-if="!personal && modelError" class="assistant-runtime-message" role="alert">
           <p>{{ t('lensAdmin.assistantRuntime.modelsFailed') }}</p>
           <BaseButton variant="outline" @click="loadModels">{{
             t('common.tryAgain')
           }}</BaseButton>
         </div>
-        <p :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
+        <p v-if="!personal" :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
           {{ t('lensAdmin.executionBudgetHint') }}
         </p>
       </component>
@@ -115,9 +128,9 @@
       </div>
       <div class="assistant-runtime-node">
         <Server :size="16" aria-hidden="true" />
-        <span>{{ lensnodeName }}</span>
+        <span>{{ personal ? t('lensAdmin.assistantRuntime.personalNode') : lensnodeName }}</span>
         <span
-          v-if="nodeState"
+          v-if="!personal && nodeState"
           class="assistant-runtime-node-state"
           :data-online="nodeState === 'online'"
         >
@@ -173,6 +186,7 @@ import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
 import AssistantRuntimeConnectionSelect from './AssistantRuntimeConnectionSelect.vue'
+import AssistantRuntimeModelSource from './AssistantRuntimeModelSource.vue'
 
 const props = defineProps({
   assistant: { type: Object, required: true },
@@ -207,6 +221,9 @@ let disposed = false
 const locked = computed(
   () => !props.editable || saving.value || reloading.value || conflict.value
 )
+const personal = computed(
+  () => Boolean(draft.value.runtime_connection_ref) && draft.value.runtime_model_mode === 'instance_managed'
+)
 const missingModel = computed(
   () =>
     baseline.value.agent_model_ref &&
@@ -238,6 +255,7 @@ function reset(assistant) {
     agent_model_ref: assistant.agent_model_ref || '',
     deep_thinking: assistant.deep_thinking ? 'deep' : 'standard',
     runtime_connection_ref: assistant.runtime_connection_ref || '',
+    runtime_model_mode: assistant.runtime_model_mode || 'platform_managed',
     ...Object.fromEntries(
       budgetFields.map((key) => [
         key,
@@ -251,7 +269,7 @@ function reset(assistant) {
 }
 
 async function loadModels() {
-  if (models.value || loadingModels.value || !props.editable) return
+  if (models.value || loadingModels.value || !props.editable || personal.value) return
   loadingModels.value = true
   modelError.value = false
   try {
@@ -296,14 +314,16 @@ async function save() {
   try {
     const assistant = await updateAssistantRuntime(props.assistant.uuid, {
       updated_at: baselineVersion.value,
-      ...changes.value,
+      ...Object.fromEntries(Object.entries(changes.value).filter(([key]) =>
+        !personal.value || ['runtime_model_mode', 'runtime_connection_ref'].includes(key)
+      )),
       ...('runtime_connection_ref' in changes.value && {
         runtime_connection_ref: changes.value.runtime_connection_ref || null
       }),
-      ...('agent_model_ref' in changes.value && {
+      ...(!personal.value && 'agent_model_ref' in changes.value && {
         agent_model_ref: changes.value.agent_model_ref || null
       }),
-      ...('deep_thinking' in changes.value && {
+      ...(!personal.value && 'deep_thinking' in changes.value && {
         deep_thinking: changes.value.deep_thinking === 'deep'
       })
     })
@@ -357,6 +377,12 @@ watch(
   },
   { immediate: true }
 )
+watch(() => draft.value.runtime_connection_ref, (ref) => {
+  if (!ref && draft.value.runtime_model_mode) draft.value.runtime_model_mode = 'platform_managed'
+})
+watch(personal, (enabled) => {
+  if (!enabled && props.active) loadModels()
+})
 watch(
   () => props.active && props.editable,
   (active) => {

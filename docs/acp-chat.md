@@ -60,6 +60,55 @@ run on any ACP-capable node within the configured evaluation pool and keep that
 runtime on retry. If no suitable ACP node is available, pending ACP cases wait
 for a compatible node. They never switch to Deep Agents.
 
+## Personal Codex subscriptions
+
+**Codex ACP** defaults to the platform gateway. In the assistant's **Advanced
+settings → Model source**, its owner can select **Personal subscription** once a
+personal LensNode reports a ChatGPT login. Switch back to restore the platform
+configuration. The personal option is for private, unshared text chat owned by
+the signed-in tenant member. Attachments, bound tools, evaluation, automation,
+and answer sharing are unavailable in that mode.
+
+To provision a pilot:
+
+1. Upgrade the control plane and LensNode to this release and apply migration
+   `lens.0079_acp_subscription`. Enable ACP opt-in and run
+   `python manage.py configure_agent_runtimes enable` on the control plane.
+   The personal node needs a release identifier in `LENSNODE_AGENT_VERSION`.
+2. Register and approve a **new private LensNode** in the member's tenant.
+   Use `POST /api/lens/admin/lensnodes/private/` with
+   `{"name":"Personal Codex","protected_run_start":true}` to obtain its one-time
+   protected node credential. Run the pinned ACP image on a dedicated host
+   or VM for this member, as an unprivileged account with its own writable
+   workspace and runtime directories. Do not mount shared workspaces,
+   Docker sockets, other users' homes, or platform model credentials.
+3. Under that account create a fresh absolute directory with mode `0700`
+   on the dedicated node. Set `CODEX_HOME` to that directory when running
+   `codex login --device-auth` and `codex login status`. The member completes the
+   official ChatGPT sign-in flow. Keep that directory on the node, leave it
+   free of custom Codex config or tools, and set
+   `LENSNODE_ACP_SUBSCRIPTION_HOME` to the same path in the node service.
+4. Bind the member's numeric Django user ID using the command below. Copy the
+   printed non-secret `LENSNODE_ACP_SUBSCRIPTION_ID` into the node service
+   configuration, restart the node, and refresh the assistant settings.
+
+   ```sh
+   python manage.py configure_acp_subscription <node-uuid> --user <user-id>
+   ```
+
+The status reflects the adapter's last login check when it connected. It
+does not attest to subscription quota or billing. Each Run verifies ChatGPT
+authentication again before sending the prompt. Before enabling a pilot for a
+real member, verify a text request using that member's approved login and
+check usage in their ChatGPT account; a successful handshake alone is not a
+billing test. The platform does not meter personal Codex responses.
+
+To revoke, run `python manage.py configure_acp_subscription <node-uuid> --revoke`
+to reject queued starts and retries, then stop the dedicated node to end any
+active requests and run `codex logout` in its isolated home. Restart with a new
+authorization UUID whenever the login is reprovisioned. Keep a revoked node
+dedicated; use a separate node for platform gateway work.
+
 ## Blue/green deployment and rollback
 
 On the blue/green stack, new ACP opt-ins start disabled. Once the release is

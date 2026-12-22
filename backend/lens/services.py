@@ -20,8 +20,10 @@ from django.db import connection, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, prefetch_related_objects
 from django.utils import timezone
 
+from accounts.delegation import is_delegated_request
 from accounts.models import normalize_answer_language
 
+from .acp_rollout import acp_opt_in_enabled
 from .assistant_lifecycle import (
     AssistantNotRunnableError,
     lock_assistant_for_new_work,
@@ -81,7 +83,21 @@ from .plugins.decisions import (
 from .plugins.registry import RETIRED_PLUGIN_KEYS, installed_plugin
 from .routing_descriptions import build_routing_description
 from .runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
-from .runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
+from .runtime_connections import (
+    CONNECTION_SNAPSHOT_KEY,
+    INSTANCE_MANAGED,
+    LOCAL_CODEX,
+    PERSONAL_CODEX,
+    SUBSCRIPTION_LABEL,
+    SUBSCRIPTION_SCOPE,
+    SUBSCRIPTION_UNAVAILABLE,
+    is_subscription_node,
+    is_subscription_snapshot,
+    personal_authorization,
+    personal_nodes,
+    subscription_requirement,
+    subscription_scope,
+)
 from .runtime_events import public_step_detail, sanitize_termination_detail
 from .session_lifecycle import lock_active_session
 from .session_titles import fallback_session_title
@@ -1306,12 +1322,46 @@ def create_execution_run(
         for item in selected_context
     }
     agent_runtime = None
-    if run_source == Run.Source.EVALUATION:
+    previous_execution = getattr(retry_of_run, "execution", None)
+    previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
+    subscription = (
+        is_subscription_snapshot(previous) if retry_of_run else assistant.runtime_model_mode == INSTANCE_MANAGED
+    )
+    authorization = None
+    subscription_node = None
+    if subscription:
+        principal = user or session.execution_principal
+        if (
+            run_source != Run.Source.USER or read_only or parent_run or evaluation_lensnode
+            or explicit_routing_assistant_uuids or selected_context or requested_attachment_uuids
+            or is_delegated_request() or not subscription_scope(assistant, session, getattr(principal, "pk", None))
+        ):
+            raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
+        if not runtime_matching_enabled() or not acp_opt_in_enabled():
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        agent_runtime = previous.get(SNAPSHOT_KEY) if retry_of_run else subscription_requirement()
+        if not agent_runtime or (retry_of_run and "revision" not in agent_runtime):
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        nodes = personal_nodes(session.tenant_id, session.user_id).select_for_update().order_by("pk")
+        for candidate in nodes:
+            authorization = personal_authorization(candidate)
+            if (
+                authorization and (not retry_of_run or authorization == previous.get(SUBSCRIPTION_LABEL))
+                and match_runtime(candidate, agent_runtime)
+            ):
+                subscription_node = candidate
+                break
+        else:
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        use_acp = True
+    elif run_source == Run.Source.EVALUATION:
         use_acp = bool(evaluation_use_acp)
         agent_runtime = evaluation_runtime
-    elif retry_of_run is not None and getattr(retry_of_run, "execution", None) is not None:
-        previous = retry_of_run.execution.runtime_snapshot or {}
-        use_acp = bool(assistant.use_acp)
+    elif previous_execution is not None:
+        use_acp = (
+            previous.get("use_acp") is True if assistant.runtime_model_mode == INSTANCE_MANAGED
+            else bool(assistant.use_acp)
+        )
         agent_runtime = previous.get(SNAPSHOT_KEY)
         if CONNECTION_SNAPSHOT_KEY in previous:
             if previous[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX or read_only:
@@ -1332,7 +1382,7 @@ def create_execution_run(
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
-    lensnode = evaluation_lensnode or select_execution_lensnode(
+    lensnode = subscription_node or evaluation_lensnode or select_execution_lensnode(
         assistant,
         require_document_attachments=requires_document_attachments,
         run_source=run_source,
@@ -1353,7 +1403,9 @@ def create_execution_run(
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-    if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists():
+    if not nodes_available_to_tenant(session.tenant_id).filter(pk=lensnode.pk).exists() or (
+        not subscription and is_subscription_node(lensnode)
+    ):
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
     if (
         parent_run is not None
@@ -1373,7 +1425,9 @@ def create_execution_run(
         fallback_title = fallback_session_title(question)
         if fallback_title:
             session.title = fallback_title
-            session.title_generation_status = Session.TitleGenerationStatus.PENDING
+            session.title_generation_status = (
+                Session.TitleGenerationStatus.SKIPPED if subscription else Session.TitleGenerationStatus.PENDING
+            )
             session.save(
                 update_fields=[
                     "title",
@@ -1408,7 +1462,7 @@ def create_execution_run(
     )
     input_message.run = run
     input_message.save(update_fields=["run"])
-    if not session.datasource_snapshots.exists():
+    if not subscription and not session.datasource_snapshots.exists():
         from .datasource.routing import (
             DatasourceRoutingError,
             selected_bindings,
@@ -1434,6 +1488,7 @@ def create_execution_run(
         evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
         agent_runtime=agent_runtime,
         acp_connection=use_acp and not read_only,
+        subscription_authorization=authorization,
         has_input_images="input_images" in attachment_features,
     )
     if explicit_routing_assistant_uuids:
@@ -1592,7 +1647,9 @@ def select_execution_lensnode(
             ),
         )[0]
     if assistant.lensnode_id:
-        if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists():
+        if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists() or is_subscription_node(
+            assistant.lensnode
+        ):
             raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
         if agent_runtime is not None:
             candidates = _compatible_execution_lensnodes(
@@ -1666,7 +1723,9 @@ def _compatible_execution_lensnodes(
     """Return online nodes that can execute an unbound Assistant."""
 
     candidates = []
-    queryset = LensNode.objects.filter(_execution_ready_node_filter()).annotate(
+    queryset = LensNode.objects.filter(_execution_ready_node_filter(), acp_subscription_only=False).exclude(
+        labels__has_key=SUBSCRIPTION_LABEL,
+    ).annotate(
         active_runs=Count(
             "runs",
             filter=Q(
@@ -1925,6 +1984,8 @@ def supports_document_attachments(lensnode):
 def assistant_supports_document_attachments(assistant, *, tenant_id=None):
     """Return whether an Assistant can execute with Run documents."""
 
+    if assistant.runtime_model_mode == INSTANCE_MANAGED:
+        return False
     if assistant.lensnode_id:
         return (
             nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists()
@@ -2809,6 +2870,7 @@ def create_run_execution_snapshot(
     evaluation_use_acp=False,
     agent_runtime=None,
     acp_connection=False,
+    subscription_authorization=None,
     has_input_images=False,
 ):
     """Create or return the per-run LensNode execution snapshot."""
@@ -2838,6 +2900,7 @@ def create_run_execution_snapshot(
         run.session,
         routing_assistant_uuids,
         routing_assistant_explicit,
+        subscription=bool(subscription_authorization),
     )
     automation = run.source == Run.Source.AUTOMATION
     if run.source == Run.Source.EVALUATION:
@@ -2854,7 +2917,10 @@ def create_run_execution_snapshot(
             runtime_snapshot.pop("use_acp", None)
     if acp_connection:
         runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = LOCAL_CODEX
-    if agent_runtime is not None or acp_connection:
+    if subscription_authorization:
+        runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = PERSONAL_CODEX
+        runtime_snapshot[SUBSCRIPTION_LABEL] = subscription_authorization
+    elif agent_runtime is not None or acp_connection:
         previous_execution = getattr(run.retry_of_run, "execution", None) if run.retry_of_run_id else None
         previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
         if SNAPSHOT_KEY in previous or CONNECTION_SNAPSHOT_KEY in previous:
@@ -2877,7 +2943,9 @@ def create_run_execution_snapshot(
     if chatgpt_read_only:
         runtime_snapshot["chatgpt_read_only_v1"] = True
         runtime_snapshot["subagents"] = []
-    if automation:
+    if subscription_authorization:
+        loaded_plugins, loaded_skills = [], []
+    elif automation:
         from .automation import build_automation_resources
 
         loaded_plugins, loaded_skills = build_automation_resources(assistant)
@@ -2904,7 +2972,10 @@ def create_run_execution_snapshot(
                 assistant.capability
             ),
             "loaded_skills": loaded_skills,
-            "loaded_mcps": [] if chatgpt_read_only and not automation else build_loaded_mcps(assistant),
+            "loaded_mcps": (
+                [] if subscription_authorization or (chatgpt_read_only and not automation)
+                else build_loaded_mcps(assistant)
+            ),
             "loaded_plugins": loaded_plugins,
             "agent_rounds": agent_rounds,
             "run_timeout_s": run_timeout_for_rounds(agent_rounds),
@@ -2926,14 +2997,16 @@ def _build_run_runtime_snapshot(
     session,
     routing_assistant_uuids=None,
     routing_assistant_explicit=False,
+    *,
+    subscription=False,
 ):
     """Return execution provenance that later edits cannot change."""
 
     from lens.decisions import build_assistant_decision_model
 
     tenant = assistant.tenant if assistant.tenant_id else session.tenant
-    default_agent_model = default_model_ref(tenant) if tenant is not None else None
-    model_refs = {
+    default_agent_model = default_model_ref(tenant) if tenant is not None and not subscription else None
+    model_refs = {} if subscription else {
         "agent": str(assistant.agent_model_ref or default_agent_model or ""),
         "multimodal": str(assistant.multimodal_model_ref or ""),
         "decision": str(assistant.decision_model_ref or ""),
@@ -3015,7 +3088,7 @@ def _build_run_runtime_snapshot(
         "lensnode_agent_version": (lensnode.agent_version if lensnode else ""),
         "answer_language": normalize_answer_language(answer_language),
         "model_refs": model_refs,
-        "decision_model": build_assistant_decision_model(assistant),
+        "decision_model": {} if subscription else build_assistant_decision_model(assistant),
         "model_config_hashes": model_config_hashes,
         "settings": settings_payload,
         "settings_hash": _canonical_hash(settings_payload),
@@ -3318,8 +3391,11 @@ def _build_run_history_data(run):
             runs_by_id,
         )
         cutoff_sequence = root.input_message.sequence
+    personal = is_subscription_snapshot(getattr(getattr(run, "execution", None), "runtime_snapshot", {}))
     prior_runs = [
-        item for item in all_prior_runs if item.input_message.sequence < cutoff_sequence
+        item for item in all_prior_runs
+        if item.input_message.sequence < cutoff_sequence
+        and is_subscription_snapshot(getattr(getattr(item, "execution", None), "runtime_snapshot", {})) == personal
     ]
     attachment_history_runs_removed = 0
     if _run_has_direct_attachment(run) and not (
@@ -3553,6 +3629,29 @@ def supports_chatgpt_read_only(lensnode):
     return isinstance(lensnode.labels, dict) and lensnode.labels.get("chatgpt_read_only_v1") is True
 
 
+def validate_subscription_dispatch(run, node, snapshot, *, resume=False):
+    """Fence personal work to the frozen binding, including at the socket claim."""
+
+    if not is_subscription_snapshot(snapshot):
+        if is_subscription_node(node) or (snapshot.get(SNAPSHOT_KEY) or {}).get("model_mode") == INSTANCE_MANAGED:
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        return
+    if (
+        resume or run.parent_run_id or run.source != Run.Source.USER or run.tenant_id != run.session.tenant_id
+        or not subscription_scope(run.session.assistant, run.session, run.session.user_id)
+    ):
+        raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
+    if (
+        not node.acp_subscription_only
+        or node.token_revoked or node.owner_tenant_id != run.tenant_id
+        or node.enrollment_status != LensNode.EnrollmentStatus.PRIVATE_APPROVED
+        or node.acp_subscription_user_id != run.session.user_id or not node.acp_subscription_authorization
+        or personal_authorization(node) != snapshot.get(SUBSCRIPTION_LABEL)
+        or (snapshot.get(SNAPSHOT_KEY) or {}).get("model_mode") != INSTANCE_MANAGED
+    ):
+        raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+
+
 def dispatch_run_to_lensnode(
     run,
     rewritten_question,
@@ -3589,11 +3688,17 @@ def dispatch_run_to_lensnode(
         raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     execution = run.execution
     runtime_snapshot = dict(execution.runtime_snapshot or {})
+    subscription = is_subscription_snapshot(runtime_snapshot)
+    if subscription:
+        run.lensnode.refresh_from_db()
+    validate_subscription_dispatch(run, run.lensnode, runtime_snapshot, resume=resume)
     agent_runtime = runtime_snapshot.get(SNAPSHOT_KEY)
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
     pinned_connection = CONNECTION_SNAPSHOT_KEY in runtime_snapshot
-    if pinned_connection and (not use_acp or runtime_snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX):
+    if pinned_connection and (
+        not use_acp or runtime_snapshot[CONNECTION_SNAPSHOT_KEY] not in (LOCAL_CODEX, PERSONAL_CODEX)
+    ):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     automation = run.source == Run.Source.AUTOMATION
     testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
@@ -3615,7 +3720,7 @@ def dispatch_run_to_lensnode(
 
     from .datasource.packages import run_datasource_snapshots
 
-    snapshots = runtime_snapshot.get("datasource_snapshots")
+    snapshots = [] if subscription else runtime_snapshot.get("datasource_snapshots")
     snapshot_changed = False
     if snapshots is None:
         try:
@@ -3682,7 +3787,7 @@ def dispatch_run_to_lensnode(
     )
     remaining_run_timeout_s = max(run_timeout_s - elapsed_s, 0)
     history_artifacts = (
-        build_run_history_artifacts(run) if execution.task == "general_chat" else []
+        build_run_history_artifacts(run) if execution.task == "general_chat" and not subscription else []
     )
     answer_language = normalize_answer_language(
         runtime_snapshot.get("answer_language") or run.session.preferred_language
@@ -3712,7 +3817,9 @@ def dispatch_run_to_lensnode(
         if not actual_features.issubset(agent_runtime["features"]):
             raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     frozen_models = agent_runtime is not None or pinned_connection
-    if frozen_models:
+    if subscription:
+        agent_model_ref = ""
+    elif frozen_models:
         agent_model_ref = model_refs.get("multimodal" if image_data_urls else "agent") or ""
         if pinned_connection and not agent_model_ref:
             raise LensNodeDispatchError("ACP_MODEL_REQUIRED")
@@ -3779,6 +3886,7 @@ def dispatch_run_to_lensnode(
                     "runtime_profile": "evaluation" if run.source == Run.Source.EVALUATION else "interactive",
                     SNAPSHOT_KEY: agent_runtime,
                 } if agent_runtime is not None else {}),
+                **({SUBSCRIPTION_LABEL: runtime_snapshot[SUBSCRIPTION_LABEL]} if subscription else {}),
                 "features": features_payload,
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 **({
@@ -4438,7 +4546,7 @@ def claim_run_dispatch_delivery(
         try:
             validate_automation_run(run)
         except LensNodeDispatchError as exc:
-            fail_unclaimed_automation_run(run, execution, exc)
+            fail_unclaimed_run_start(run, execution, exc)
             return False
     protected = requires_protected_run_start(token_hash)
     if protected and (
@@ -4458,6 +4566,12 @@ def claim_run_dispatch_delivery(
         return False
     if attempt.delivery_workspace_id and attempt.delivery_workspace_id != workspace_id:
         return False
+    try:
+        validate_subscription_dispatch(run, node, execution.runtime_snapshot or {})
+    except LensNodeDispatchError as exc:
+        if not attempt.delivery_connection_id:
+            fail_unclaimed_run_start(run, execution, exc)
+        return False
     if attempt.delivery_connection_id:
         return True
     attempt.delivery_connection_id = connection_id
@@ -4467,8 +4581,8 @@ def claim_run_dispatch_delivery(
     return True
 
 
-def fail_unclaimed_automation_run(run, execution, exc):
-    """End a locked automation Run after its first start grant was denied."""
+def fail_unclaimed_run_start(run, execution, exc):
+    """End a locked Run after its first start grant was denied."""
 
     now = timezone.now()
     run.status = Run.Status.FAILED
@@ -5077,6 +5191,7 @@ def finish_lensnode_run(
 
     should_generate_title = (
         run.status == Run.Status.DONE
+        and not is_subscription_snapshot(getattr(getattr(run, "execution", None), "runtime_snapshot", {}))
         and run.outcome != Run.Outcome.BLOCKED
         and run.output_message is not None
         and bool((run.output_message.content or "").strip())

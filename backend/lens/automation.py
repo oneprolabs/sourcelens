@@ -24,6 +24,7 @@ from .models import (
 )
 from .node_access import nodes_available_to_tenant
 from .plugins.registry import READ_ONLY_TOOL_CAPABILITIES
+from .runtime_connections import INSTANCE_MANAGED, is_subscription_node
 from .services import (
     LensNodeDispatchError,
     build_loaded_mcps,
@@ -170,7 +171,7 @@ def validate_automation_assistant(tenant, assistant):
         or assistant.status != Assistant.Status.ACTIVE
     ):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
-    if assistant.routing_mode != Assistant.Mode.DIRECT:
+    if assistant.routing_mode != Assistant.Mode.DIRECT or assistant.runtime_model_mode == INSTANCE_MANAGED:
         raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
@@ -215,6 +216,7 @@ def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
 
     return (
         node is not None
+        and not is_subscription_node(node)
         and node.status == LensNode.Status.ONLINE
         and node.is_approved
         and not node.token_revoked

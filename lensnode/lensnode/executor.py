@@ -7,6 +7,7 @@ import time
 from datetime import datetime, timezone
 from functools import partial
 
+from .acp_subscription import dedicated_subscription_node
 from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
@@ -378,7 +379,7 @@ class LensNodeExecutor:
                 "detail": {"message": "The workspace is temporarily unavailable."},
             })
             return
-        if command.get("testplanit_automation_v1") is True:
+        if command.get("testplanit_automation_v1") is True and not dedicated_subscription_node(config):
             answer = partial(answer_testplanit_automation, config=config)
             runtime_name = "TestPlanIt"
             cancel_task_on_stop = False

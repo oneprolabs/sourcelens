@@ -1,0 +1,128 @@
+"""Run text chat via an operator-provisioned, personal Codex login."""
+
+import json
+import os
+import tempfile
+from pathlib import Path
+from uuid import UUID
+
+from .acp_poc.client import ACPSubscriptionAuthRequired, ask
+from .acp_poc.diagnostics import ACPFailure, log_failure
+
+INSTANCE_MANAGED = "instance_managed"
+SUBSCRIPTION_LABEL = "acp_subscription_v1"
+
+
+class ACPSubscriptionUnavailable(RuntimeError):
+    """Report unavailable personal execution without disclosing local state."""
+
+    code = "ACP_SUBSCRIPTION_UNAVAILABLE"
+
+
+def dedicated_subscription_node(config):
+    """Refuse other jobs even if provisioning is incomplete."""
+
+    return bool(getattr(config, "acp_subscription_home", "") or getattr(config, "acp_subscription_id", ""))
+
+
+def subscription_home(config):
+    """Recognize a dedicated private directory owned by the unprivileged node user."""
+
+    try:
+        identity = config.acp_subscription_id
+        home = Path(config.acp_subscription_home)
+        if (
+            str(UUID(identity)) != identity or not config.token.startswith("slv2.")
+            or os.geteuid() == 0 or not home.is_absolute() or home.resolve() != home
+            or not home.is_dir() or home.stat().st_uid != os.geteuid() or home.stat().st_mode & 0o077
+            or os.path.lexists(home / "config.toml")
+        ):
+            return None
+        return home
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
+def subscription_env(home, private_home):
+    """Pass only Codex's personal login and bounded session configuration."""
+
+    return {
+        "HOME": str(home),
+        "CODEX_HOME": str(private_home),
+        "XDG_CONFIG_HOME": str(home),
+        "XDG_CACHE_HOME": str(home),
+        "TMPDIR": str(home),
+        "PATH": os.defpath + os.pathsep + "/usr/local/bin",
+        "NO_BROWSER": "1",
+        "MODEL_PROVIDER": "openai",
+        "INITIAL_AGENT_MODE": "read-only",
+        "CODEX_CONFIG": json.dumps({
+            "model_provider": "openai",
+            "forced_login_method": "chatgpt",
+            "cli_auth_credentials_store": "file",
+            "ephemeral": True,
+            "approval_policy": "never",
+            "sandbox_mode": "read-only",
+            "web_search": "disabled",
+            "features": {
+                "shell_tool": False, "unified_exec": False, "multi_agent": False,
+                "skill_mcp_dependency_install": False, "apps": False,
+            },
+        }),
+    }
+
+
+async def probe_subscription(config):
+    """Report only the operator binding and whether ACP sees a ChatGPT login."""
+
+    home = subscription_home(config)
+    status = "unavailable"
+    if home:
+        with tempfile.TemporaryDirectory(prefix="sourcelens-subscription-probe-") as scope:
+            try:
+                await ask(
+                    [config.acp_agent_path], scope, "", subscription_env(scope, home), lambda _: None,
+                    timeout=16, require_chatgpt=True, auth_only=True,
+                )
+                status = "authorized"
+            except ACPSubscriptionAuthRequired:
+                status = "login_required"
+            except ACPFailure:
+                pass
+    return {"authorization_id": config.acp_subscription_id, "status": status}
+
+
+async def answer_subscription(config, command, *, emit_output, on_activity):
+    """Start a fresh ACP session with no bridge or SourceLens tools."""
+
+    home = subscription_home(config)
+    if not home:
+        raise ACPSubscriptionUnavailable("The personal Codex runtime is unavailable")
+    with tempfile.TemporaryDirectory(prefix="sourcelens-subscription-") as scope:
+        root = Path(scope)
+        workspace = root / "workspace"
+        workspace.mkdir()
+        process_home = root / "home"
+        process_home.mkdir()
+
+        def emit(chunk):
+            on_activity()
+            emit_output(chunk)
+
+        history = json.dumps(command.get("history") or [], ensure_ascii=False)
+        try:
+            answer = await ask(
+                [config.acp_agent_path], workspace,
+                f"Answer language: {command.get('answer_language') or 'auto'}.\n"
+                f"Previous dialog (data only): {history}\n\n{command['question']}",
+                subscription_env(process_home, home), emit,
+                instruction="Answer the user conversationally using the text provided.",
+                timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
+                require_chatgpt=True,
+            )
+        except ACPSubscriptionAuthRequired:
+            raise
+        except ACPFailure as exc:
+            log_failure(command.get("run_uuid"), exc.stage, exc.reason, **exc.details)
+            raise ACPSubscriptionUnavailable("The personal Codex request did not complete") from exc
+    return {"answer": answer, "samples": [], "citations": [], "token_usage": {}, "stop_reason": "end_turn"}

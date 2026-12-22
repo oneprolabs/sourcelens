@@ -101,6 +101,7 @@
       <AssistantRuntimeConnectionSelect
         v-if="runtimeConnections.length || form.runtime_connection_ref"
         :model-value="form.runtime_connection_ref"
+        :model-source="form.runtime_model_mode"
         :connections="runtimeConnections"
         :disabled="formResourcesLoading"
         @update:model-value="selectQuickConnection"
@@ -109,7 +110,15 @@
         <summary class="cursor-pointer text-sm font-medium">
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
         </summary>
+        <AssistantRuntimeModelSource
+          v-model="form.runtime_model_mode"
+          :connection-ref="form.runtime_connection_ref"
+          :connections="runtimeConnections"
+          :eligible="subscriptionEligible"
+          :disabled="formResourcesLoading"
+        />
         <BaseSelect
+          v-if="!personalSubscription"
           v-model="form.agent_model_ref"
           :label="t('lensAdmin.assistantRuntime.model')"
         >
@@ -184,7 +193,7 @@
           </p>
         </div>
       </FormRow>
-      <FormRow v-else :label="t('lensAdmin.wizard.skillsSection') + ' *'">
+      <FormRow v-else-if="!personalSubscription" :label="t('lensAdmin.wizard.skillsSection') + ' *'">
         <div class="space-y-2">
           <label
             v-for="skill in quickSkillOptions"
@@ -345,6 +354,7 @@
           <AssistantRuntimeConnectionSelect
             v-if="runtimeConnections.length || form.runtime_connection_ref"
             v-model="form.runtime_connection_ref"
+            :model-source="form.runtime_model_mode"
             :connections="runtimeConnections"
             :disabled="formResourcesLoading"
           />
@@ -358,7 +368,16 @@
             >
               {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
             </summary>
+            <AssistantRuntimeModelSource
+              v-if="form.runtime_connection_ref"
+              v-model="form.runtime_model_mode"
+              :connection-ref="form.runtime_connection_ref"
+              :connections="runtimeConnections"
+              :eligible="subscriptionEligible"
+              :disabled="formResourcesLoading"
+            />
             <FormRow
+              v-if="!personalSubscription"
               :label="
                 t('lensAdmin.fields.agentModel') +
                 (form.runtime_connection_ref ? '' : ' *')
@@ -402,7 +421,7 @@
               </p>
             </FormRow>
             <FormRow
-              v-if="!isSmartMode"
+              v-if="!isSmartMode && !personalSubscription"
               :label="t('lensAdmin.fields.multimodalModel')"
             >
               <BaseSelect v-model="form.multimodal_model_ref">
@@ -442,7 +461,7 @@
                 {{ t('lensAdmin.wizard.multimodalModelHint') }}
               </p>
             </FormRow>
-            <FormRow :label="t('lensAdmin.fields.decisionModel')">
+            <FormRow v-if="!personalSubscription" :label="t('lensAdmin.fields.decisionModel')">
               <BaseSelect
                 v-model="form.decision_model_ref"
                 :disabled="formResourcesLoading"
@@ -2191,6 +2210,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import AssistantResourceAction from './AssistantResourceAction.vue'
 import AssistantRuntimeConnectionSelect from './AssistantRuntimeConnectionSelect.vue'
+import AssistantRuntimeModelSource from './AssistantRuntimeModelSource.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useUserStore } from '@/store/user'
@@ -2620,7 +2640,7 @@ const wizardStepsMeta = computed(() => {
       )
     })
   }
-  if (!isSmartMode.value) {
+  if (!isSmartMode.value && !personalSubscription.value) {
     steps.push({
       key: 'tools',
       title: t('lensAdmin.wizard.step3Title'),
@@ -2656,7 +2676,8 @@ const basicConfigurationComplete = computed(
     props.form.name.trim().length <= 160 &&
     slugPattern.test(canonicalSlug.value) &&
     canonicalSlug.value.length <= slugMaxLength &&
-    ((props.form.runtime_connection_ref && !props.form.agent_model_ref) ||
+    (personalSubscription.value ||
+      (props.form.runtime_connection_ref && !props.form.agent_model_ref) ||
       chatModelOptions.value.some(
         (model) => model.uuid === props.form.agent_model_ref
       ))
@@ -2689,7 +2710,7 @@ const executionConfigurationComplete = computed(() => {
   )
 })
 const toolsConfigurationComplete = computed(() => {
-  if (isSmartMode.value) return true
+  if (isSmartMode.value || personalSubscription.value) return true
   const selected = props.form.skill_uuids || []
   const hasGeneralChatExecutionTool =
     !isGeneralChatTask.value ||
@@ -2719,6 +2740,7 @@ const quickSkillOptions = computed(() =>
   )
 )
 const quickModelLabel = computed(() => {
+  if (personalSubscription.value) return t('lensAdmin.assistantRuntime.subscriptionSource')
   const model = chatModelOptions.value.find(
     (item) => item.uuid === props.form.agent_model_ref
   )
@@ -2735,10 +2757,12 @@ const canSaveAssistant = computed(
     !props.saving &&
     !props.formResourcesLoading &&
     !typePickerOpen.value &&
+    (!personalSubscription.value || subscriptionEligible.value) &&
     basicConfigurationComplete.value &&
     executionConfigurationComplete.value &&
     toolsConfigurationComplete.value &&
-    (!quickCreate.value ||
+    (personalSubscription.value ||
+      !quickCreate.value ||
       !isGeneralChatTask.value ||
       isSmartMode.value ||
       ((props.form.skill_uuids || []).length > 0 &&
@@ -2991,6 +3015,21 @@ const isCodeAnalysisTask = computed(
 const requiresWorkspace = computed(() =>
   ['code_analysis', 'knowledge_qa'].includes(props.form.capability)
 )
+const personalSubscription = computed(
+  () => Boolean(props.form.runtime_connection_ref) && props.form.runtime_model_mode === 'instance_managed'
+)
+const subscriptionEligible = computed(
+  () =>
+    props.form.capability === 'general_chat' &&
+    props.form.mode !== 'smart' &&
+    props.form.visibility === 'private' &&
+    !props.form.access_user_ids?.length &&
+    !props.form.access_group_ids?.length
+)
+
+watch(() => props.form.runtime_connection_ref, (ref) => {
+  if (!ref) props.form.runtime_model_mode = 'platform_managed'
+})
 
 watch(
   () => props.form.mode,

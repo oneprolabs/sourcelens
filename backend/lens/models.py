@@ -89,6 +89,11 @@ class LensNode(TimestampedUUIDModel):
     auth_token_hash = models.CharField(max_length=128, blank=True, default="")
     token_issued_at = models.DateTimeField(null=True, blank=True)
     token_revoked = models.BooleanField(default=False)
+    acp_subscription_only = models.BooleanField(default=False, db_default=False)
+    acp_subscription_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    acp_subscription_authorization = models.UUIDField(null=True, blank=True, unique=True)
     last_authenticated_at = models.DateTimeField(null=True, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True, blank=True)
     last_health_probe_at = models.DateTimeField(null=True, blank=True)
@@ -360,6 +365,7 @@ class Assistant(TimestampedUUIDModel):
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
     use_acp = models.BooleanField(default=False, db_default=False)
+    runtime_model_mode = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,

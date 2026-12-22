@@ -31,6 +31,7 @@ from .protected_run_delivery import (
     keep_preprocessing_lease,
     lock_live_preprocessing_lease,
 )
+from .runtime_connections import is_subscription_snapshot
 from .services import (
     LensNodeDispatchError,
     MultimodalPreprocessingError,
@@ -315,6 +316,7 @@ def _lensnode_dispatch(state):
     question = run_execution_question(run)
     execution = RunExecution.objects.filter(run=run).first()
     snapshot = execution.runtime_snapshot if execution else {}
+    subscription = is_subscription_snapshot(snapshot)
     testplanit_automation = run.source == Run.Source.AUTOMATION and snapshot.get("testplanit_automation_v1") is True
     selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
@@ -329,6 +331,8 @@ def _lensnode_dispatch(state):
     if len(subject_documents) < expected_document_count:
         raise LensNodeDispatchError("DOCUMENT_ATTACHMENT_UNAVAILABLE")
     has_documents = bool(subject_documents)
+    if subscription and (has_images or has_documents):
+        raise LensNodeDispatchError("ACP_SUBSCRIPTION_SCOPE")
     if has_images:
         with run_step(run, RunStep.StepType.MULTIMODAL, 0) as step:
             analysis = analyze_multimodal_intent(run)
@@ -350,7 +354,7 @@ def _lensnode_dispatch(state):
             }
             if analysis.get("usage"):
                 step.detail["usage"] = analysis["usage"]
-    elif not testplanit_automation and assistant.preprocess_model_ref and (question or "").strip():
+    elif not subscription and not testplanit_automation and assistant.preprocess_model_ref and (question or "").strip():
         with run_step(run, RunStep.StepType.QUERY_REWRITE, 0) as step:
             rewrite = rewrite_query(run)
             question = rewrite["question"]
@@ -386,15 +390,18 @@ def _lensnode_dispatch(state):
                 if lease is None:
                     raise RunAdmissionSuperseded
             chatgpt_read_only = locked.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
-            execution = create_run_execution_snapshot(
-                run,
-                answer_language=resolve_run_answer_language(
-                    run.session,
-                    run.input_message.content,
-                    run.retry_of_run,
-                ),
-                chatgpt_read_only=chatgpt_read_only,
-            )
+            if subscription:
+                execution = RunExecution.objects.select_for_update().get(run=locked)
+            else:
+                execution = create_run_execution_snapshot(
+                    run,
+                    answer_language=resolve_run_answer_language(
+                        run.session,
+                        run.input_message.content,
+                        run.retry_of_run,
+                    ),
+                    chatgpt_read_only=chatgpt_read_only,
+                )
             if chatgpt_read_only:
                 if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
                     raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
@@ -403,7 +410,7 @@ def _lensnode_dispatch(state):
                     execution.loaded_skills = []
                     execution.loaded_mcps = []
                     execution.save(update_fields=["loaded_skills", "loaded_plugins", "loaded_mcps"])
-            else:
+            elif not subscription:
                 execution.loaded_plugins = build_loaded_plugins(assistant)
                 execution.loaded_skills = build_loaded_skills(assistant)
                 execution.loaded_skills.extend(

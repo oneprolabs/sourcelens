@@ -130,7 +130,9 @@ def management_checks(assistants, tenant, *, include_usage=False):
         for field in fields:
             ref = getattr(assistant, field)
             if not ref:
-                if field == "agent_model_ref" and not (assistant.use_acp and inherited_agent):
+                if field == "agent_model_ref" and assistant.runtime_model_mode == "platform_managed" and not (
+                    assistant.use_acp and inherited_agent
+                ):
                     issues.append({"code": "model_missing", "field": field})
                 continue
             model = models.get(ref)
@@ -278,6 +280,10 @@ def bulk_visibility(request, tenant, *, assistants, visibility, access_grants=No
             continue
         if row.updated_at != versions[row.uuid]:
             raise StaleAssistantBatch()
+        if row.runtime_model_mode == "instance_managed" and (visibility != Assistant.Visibility.PRIVATE or grants):
+            raise ValidationError({
+                "visibility": "Switch personal subscriptions to the platform gateway before sharing.",
+            })
         existing = {
             ("user", item.user_id) if item.user_id else ("group", item.group_id) for item in row.access_grants.all()
         }

@@ -3830,6 +3830,18 @@
       "platformGateway": "Platform gateway. Uses the tenant default model unless overridden in Advanced settings.",
       "advancedSettings": "Advanced settings",
       "connectionsFailed": "Could not load available ACP connections.",
+      "personalNode": "Personal LensNode",
+      "modelSource": "Model source",
+      "platformSource": "Platform gateway",
+      "subscriptionSource": "Personal subscription",
+      "personalSubscriptionHint": "Codex uses the ChatGPT login on your personal LensNode.",
+      "subscriptionStatus": {
+        "authorized": "ChatGPT login verified on your personal LensNode.",
+        "not_configured": "Ask your administrator to set up a personal LensNode, then sign in to Codex on that node.",
+        "not_ready": "Check your personal LensNode connection and sign in to Codex on that node.",
+        "unavailable": "Personal subscriptions are currently unavailable.",
+        "private_only": "Use your own private text chat assistant without sharing."
+      },
       "model": "Model",
       "defaultModel": "Use tenant default",
       "thinking": "Default thinking mode",

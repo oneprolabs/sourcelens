@@ -98,6 +98,7 @@ class PrivateNodeInput(serializers.Serializer):
     """Validate a tenant-owned node registration."""
 
     name = serializers.CharField(max_length=160, trim_whitespace=True, allow_blank=False)
+    protected_run_start = serializers.BooleanField(default=False)
 
 
 class NodeVisibilityPagination(APIPagination):
@@ -215,6 +216,7 @@ class LensNodeViewSet(BaseAdminViewSet):
                 owner_tenant=tenant,
                 name=serializer.validated_data["name"],
                 enrollment_status=LensNode.EnrollmentStatus.PENDING,
+                auth_token_hash="v2$" if serializer.validated_data["protected_run_start"] else "",
             )
             token = issue_lensnode_token(node)
             record_audit(

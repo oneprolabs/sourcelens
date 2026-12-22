@@ -64,6 +64,7 @@ from lens.models import (
     SharedQA,
 )
 from lens.qa_pdf import build_qa_pdf_filename, render_qa_pdf
+from lens.runtime_connections import is_subscription_snapshot
 from lens.run_access import (
     CanUseConversations,
     can_access_session_content,
@@ -1001,6 +1002,8 @@ class RunViewSet(BaseAuthenticatedViewSet):
         runtime_snapshot = getattr(
             getattr(run, "execution", None), "runtime_snapshot", {}
         ) or {}
+        if is_subscription_snapshot(runtime_snapshot):
+            return Response({"detail": "RUN_NOT_SHAREABLE"}, status=status.HTTP_400_BAD_REQUEST)
         content_language = normalize_answer_language(
             runtime_snapshot.get("answer_language")
             or getattr(
