@@ -58,6 +58,14 @@ SUMMARY_MAX_CHARS = 600
 SOURCE_COVERAGE_INCOMPLETE = "source_coverage_incomplete"
 
 
+def is_testplanit_run(run):
+    """Identify runs that used the protected TestPlanIt report generator."""
+
+    snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", None) or {}
+    runtime = snapshot.get(SNAPSHOT_KEY) or {}
+    return runtime.get("runtime_id") == TESTPLANIT or snapshot.get("testplanit_automation_v1") is True
+
+
 class _ReportTextParser(HTMLParser):
     """Extract readable text while keeping visible block boundaries."""
 
@@ -265,11 +273,12 @@ def finalize_execution(execution_id):
             ).exclude(file="")
             if file.file.storage.exists(file.file.name)
         ]
-    snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) if trusted else {}
-    runtime_id = ((snapshot or {}).get(SNAPSHOT_KEY) or {}).get("runtime_id")
-    if status == AutomationExecution.Status.COMPLETED and runtime_id == TESTPLANIT:
+    if trusted and is_testplanit_run(run):
+        files = [file for file in files if file.filename.endswith(".html")]
         names = {file.filename for file in files}
-        if not {"00-testplanit-dashboard.html", "daily-report-manifest.json"} <= names or len(names) < 3:
+        if status == AutomationExecution.Status.COMPLETED and (
+            "00-testplanit-dashboard.html" not in names or len(names) < 2
+        ):
             files = []
             status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_NO_OUTPUT"
     if status == AutomationExecution.Status.COMPLETED and not files and not (

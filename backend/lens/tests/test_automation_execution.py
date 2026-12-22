@@ -841,6 +841,44 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(later_calendar.data["tasks"], calendar.data["tasks"])
         self.assertEqual(later_calendar.data["reports"], [])
 
+    def test_testplanit_calendar_only_serves_html_with_or_without_legacy_manifest(self):
+        cases = [(False, False), (False, True), (True, True)]
+        for day, (legacy_snapshot, include_manifest) in enumerate(cases):
+            with self.subTest(legacy_snapshot=legacy_snapshot, include_manifest=include_manifest):
+                when = self.now + timedelta(days=day)
+                with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+                    occurrence = dispatch_task(self.task.pk, when)
+                execution = occurrence.run.execution
+                if legacy_snapshot:
+                    execution.runtime_snapshot.pop(SNAPSHOT_KEY)
+                    execution.runtime_snapshot["testplanit_automation_v1"] = True
+                else:
+                    execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"] = TESTPLANIT
+                execution.save(update_fields=["runtime_snapshot"])
+                dashboard = self.upload(occurrence, "00-testplanit-dashboard.html", b"<p>Dashboard</p>")
+                project = self.upload(occurrence, "project.html", b"<p>Project</p>")
+                files = [dashboard, project]
+                if include_manifest:
+                    manifest = self.upload(occurrence, "daily-report-manifest.json", b"{}")
+                    files.append(manifest)
+                self.finish(occurrence, files=files)
+                self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
+                report = occurrence.report
+                self.assertEqual(set(report.files.all()), {dashboard, project})
+                if include_manifest:
+                    report.files.add(manifest)
+                url = f"/api/lens/reports/{report.uuid}/"
+                detail = self.client.get(url)
+                self.assertEqual(detail.status_code, 200)
+                self.assertEqual(
+                    {file["filename"] for file in detail.data["files"]}, {dashboard.filename, project.filename}
+                )
+                if include_manifest:
+                    response = self.client.get(
+                        url + "artifact/", {"file_uuid": manifest.uuid, "file_format": "original"}
+                    )
+                    self.assertEqual(response.status_code, 404)
+
     def test_old_report_loses_assistant_access_even_if_current_range_is_group(self):
         scheduled = self.fire()
         file = self.upload(scheduled, "report.md", b"Completed report")
