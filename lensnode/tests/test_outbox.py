@@ -67,6 +67,7 @@ def test_hello_reports_acp_capability_only_for_available_adapter(tmp_path):
         await client._send_hello()
         labels = json.loads(client.websocket.sent[-1])["labels"]
         assert labels["acp_code_qa_v1"] is False
+        assert [item["id"] for item in labels["agent_runtimes_v1"]] == ["deep-agents"]
 
         adapter = tmp_path / "codex-acp"
         adapter.write_text("#!/bin/sh\nexit 0\n")
@@ -74,6 +75,9 @@ def test_hello_reports_acp_capability_only_for_available_adapter(tmp_path):
         await client._send_hello()
         labels = json.loads(client.websocket.sent[-1])["labels"]
         assert labels["acp_code_qa_v1"] is True
+        runtimes = {item["id"]: item for item in labels["agent_runtimes_v1"]}
+        assert runtimes["codex"]["revision"] == client.config.agent_version
+        assert {row["profile"] for row in runtimes["codex"]["supports"]} == {"interactive", "evaluation"}
         client.gateway_http_client.close()
         client.plugin_http_pool.close()
 

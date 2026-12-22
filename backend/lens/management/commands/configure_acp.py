@@ -5,6 +5,7 @@ from django.db import transaction
 
 from lens.acp_rollout import lock_acp_opt_in
 from lens.models import Assistant, EvaluationRun, Run, RunExecution
+from lens.runtime_capabilities import SNAPSHOT_KEY, lock_runtime_rollout
 
 
 class Command(BaseCommand):
@@ -21,6 +22,21 @@ class Command(BaseCommand):
         """Block rollback until assistants and their submitted runs are drained."""
         setting = lock_acp_opt_in()
         if action == "prepare-rollback":
+            runtime_rollout = lock_runtime_rollout()
+            if runtime_rollout.value is True:
+                raise CommandError("Pause versioned agent runtime matching before rolling back.")
+            if RunExecution.objects.filter(
+                runtime_snapshot__has_key=SNAPSHOT_KEY,
+                run__status__in=[
+                    Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING, Run.Status.AWAITING_USER_INPUT,
+                ],
+            ).exists():
+                raise CommandError("Wait for versioned agent Runs to finish or cancel them before rolling back.")
+            if EvaluationRun.objects.filter(
+                config_snapshot__has_key=SNAPSHOT_KEY,
+                status__in=[EvaluationRun.Status.QUEUED, EvaluationRun.Status.RUNNING, EvaluationRun.Status.PAUSED],
+            ).exists():
+                raise CommandError("Cancel unfinished versioned agent evaluation batches before rolling back.")
             if Assistant.objects.filter(use_acp=True).exists():
                 raise CommandError("Turn off ACP on all assistants before rolling back.")
             if RunExecution.objects.filter(

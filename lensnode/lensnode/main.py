@@ -63,6 +63,7 @@ from .plugin_runtime import (
     fetch_plugin_snapshot,
     retrieve_plugin_material,
 )
+from .runtime_registry import describe_runtimes
 from .runtime_resources import (
     cleanup_run_runtime_resources,
     cleanup_stale_runtime_resources,
@@ -2799,6 +2800,7 @@ class LensNodeClient:
                         "acp_code_qa_v1": acp_available,
                         "acp_general_chat_v1": acp_available,
                         "acp_automation_v1": acp_available,
+                        "agent_runtimes_v1": describe_runtimes(self.config),
                         "session_datasource_download_v1": True,
                         "health_probe_v1": True,
                         "run_checkpoint_resume": checkpoint_resume_ready,

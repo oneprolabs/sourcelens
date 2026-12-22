@@ -148,3 +148,40 @@ def test_cancel_stops_registered_async_adapter(monkeypatch, node):
         await node.drain_pending_workers()
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("revision", "profile", "restricted", "succeeds"),
+    [
+        ("release-r1", "interactive", False, True),
+        ("release-r2", "interactive", False, False),
+        ("release-r1", "interactive", True, False),
+        ("release-r1", "automation", False, False),
+    ],
+)
+def test_node_rechecks_the_versioned_runtime_before_starting(
+    monkeypatch, node, revision, profile, restricted, succeeds,
+):
+    """A versioned frame cannot survive a replaced build or run under an unsupported policy."""
+
+    node.agent.config.agent_version = "release-r1"
+
+    async def answer(command, **kwargs):
+        return {"answer": "Approved runtime"}
+
+    monkeypatch.setattr(node.agent, "answer", answer)
+    command = _command(
+        runtime_id=DEEP_AGENTS_RUNTIME,
+        chatgpt_read_only_v1=restricted,
+        agent_runtime={
+            "id": DEEP_AGENTS_RUNTIME, "task": "general_chat", "profile": profile,
+            "revision": revision, "api_version": 1, "features": [], "model_mode": "platform_managed",
+        },
+    )
+    del command["tenant_uuid"]
+    events = []
+    asyncio.run(node.execute(command, events.append))
+
+    assert events[-1]["status"] == ("done" if succeeds else "failed")
+    if not succeeds:
+        assert events[-1]["error"] == "RUNTIME_UNAVAILABLE"

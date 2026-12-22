@@ -23,6 +23,7 @@ from lens.models import (
     RunExecution,
     Session,
 )
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, runtime_requirement
 from lens.services import (
     LENSNODE_DISCONNECT_GRACE_SECONDS_DEFAULT,
     RECONCILE_CONFIRM_GRACE_SECONDS_DEFAULT,
@@ -507,6 +508,53 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
         with patch("lens.consumers.reconcile_lensnode_active_runs") as reconcile:
             async_to_sync(self._superseded_connection_report)(token, "hello")
         reconcile.assert_not_called()
+
+    def test_replacement_socket_requires_its_own_runtime_report(self):
+        token = issue_lensnode_token(self.lensnode)
+        async_to_sync(self._versioned_start_after_replacement)(token)
+        self.lensnode.refresh_from_db()
+        self.assertNotIn(CAPABILITY_LABEL, self.lensnode.labels)
+        self.assertTrue(self.lensnode.labels["run_checkpoint_resume"])
+
+    async def _versioned_start_after_replacement(self, token):
+        from channels.layers import get_channel_layer
+        from channels.testing import WebsocketCommunicator
+
+        from lens.services import lensnode_group_name
+
+        contract = runtime_requirement("knowledge_qa", use_acp=False, profile="interactive")
+        contract["revision"] = "release-r1"
+        labels = {**self.lensnode.labels, CAPABILITY_LABEL: [{
+            "id": contract["id"], "api_version": 1, "revision": contract["revision"],
+            "supports": [{
+                "task": contract["task"], "profile": contract["profile"], "features": [],
+                "model_modes": [contract["model_mode"]],
+            }],
+        }]}
+        path = f"/ws/lens/lensnodes/?token={token}"
+        old = WebsocketCommunicator(application, path)
+        replacement = WebsocketCommunicator(application, path)
+        self.assertTrue((await old.connect())[0])
+        await old.receive_json_from()
+        await old.send_json_to({"type": "hello", "labels": labels})
+        self.assertEqual((await old.receive_json_from())["type"], "hello_ack")
+
+        payload = {"type": "run_start", "run_uuid": str(uuid.uuid4()), SNAPSHOT_KEY: contract}
+        group = lensnode_group_name(self.lensnode.uuid)
+        event = {"type": "lensnode.command", "payload": payload}
+        await get_channel_layer().group_send(group, event)
+        self.assertEqual(await old.receive_json_from(), payload)
+
+        self.assertTrue((await replacement.connect())[0])
+        await replacement.receive_json_from()
+        await get_channel_layer().group_send(group, event)
+        self.assertTrue(await replacement.receive_nothing(timeout=0.2))
+        await replacement.send_json_to({"type": "hello"})
+        self.assertEqual((await replacement.receive_json_from())["type"], "hello_ack")
+        await get_channel_layer().group_send(group, event)
+        self.assertTrue(await replacement.receive_nothing(timeout=0.2))
+        await old.disconnect()
+        await replacement.disconnect()
 
     def test_superseded_connection_does_not_receive_new_commands(self):
         token = issue_lensnode_token(self.lensnode)

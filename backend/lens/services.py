@@ -80,6 +80,7 @@ from .plugins.decisions import (
 )
 from .plugins.registry import RETIRED_PLUGIN_KEYS, installed_plugin
 from .routing_descriptions import build_routing_description
+from .runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
 from .runtime_events import public_step_detail, sanitize_termination_detail
 from .session_lifecycle import lock_active_session
 from .session_titles import fallback_session_title
@@ -1228,6 +1229,7 @@ def create_execution_run(
     run_source=None,
     evaluation_lensnode=None,
     evaluation_use_acp=False,
+    evaluation_runtime=None,
 ):
     """Create a queued run for LensNode execution."""
 
@@ -1297,10 +1299,31 @@ def create_execution_run(
         question,
         requested_attachment_uuids,
     )
+    validate_retry_run(session, retry_of_run)
+    attachment_features = {
+        "subject_documents" if item["kind"] == "document" else "input_images"
+        for item in selected_context
+    }
+    agent_runtime = None
     if run_source == Run.Source.EVALUATION:
         use_acp = bool(evaluation_use_acp)
+        agent_runtime = evaluation_runtime
+    elif retry_of_run is not None and getattr(retry_of_run, "execution", None) is not None:
+        previous = retry_of_run.execution.runtime_snapshot or {}
+        use_acp = bool(assistant.use_acp)
+        agent_runtime = previous.get(SNAPSHOT_KEY)
+        if agent_runtime is not None and not runtime_matching_enabled():
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     else:
         use_acp = bool(assistant.use_acp)
+        if not read_only and runtime_matching_enabled():
+            agent_runtime = runtime_requirement(
+                execution_task_for_capability(assistant.capability),
+                use_acp=use_acp, profile="interactive", features=attachment_features,
+            )
+    if agent_runtime is not None:
+        agent_runtime = {**agent_runtime, "features": sorted(set(agent_runtime["features"]) | attachment_features)}
+        use_acp = agent_runtime["id"] == "codex"
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
@@ -1310,13 +1333,18 @@ def create_execution_run(
         run_source=run_source,
         tenant_id=session.tenant_id,
         require_acp=use_acp,
+        agent_runtime=agent_runtime,
     )
     if automation_read_only:
         from .automation import automation_node_allowed
 
         if not automation_node_allowed(lensnode, session.tenant_id, assistant.capability, use_acp=use_acp):
             raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-    if use_acp and not supports_acp_runtime(lensnode, assistant.capability):
+    if agent_runtime is not None:
+        agent_runtime = match_runtime(lensnode, agent_runtime)
+        if agent_runtime is None:
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+    elif use_acp and not supports_acp_runtime(lensnode, assistant.capability):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     if chatgpt_read_only and not supports_chatgpt_read_only(lensnode):
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
@@ -1335,8 +1363,6 @@ def create_execution_run(
     ):
         # The parent keeps executing while awaiting its child; it cannot lend this slot.
         raise LensNodeDispatchError("SUBAGENT_TENANT_CAPACITY_UNAVAILABLE")
-
-    validate_retry_run(session, retry_of_run)
 
     if not session.title_manually_edited and not session.message_set.exists():
         fallback_title = fallback_session_title(question)
@@ -1401,6 +1427,7 @@ def create_execution_run(
         routing_assistant_explicit=(explicit_routing_assistant_uuids is not None),
         chatgpt_read_only=read_only,
         evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
+        agent_runtime=agent_runtime,
     )
     if explicit_routing_assistant_uuids:
         _set_routing_execution_question(
@@ -1523,6 +1550,7 @@ def select_execution_lensnode(
     run_source=Run.Source.USER,
     tenant_id=None,
     require_acp=None,
+    agent_runtime=None,
 ):
     """Return the bound node or the least-loaded compatible online node."""
 
@@ -1534,7 +1562,9 @@ def select_execution_lensnode(
             evaluation_node_capacity,
         )
 
-        candidates = evaluation_candidate_nodes(assistant, tenant_id=tenant_id, require_acp=require_acp)
+        candidates = evaluation_candidate_nodes(
+            assistant, tenant_id=tenant_id, require_acp=require_acp, agent_runtime=agent_runtime,
+        )
         if not candidates:
             raise LensNodeDispatchError(
                 "LENSNODE_EVALUATION_NODE_UNAVAILABLE"
@@ -1557,6 +1587,15 @@ def select_execution_lensnode(
     if assistant.lensnode_id:
         if not nodes_available_to_tenant(tenant_id).filter(pk=assistant.lensnode_id).exists():
             raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
+        if agent_runtime is not None:
+            candidates = _compatible_execution_lensnodes(
+                assistant, require_document_attachments=require_document_attachments,
+                run_source=run_source, tenant_id=tenant_id,
+            )
+            for node in candidates:
+                if node.pk == assistant.lensnode_id and match_runtime(node, agent_runtime):
+                    return node
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
         if require_acp and not supports_acp_runtime(assistant.lensnode, assistant.capability):
             raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
         return assistant.lensnode
@@ -1567,7 +1606,11 @@ def select_execution_lensnode(
         run_source=run_source,
         tenant_id=tenant_id,
     )
-    if require_acp:
+    if agent_runtime is not None:
+        candidates = [node for node in candidates if match_runtime(node, agent_runtime)]
+        if not candidates:
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+    elif require_acp:
         candidates = [node for node in candidates if supports_acp_runtime(node, assistant.capability)]
         if not candidates:
             raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
@@ -2757,6 +2800,7 @@ def create_run_execution_snapshot(
     deep_thinking=None,
     chatgpt_read_only=False,
     evaluation_use_acp=False,
+    agent_runtime=None,
 ):
     """Create or return the per-run LensNode execution snapshot."""
 
@@ -2793,6 +2837,24 @@ def create_run_execution_snapshot(
         acp_enabled = bool(assistant.use_acp)
     if acp_enabled:
         runtime_snapshot["use_acp"] = True
+    if agent_runtime is not None:
+        runtime_snapshot[SNAPSHOT_KEY] = agent_runtime
+        if agent_runtime["id"] == "codex":
+            runtime_snapshot["use_acp"] = True
+        else:
+            runtime_snapshot.pop("use_acp", None)
+        previous_execution = getattr(run.retry_of_run, "execution", None) if run.retry_of_run_id else None
+        if previous_execution is not None:
+            previous = previous_execution.runtime_snapshot or {}
+            for key in ("model_refs", "model_config_hashes"):
+                if key in previous:
+                    runtime_snapshot[key] = copy.deepcopy(previous[key])
+        elif "input_images" in agent_runtime["features"]:
+            model_refs = runtime_snapshot["model_refs"]
+            if not model_refs["multimodal"]:
+                model_refs["multimodal"] = str(default_model_ref(run.tenant) or "")
+                if model_refs["multimodal"]:
+                    runtime_snapshot["model_config_hashes"]["multimodal"] = _llm_config_hash(model_refs["multimodal"])
     source_run = run.parent_run or run.retry_of_run
     if deep_thinking is None and source_run is not None and hasattr(source_run, "execution"):
         deep_thinking = (source_run.execution.runtime_snapshot or {}).get("deep_thinking")
@@ -2826,7 +2888,9 @@ def create_run_execution_snapshot(
         run=run,
         defaults={
             "lensnode": run.lensnode,
-            "task": execution_task_for_capability(assistant.capability),
+            "task": agent_runtime["task"] if agent_runtime is not None else execution_task_for_capability(
+                assistant.capability
+            ),
             "loaded_skills": loaded_skills,
             "loaded_mcps": [] if chatgpt_read_only and not automation else build_loaded_mcps(assistant),
             "loaded_plugins": loaded_plugins,
@@ -3513,6 +3577,7 @@ def dispatch_run_to_lensnode(
         raise LensNodeDispatchError("INVALID_RUN_DISPATCH_ID")
     execution = run.execution
     runtime_snapshot = dict(execution.runtime_snapshot or {})
+    agent_runtime = runtime_snapshot.get(SNAPSHOT_KEY)
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
     automation = run.source == Run.Source.AUTOMATION
@@ -3521,7 +3586,16 @@ def dispatch_run_to_lensnode(
         pk=run.lensnode_id, labels__chatgpt_read_only_v1=True,
     ).exists():
         raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-    if use_acp and not supports_acp_runtime(run.lensnode, execution.task):
+    if SNAPSHOT_KEY in runtime_snapshot:
+        run.lensnode.refresh_from_db(fields=["labels"])
+        if (
+            not match_runtime(run.lensnode, agent_runtime)
+            or agent_runtime.get("task") != execution.task
+            or (agent_runtime.get("id") == "codex") != use_acp
+            or "revision" not in agent_runtime
+        ):
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+    elif use_acp and not supports_acp_runtime(run.lensnode, execution.task):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
 
     from .datasource.packages import run_datasource_snapshots
@@ -3614,19 +3688,27 @@ def dispatch_run_to_lensnode(
         if not data_url:
             raise LensNodeDispatchError("ATTACHMENT_UNREADABLE")
         image_data_urls.append(data_url)
-    tenant_default_model = default_model_ref(run.tenant) if run.tenant_id else None
-    if image_data_urls:
+    if agent_runtime is not None:
+        actual_features = set()
+        if subject_documents:
+            actual_features.add("subject_documents")
+        if image_data_urls:
+            actual_features.add("input_images")
+        if not actual_features.issubset(agent_runtime["features"]):
+            raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+        agent_model_ref = model_refs.get("multimodal" if image_data_urls else "agent") or ""
+    elif image_data_urls:
         agent_model_ref = (
             model_refs.get("multimodal")
             or str(run.session.assistant.multimodal_model_ref or "")
-            or tenant_default_model
+            or (default_model_ref(run.tenant) if run.tenant_id else None)
             or ""
         )
     else:
         agent_model_ref = (
             model_refs.get("agent")
             or str(run.session.assistant.agent_model_ref or "")
-            or tenant_default_model
+            or (default_model_ref(run.tenant) if run.tenant_id else None)
             or ""
         )
     rewritten_question = build_clarification_continuation_question(
@@ -3673,6 +3755,11 @@ def dispatch_run_to_lensnode(
                 "trace_dispatch_fence_v1": dispatch_id is not None,
                 "task": execution.task,
                 **({"use_acp": True} if use_acp else {}),
+                **({
+                    "runtime_id": agent_runtime["id"],
+                    "runtime_profile": "evaluation" if run.source == Run.Source.EVALUATION else "interactive",
+                    SNAPSHOT_KEY: agent_runtime,
+                } if agent_runtime is not None else {}),
                 "features": features_payload,
                 **({"chatgpt_read_only_v1": True} if chatgpt_read_only else {}),
                 **({
@@ -3687,7 +3774,7 @@ def dispatch_run_to_lensnode(
                 "subject_documents": subject_documents,
                 "vision_model_ref": (
                     model_refs.get("multimodal")
-                    or str(run.session.assistant.multimodal_model_ref or "")
+                    or (str(run.session.assistant.multimodal_model_ref or "") if agent_runtime is None else "")
                 ),
                 "history": build_run_history(run),
                 "history_artifacts": history_artifacts,

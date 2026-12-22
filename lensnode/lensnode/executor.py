@@ -11,7 +11,9 @@ from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
 from .run_stop import RunStopStore
-from .runtime_registry import DEEP_AGENTS_RUNTIME, RUNTIME_REGISTRY, RuntimeSelectionError, select_runtime
+from .runtime_registry import (
+    DEEP_AGENTS_RUNTIME, RUNTIME_REGISTRY, RuntimeSelectionError, select_runtime, verify_runtime_contract,
+)
 from .runtime_resources import cleanup_run_runtime_resources
 from .tenant_storage import scoped_config
 from .trajectory import RunTrajectory
@@ -383,6 +385,7 @@ class LensNodeExecutor:
         else:
             try:
                 runtime_id, runtime = select_runtime(command, RUNTIME_REGISTRY)
+                verify_runtime_contract(command, config, runtime_id)
             except RuntimeSelectionError as exc:
                 emit({
                     "type": "run_done",

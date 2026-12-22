@@ -9,6 +9,7 @@ from lens.acp_rollout import lock_acp_opt_in
 from lens.assistant_management import StaleAssistantBatch
 from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
+from lens.runtime_capabilities import match_runtime, runtime_matching_enabled, runtime_requirement
 
 
 def enable_default_acp(assistant):
@@ -19,9 +20,12 @@ def enable_default_acp(assistant):
     from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
 
     nodes = _compatible_execution_lensnodes(assistant, tenant_id=assistant.tenant_id)
+    requirement = None
+    if runtime_matching_enabled(lock=False):
+        requirement = runtime_requirement(assistant.capability, use_acp=True, profile="interactive")
     if not any(
         (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
-        and supports_acp_runtime(node, assistant.capability)
+        and (match_runtime(node, requirement) if requirement else supports_acp_runtime(node, assistant.capability))
         for node in nodes
     ):
         return

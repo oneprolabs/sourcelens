@@ -1,13 +1,19 @@
 """Trusted LensNode agent factories and compatibility with legacy Run frames."""
 
+import re
 from dataclasses import dataclass
 from typing import Callable, Mapping, Protocol
 
-from .acp_runtime import LensACPRuntime
+from .acp_runtime import LensACPRuntime, acp_runtime_available
 from .agent_runtime import LensDeepAgentRuntime
 
 DEEP_AGENTS_RUNTIME = "deep-agents"
 CODEX_RUNTIME = "codex"
+RUNTIME_API_VERSION = 1
+_RELEASE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+_V1_TASKS = ("code_analysis", "general_chat", "knowledge_qa")
+_V1_PROFILES = ("interactive", "evaluation")
+_V1_FEATURES = ("subject_documents", "input_images")
 
 
 class AgentRuntime(Protocol):
@@ -22,17 +28,37 @@ class AgentRuntime(Protocol):
 
 
 @dataclass(frozen=True)
+class RuntimeCapability:
+    """Declare a verified task and policy combination for a registered runtime."""
+
+    task: str
+    profile: str
+    features: tuple[str, ...] = ()
+    model_modes: tuple[str, ...] = ("platform_managed",)
+
+
+_BUILTIN_CAPABILITIES = tuple(
+    RuntimeCapability(task, profile, _V1_FEATURES)
+    for task in _V1_TASKS for profile in _V1_PROFILES
+)
+
+
+@dataclass(frozen=True)
 class RuntimeRegistration:
     """Describe the factory and lifecycle of a node-installed agent."""
 
     label: str
     factory: Callable[..., AgentRuntime]
     cancel_task_on_stop: bool = False
+    probe: Callable[..., bool] | None = None
+    supports: tuple[RuntimeCapability, ...] = ()
 
 
 RUNTIME_REGISTRY = {
-    DEEP_AGENTS_RUNTIME: RuntimeRegistration("Deep Agents", LensDeepAgentRuntime),
-    CODEX_RUNTIME: RuntimeRegistration("ACP", LensACPRuntime, cancel_task_on_stop=True),
+    DEEP_AGENTS_RUNTIME: RuntimeRegistration("Deep Agents", LensDeepAgentRuntime, supports=_BUILTIN_CAPABILITIES),
+    CODEX_RUNTIME: RuntimeRegistration(
+        "ACP", LensACPRuntime, cancel_task_on_stop=True, probe=acp_runtime_available, supports=_BUILTIN_CAPABILITIES,
+    ),
 }
 
 
@@ -50,3 +76,68 @@ def select_runtime(command, registry: Mapping[str, RuntimeRegistration]) -> tupl
     if "use_acp" in command and "runtime_id" in command and runtime_id != legacy_id:
         raise RuntimeSelectionError("The legacy and explicit runtime selections disagree.")
     return runtime_id, registry[runtime_id]
+
+
+def describe_runtimes(config):
+    """Advertise versioned capabilities only for identifiable, installed release builds."""
+
+    revision = getattr(config, "agent_version", "")
+    if not isinstance(revision, str) or not _RELEASE.fullmatch(revision) or revision in {"dev", "unknown"}:
+        return []
+    return [
+        {
+            "id": runtime_id,
+            "api_version": RUNTIME_API_VERSION,
+            "revision": revision,
+            "supports": [
+                {
+                    "task": row.task, "profile": row.profile,
+                    "features": list(row.features), "model_modes": list(row.model_modes),
+                }
+                for row in runtime.supports
+            ],
+        }
+        for runtime_id, runtime in RUNTIME_REGISTRY.items()
+        if runtime.supports and (runtime.probe is None or runtime.probe(config))
+    ]
+
+
+def verify_runtime_contract(command, config, runtime_id):
+    """Recheck the frozen contract against the current node and actual frame."""
+
+    if "agent_runtime" not in command:
+        return
+    contract = command["agent_runtime"]
+    profile = command.get("runtime_profile", "interactive")
+    if command.get("automation_deliverables_v1") is True:
+        profile = "automation"
+    elif command.get("chatgpt_read_only_v1") is True:
+        profile = "external_read_only"
+    if (
+        not isinstance(contract, dict)
+        or contract.get("id") != runtime_id
+        or contract.get("task") != command.get("task")
+        or contract.get("profile") != profile
+        or type(contract.get("api_version")) is not int
+        or contract["api_version"] != RUNTIME_API_VERSION
+    ):
+        raise RuntimeSelectionError("The dispatched runtime contract is invalid.")
+    features = contract.get("features")
+    if not isinstance(features, list) or not all(isinstance(feature, str) for feature in features):
+        raise RuntimeSelectionError("The dispatched runtime requirements are invalid.")
+    required = set(features)
+    if command.get("subject_documents"):
+        required.add("subject_documents")
+    if command.get("image_data_urls"):
+        required.add("input_images")
+    for entry in describe_runtimes(config):
+        if entry["id"] == runtime_id and entry["revision"] == contract.get("revision"):
+            for supported in entry["supports"]:
+                if (
+                    supported["task"] == command.get("task")
+                    and supported["profile"] == profile
+                    and required.issubset(supported["features"])
+                    and contract.get("model_mode") in supported["model_modes"]
+                ):
+                    return
+    raise RuntimeSelectionError("The frozen runtime version or capabilities are unavailable on this LensNode.")
