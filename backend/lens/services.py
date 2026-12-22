@@ -23,7 +23,7 @@ from django.utils import timezone
 from accounts.delegation import is_delegated_request
 from accounts.models import normalize_answer_language
 
-from .acp_rollout import acp_opt_in_enabled
+from .acp_rollout import lock_acp_opt_in
 from .assistant_lifecycle import (
     AssistantNotRunnableError,
     lock_assistant_for_new_work,
@@ -1337,7 +1337,7 @@ def create_execution_run(
             or is_delegated_request() or not subscription_scope(assistant, session, getattr(principal, "pk", None))
         ):
             raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
-        if not runtime_matching_enabled() or not acp_opt_in_enabled():
+        if lock_acp_opt_in().value is not True:
             raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
         agent_runtime = previous.get(SNAPSHOT_KEY) if retry_of_run else subscription_requirement()
         if not agent_runtime or (retry_of_run and "revision" not in agent_runtime):

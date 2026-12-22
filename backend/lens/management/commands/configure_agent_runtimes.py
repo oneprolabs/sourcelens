@@ -1,4 +1,4 @@
-"""Control creation of new versioned agent runtime snapshots."""
+"""Control the rollout of versioned runtime matching for platform Runs."""
 
 from django.core.management.base import BaseCommand
 from django.db import transaction

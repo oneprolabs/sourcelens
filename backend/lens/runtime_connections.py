@@ -8,7 +8,7 @@ from accounts.models import TenantMembership
 from .acp_rollout import acp_opt_in_enabled, lock_acp_opt_in
 from .lensnode_auth import requires_protected_run_start
 from .models import Assistant, LensNode, Session
-from .runtime_capabilities import match_runtime, runtime_matching_enabled, runtime_requirement
+from .runtime_capabilities import match_runtime, runtime_requirement
 
 CONNECTION_SNAPSHOT_KEY = "runtime_connection"
 PLATFORM_MANAGED = "platform_managed"
@@ -76,7 +76,7 @@ def subscription_requirement():
 def subscription_status(tenant_id, user_id):
     """Return status without exposing a node identity or provider account."""
 
-    if not tenant_id or not user_id or is_delegated_request() or not runtime_matching_enabled(lock=False):
+    if not tenant_id or not user_id or is_delegated_request():
         return "unavailable"
     nodes = list(personal_nodes(tenant_id, user_id))
     if not nodes:

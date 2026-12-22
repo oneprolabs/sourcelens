@@ -10,6 +10,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from accounts.models import Tenant, TenantMembership
 from lens.models import Assistant, EvaluationDataset, LensNode, Run, RunDispatchAttempt, Session
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY
 from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX, PERSONAL_CODEX, SUBSCRIPTION_LABEL
 from lens.services import (
     LensNodeDispatchError,
@@ -37,7 +38,7 @@ class ACPSubscriptionTests(TestCase):
         self.session = Session.objects.create(tenant=self.tenant, assistant=self.assistant, user=self.owner)
         self.platform = LensNode.objects.create(
             name="Platform", status=LensNode.Status.ONLINE, enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-            tasks=[{"name": "general_chat"}], labels=runtime_labels("release-r1"),
+            tasks=[{"name": "general_chat"}], labels={"acp_general_chat_v1": True, **runtime_labels("release-r1")},
         )
         personal_reports = runtime_labels("release-r1")
         personal_reports["agent_runtimes_v1"][0]["supports"][0].update(
@@ -56,7 +57,6 @@ class ACPSubscriptionTests(TestCase):
             SUBSCRIPTION_LABEL: {"authorization_id": str(self.authorization), "status": "authorized"},
         }
         self.personal.save(update_fields=["labels"])
-        call_command("configure_agent_runtimes", "enable", verbosity=0)
         self.client = APIClient()
         self.client.force_authenticate(self.owner)
 
@@ -74,12 +74,14 @@ class ACPSubscriptionTests(TestCase):
         platform = self.run_question()
         self.assertEqual(platform.lensnode, self.platform)
         self.assertEqual(platform.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY], LOCAL_CODEX)
+        self.assertNotIn(SNAPSHOT_KEY, platform.execution.runtime_snapshot)
         response = self.switch("instance_managed")
         self.assertEqual(response.status_code, 200, response.data)
         personal = self.run_question()
         self.assertEqual(personal.lensnode, self.personal)
         snapshot = personal.execution.runtime_snapshot
         self.assertEqual(snapshot[CONNECTION_SNAPSHOT_KEY], PERSONAL_CODEX)
+        self.assertEqual(snapshot[SNAPSHOT_KEY]["revision"], "release-r1")
         self.assertEqual(snapshot["model_refs"], {})
         self.assertEqual(snapshot[SUBSCRIPTION_LABEL], {
             "node_uuid": str(self.personal.uuid), "authorization_id": str(self.authorization),
@@ -93,6 +95,24 @@ class ACPSubscriptionTests(TestCase):
         self.assertEqual(
             after_switch.execution.runtime_snapshot["model_refs"]["agent"], str(self.assistant.agent_model_ref),
         )
+
+    def test_subscription_requires_a_matching_node_and_respects_acp_pause(self):
+        catalog = "/api/lens/assistants/runtime-connections/"
+        labels = self.personal.labels
+        LensNode.objects.filter(pk=self.personal.pk).update(labels={
+            key: value for key, value in labels.items() if key != CAPABILITY_LABEL
+        })
+        self.assertEqual(self.client.get(catalog).data[0]["subscription_status"], "not_ready")
+        self.assertEqual(self.switch("instance_managed").status_code, 400)
+        LensNode.objects.filter(pk=self.personal.pk).update(labels=labels)
+        self.assertEqual(self.switch("instance_managed").status_code, 200)
+
+        call_command("configure_acp", "pause", verbosity=0)
+        self.assertEqual(self.client.get(catalog).data, [])
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_SUBSCRIPTION_UNAVAILABLE"):
+            self.run_question()
+        self.assertEqual(self.switch("platform_managed").status_code, 200)
+        self.assertEqual(self.run_question().lensnode, self.platform)
 
     def test_authorization_is_owner_scoped_and_shared_work_is_rejected(self):
         catalog = "/api/lens/assistants/runtime-connections/"

@@ -71,10 +71,12 @@ and answer sharing are unavailable in that mode.
 
 To provision a pilot:
 
-1. Upgrade the control plane and LensNode to this release and apply migration
-   `lens.0079_acp_subscription`. Enable ACP opt-in and run
-   `python manage.py configure_agent_runtimes enable` on the control plane.
-   The personal node needs a release identifier in `LENSNODE_AGENT_VERSION`.
+1. Upgrade the control plane (including workers) and LensNode to this release
+   and apply migration `lens.0079_acp_subscription`. On the blue/green stack,
+   retire the previous API color before provisioning a subscription. ACP
+   opt-ins must be enabled. Personal nodes always require a versioned runtime
+   report with a release identifier in `LENSNODE_AGENT_VERSION`, even when the
+   separate rollout for versioned platform Runs is paused.
 2. Register and approve a **new private LensNode** in the member's tenant.
    Use `POST /api/lens/admin/lensnodes/private/` with
    `{"name":"Personal Codex","protected_run_start":true}` to obtain its one-time
@@ -119,7 +121,9 @@ scripts/sourcelensctl.sh enable-acp
 ```
 
 Before rolling back, run `docker exec sourcelens-api-COLOR python manage.py
-configure_acp pause` on the active color to block new opt-ins. Turn off ACP
+configure_acp pause` on the active color to block new opt-ins and personal
+subscription Runs. If versioned platform Runs were enabled, run
+`python manage.py configure_agent_runtimes pause` there as well. Turn off ACP
 on every assistant, and let all submitted ACP Runs finish or cancel them.
 Cancel any unfinished ACP evaluation batches.
 If an archived assistant has ACP enabled, restore it, turn off ACP, then

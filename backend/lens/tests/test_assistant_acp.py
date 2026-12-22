@@ -248,8 +248,8 @@ class AssistantACPDefaultTests(TestCase):
         self.assertEqual(choices.data, [{
             **LOCAL_CODEX,
             "default_model_mode": "platform_managed",
-            "allowed_model_modes": ["platform_managed"],
-            "subscription_status": "unavailable",
+            "allowed_model_modes": ["platform_managed", "instance_managed"],
+            "subscription_status": "not_configured",
         }])
         response = client.post(
             "/api/lens/assistants/",
