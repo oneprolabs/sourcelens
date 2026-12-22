@@ -5,15 +5,15 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
+from functools import partial
 
-from .acp_runtime import LensACPRuntime
-from .agent_runtime import LensDeepAgentRuntime
 from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
-from .tenant_storage import scoped_config
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
-from .runtime_resources import cleanup_run_runtime_resources
 from .run_stop import RunStopStore
+from .runtime_registry import DEEP_AGENTS_RUNTIME, RUNTIME_REGISTRY, RuntimeSelectionError, select_runtime
+from .runtime_resources import cleanup_run_runtime_resources
+from .tenant_storage import scoped_config
 from .trajectory import RunTrajectory
 
 LOGGER = logging.getLogger("lensnode")
@@ -273,10 +273,10 @@ TASKS = [
 
 
 class LensNodeExecutor:
-    """Translate LensNode protocol commands into Deep Agents execution."""
+    """Translate LensNode protocol commands into registered Runtime execution."""
 
     def __init__(self, config, http_client=None, plugin_http_pool=None):
-        self.agent = LensDeepAgentRuntime(
+        self.agent = RUNTIME_REGISTRY[DEEP_AGENTS_RUNTIME].factory(
             config,
             http_client=http_client,
             plugin_http_pool=plugin_http_pool,
@@ -376,18 +376,30 @@ class LensNodeExecutor:
                 "detail": {"message": "The workspace is temporarily unavailable."},
             })
             return
-        use_acp = command.get("use_acp") is True
-        testplanit = command.get("testplanit_automation_v1") is True
-        agent = self.agent
-        if use_acp and not testplanit:
-            agent = LensACPRuntime(
-                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-            )
-        elif config is not self.agent.config and not testplanit:
-            agent = LensDeepAgentRuntime(
-                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-            )
-        runtime_name = "TestPlanIt" if testplanit else "ACP" if use_acp else "Deep Agents"
+        if command.get("testplanit_automation_v1") is True:
+            answer = partial(answer_testplanit_automation, config=config)
+            runtime_name = "TestPlanIt"
+            cancel_task_on_stop = False
+        else:
+            try:
+                runtime_id, runtime = select_runtime(command, RUNTIME_REGISTRY)
+            except RuntimeSelectionError as exc:
+                emit({
+                    "type": "run_done",
+                    "run_uuid": command["run_uuid"],
+                    "status": "failed",
+                    "error": "RUNTIME_UNAVAILABLE",
+                    "detail": {"message": str(exc)},
+                })
+                return
+            agent = self.agent
+            if runtime_id != DEEP_AGENTS_RUNTIME or config is not agent.config:
+                agent = runtime.factory(
+                    config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
+                )
+            answer = agent.answer
+            runtime_name = runtime.label
+            cancel_task_on_stop = runtime.cancel_task_on_stop
         started_at = utc_now()
         run_uuid = command["run_uuid"]
         trajectory = RunTrajectory(
@@ -582,10 +594,7 @@ class LensNodeExecutor:
                 )
             # Budget provider work against the same cutoff as the Run's tool-free wrapup.
             command["_plugin_tool_deadline"] = time.monotonic() + (wrapup_at - loop.time())
-            answer_task = asyncio.create_task(
-                answer_testplanit_automation(command, config, **answer_options)
-                if testplanit else agent.answer(command, **answer_options)
-            )
+            answer_task = asyncio.create_task(answer(command, **answer_options))
 
             async def emit_run_activity():
                 """Keep the control plane informed during long model calls."""
@@ -618,7 +627,7 @@ class LensNodeExecutor:
                 """Signal a timed-out worker and track it until it exits."""
 
                 cancel_event.set()
-                if use_acp:
+                if cancel_task_on_stop:
                     answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
 
@@ -678,7 +687,7 @@ class LensNodeExecutor:
                 # answer_task or its worker thread on its own. Signal the
                 # worker and track it until it stops issuing model calls.
                 cancel_event.set()
-                if use_acp:
+                if cancel_task_on_stop:
                     answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
                 if command.get("_explicit_cancel"):
