@@ -159,7 +159,8 @@ cmd_rollback() {
 from django.db import connection
 from django.db.migrations.recorder import MigrationRecorder
 from lens.models import Assistant
-if ("lens", "0080_runtime_connections") in MigrationRecorder(connection).applied_migrations():
+applied = MigrationRecorder(connection).applied_migrations()
+if {("lens", "0078_runtime_connections"), ("lens", "0080_runtime_connections")}.intersection(applied):
     if hasattr(Assistant, "use_acp"):
         raise SystemExit("The rollback image predates the runtime schema. Restore a matching database backup.")
 '; then

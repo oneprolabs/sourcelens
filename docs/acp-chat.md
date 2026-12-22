@@ -129,10 +129,16 @@ dedicated; use a separate node for platform gateway work.
 
 ## Runtime contract upgrade and rollback
 
-The runtime v2 cutover requires migration `lens.0080_runtime_connections`. It
-converts existing assistant selections to real connections and removes the
-obsolete parallel runtime selector. The control plane and LensNodes require
-v2 contracts for all new Runs.
+The runtime v2 cutover requires migration `lens.0078_runtime_connections`. It
+converts existing assistant selections to real connections, removes the old
+selector, and adds the personal subscription and model selection fields. The
+control plane and LensNodes require v2 contracts for all new Runs.
+
+The consolidated migration replaces the six pre-release migrations numbered
+0078 through 0083. On a database that applied the full sequence, `manage.py
+migrate` records the replacement without rerunning those operations. If a
+development database applied only part of the sequence, finish it with the
+previous checkout before switching to this one.
 
 Drain or cancel active Runs and evaluation batches, pause external submissions
 and automation, then stop the old API, worker, scheduler and LensNodes. Back up

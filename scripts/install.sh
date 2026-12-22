@@ -338,8 +338,8 @@ if [ "$FIRST_INSTALL" != "true" ]; then
     if ! docker compose --profile "$DEPLOY_COLOR" run --rm --no-deps --pull never -T \
         --entrypoint python "sourcelens-api-${DEPLOY_COLOR}" manage.py shell -c '
 from django.db import connection
-from django.db.migrations.recorder import MigrationRecorder
-if ("lens", "0080_runtime_connections") not in MigrationRecorder(connection).applied_migrations():
+from django.db.migrations.loader import MigrationLoader
+if ("lens", "0078_runtime_connections") not in MigrationLoader(connection).applied_migrations:
     raise SystemExit("Stop the previous stack before applying the runtime identity migration.")
 '; then
         die "Runtime schema upgrade check failed; no traffic was switched."

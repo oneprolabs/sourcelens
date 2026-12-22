@@ -9,18 +9,16 @@ from django.test import TestCase
 class RuntimeMigrationStateTests(TestCase):
     """Keep the runtime identity schema represented by one migration."""
 
-    def test_runtime_migration_is_the_lens_leaf_without_legacy_residue(self):
+    def test_consolidated_migration_replaces_the_unreleased_runtime_chain(self):
         loader = MigrationLoader(connection)
-        applied = set(MigrationRecorder(connection).migration_qs.values_list("app", "name"))
+        applied = MigrationRecorder(connection).applied_migrations()
+        consolidated = ("lens", "0078_runtime_connections")
+        replaced = set(loader.disk_migrations[consolidated].replaces)
 
-        self.assertEqual(loader.graph.leaf_nodes("lens"), [("lens", "0083_session_subscription_model_id")])
-        self.assertIn(("lens", "0080_runtime_connections"), loader.disk_migrations)
-        self.assertIn(("lens", "0081_runtime_model_selection"), loader.disk_migrations)
-        self.assertIn(("lens", "0082_session_model_selection"), loader.disk_migrations)
-        self.assertIn(("lens", "0083_session_subscription_model_id"), loader.disk_migrations)
+        self.assertEqual(loader.graph.leaf_nodes("lens"), [consolidated])
+        self.assertEqual(len(replaced), 6)
+        self.assertTrue(replaced.isdisjoint(loader.disk_migrations))
+        self.assertTrue(replaced.issubset(applied))
+        self.assertIn(consolidated, loader.applied_migrations)
         self.assertNotIn(("lens", "0081_runtime_identity"), loader.disk_migrations)
-        self.assertIn(("lens", "0080_runtime_connections"), applied)
-        self.assertIn(("lens", "0081_runtime_model_selection"), applied)
-        self.assertIn(("lens", "0082_session_model_selection"), applied)
-        self.assertIn(("lens", "0083_session_subscription_model_id"), applied)
         self.assertNotIn(("lens", "0081_runtime_identity"), applied)
