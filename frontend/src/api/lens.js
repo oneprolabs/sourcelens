@@ -95,6 +95,10 @@ export async function updateAssistantRuntime(uuid, payload) {
   )
 }
 
+export async function listAssistantRuntimeConnections() {
+  return unwrapResponse(await api.get('/lens/assistants/runtime-connections/'))
+}
+
 export async function replaceAssistantModels(payload) {
   const response = await api.post('/lens/assistants/replace-model/', payload)
   return unwrapResponse(response)

@@ -81,6 +81,7 @@ from .plugins.decisions import (
 from .plugins.registry import RETIRED_PLUGIN_KEYS, installed_plugin
 from .routing_descriptions import build_routing_description
 from .runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
+from .runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
 from .runtime_events import public_step_detail, sanitize_termination_detail
 from .session_lifecycle import lock_active_session
 from .session_titles import fallback_session_title
@@ -1312,6 +1313,10 @@ def create_execution_run(
         previous = retry_of_run.execution.runtime_snapshot or {}
         use_acp = bool(assistant.use_acp)
         agent_runtime = previous.get(SNAPSHOT_KEY)
+        if CONNECTION_SNAPSHOT_KEY in previous:
+            if previous[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX or read_only:
+                raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
+            use_acp = True
         if agent_runtime is not None and not runtime_matching_enabled():
             raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     else:
@@ -1428,6 +1433,8 @@ def create_execution_run(
         chatgpt_read_only=read_only,
         evaluation_use_acp=use_acp and run_source == Run.Source.EVALUATION,
         agent_runtime=agent_runtime,
+        acp_connection=use_acp and not read_only,
+        has_input_images="input_images" in attachment_features,
     )
     if explicit_routing_assistant_uuids:
         _set_routing_execution_question(
@@ -2801,6 +2808,8 @@ def create_run_execution_snapshot(
     chatgpt_read_only=False,
     evaluation_use_acp=False,
     agent_runtime=None,
+    acp_connection=False,
+    has_input_images=False,
 ):
     """Create or return the per-run LensNode execution snapshot."""
 
@@ -2835,7 +2844,7 @@ def create_run_execution_snapshot(
         acp_enabled = bool(evaluation_use_acp)
     else:
         acp_enabled = bool(assistant.use_acp)
-    if acp_enabled:
+    if acp_enabled or acp_connection:
         runtime_snapshot["use_acp"] = True
     if agent_runtime is not None:
         runtime_snapshot[SNAPSHOT_KEY] = agent_runtime
@@ -2843,13 +2852,16 @@ def create_run_execution_snapshot(
             runtime_snapshot["use_acp"] = True
         else:
             runtime_snapshot.pop("use_acp", None)
+    if acp_connection:
+        runtime_snapshot[CONNECTION_SNAPSHOT_KEY] = LOCAL_CODEX
+    if agent_runtime is not None or acp_connection:
         previous_execution = getattr(run.retry_of_run, "execution", None) if run.retry_of_run_id else None
-        if previous_execution is not None:
-            previous = previous_execution.runtime_snapshot or {}
+        previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
+        if SNAPSHOT_KEY in previous or CONNECTION_SNAPSHOT_KEY in previous:
             for key in ("model_refs", "model_config_hashes"):
                 if key in previous:
                     runtime_snapshot[key] = copy.deepcopy(previous[key])
-        elif "input_images" in agent_runtime["features"]:
+        elif has_input_images:
             model_refs = runtime_snapshot["model_refs"]
             if not model_refs["multimodal"]:
                 model_refs["multimodal"] = str(default_model_ref(run.tenant) or "")
@@ -3580,6 +3592,9 @@ def dispatch_run_to_lensnode(
     agent_runtime = runtime_snapshot.get(SNAPSHOT_KEY)
     chatgpt_read_only = runtime_snapshot.get("chatgpt_read_only_v1") is True
     use_acp = runtime_snapshot.get("use_acp") is True
+    pinned_connection = CONNECTION_SNAPSHOT_KEY in runtime_snapshot
+    if pinned_connection and (not use_acp or runtime_snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX):
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     automation = run.source == Run.Source.AUTOMATION
     testplanit_automation = automation and runtime_snapshot.get("testplanit_automation_v1") is True
     if chatgpt_read_only and not LensNode.objects.filter(
@@ -3696,7 +3711,11 @@ def dispatch_run_to_lensnode(
             actual_features.add("input_images")
         if not actual_features.issubset(agent_runtime["features"]):
             raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+    frozen_models = agent_runtime is not None or pinned_connection
+    if frozen_models:
         agent_model_ref = model_refs.get("multimodal" if image_data_urls else "agent") or ""
+        if pinned_connection and not agent_model_ref:
+            raise LensNodeDispatchError("ACP_MODEL_REQUIRED")
     elif image_data_urls:
         agent_model_ref = (
             model_refs.get("multimodal")
@@ -3774,7 +3793,7 @@ def dispatch_run_to_lensnode(
                 "subject_documents": subject_documents,
                 "vision_model_ref": (
                     model_refs.get("multimodal")
-                    or (str(run.session.assistant.multimodal_model_ref or "") if agent_runtime is None else "")
+                    or (str(run.session.assistant.multimodal_model_ref or "") if not frozen_models else "")
                 ),
                 "history": build_run_history(run),
                 "history_artifacts": history_artifacts,

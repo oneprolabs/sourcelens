@@ -8,70 +8,105 @@
   >
     <section class="detail-panel">
       <div class="detail-panel-heading">
-        <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
+        <h2>{{ t('lensAdmin.assistantRuntime.executionMode') }}</h2>
       </div>
       <div class="assistant-runtime-grid">
-        <BaseSelect
-          v-model="draft.agent_model_ref"
+        <AssistantRuntimeConnectionSelect
+          v-model="draft.runtime_connection_ref"
           variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.model')"
-          :disabled="locked || !models"
-        >
-          <option value="">{{ modelLabel(null) }}</option>
-          <option
-            v-if="missingModel"
-            :value="baseline.agent_model_ref"
-            disabled
-          >
-            {{ modelLabel(baseline.agent_model_ref) }}
-          </option>
-          <option v-for="model in models" :key="model.uuid" :value="model.uuid">
-            {{ formatLLMConfigLabel(model) }}
-          </option>
-          <template #option="{ option }">
-            <span class="whitespace-normal break-words">{{
-              option.label
-            }}</span>
-          </template>
-        </BaseSelect>
-        <BaseSelect
-          v-model="draft.deep_thinking"
-          variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.thinking')"
-          :disabled="locked"
-        >
-          <option value="standard">
-            {{ t('lensAdmin.assistantRuntime.standard') }}
-          </option>
-          <option value="deep">
-            {{ t('lensAdmin.assistantRuntime.deep') }}
-          </option>
-        </BaseSelect>
-        <BaseSelect
-          v-model="runtimeChoice"
-          variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.executionMode')"
-          :help="draft.use_acp ? t('lensAdmin.assistantRuntime.codexHelp') : ''"
-          :disabled="locked"
-        >
-          <option value="deep-agents">Deep Agents</option>
-          <option value="codex">Codex</option>
-        </BaseSelect>
-        <label v-for="field in budgetFields" :key="field">
-          <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
-          <input
-            v-model.number="draft[field]"
-            :name="field"
-            :aria-describedby="`${formId}-budget-hint`"
-            :disabled="locked"
-            required
-            type="number"
-            min="0"
-            max="2147483647"
-            step="1"
-          />
-        </label>
+          :connections="connections"
+          :disabled="locked || loadingConnections"
+        />
       </div>
+      <div
+        v-if="connectionsError"
+        class="assistant-runtime-message"
+        role="alert"
+      >
+        <p>{{ t('lensAdmin.assistantRuntime.connectionsFailed') }}</p>
+        <BaseButton variant="outline" @click="loadConnections">{{
+          t('common.tryAgain')
+        }}</BaseButton>
+      </div>
+    </section>
+
+    <section class="detail-panel">
+      <component
+        :is="draft.runtime_connection_ref ? 'details' : 'div'"
+        class="assistant-runtime-other"
+      >
+        <summary v-if="draft.runtime_connection_ref">
+          {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
+        </summary>
+        <div v-else class="detail-panel-heading">
+          <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
+        </div>
+        <div class="assistant-runtime-grid">
+          <BaseSelect
+            v-model="draft.agent_model_ref"
+            variant="unstyled"
+            :label="t('lensAdmin.assistantRuntime.model')"
+            :disabled="locked || !models"
+          >
+            <option value="">{{ modelLabel(null) }}</option>
+            <option
+              v-if="missingModel"
+              :value="baseline.agent_model_ref"
+              disabled
+            >
+              {{ modelLabel(baseline.agent_model_ref) }}
+            </option>
+            <option
+              v-for="model in models"
+              :key="model.uuid"
+              :value="model.uuid"
+            >
+              {{ formatLLMConfigLabel(model) }}
+            </option>
+            <template #option="{ option }">
+              <span class="whitespace-normal break-words">{{
+                option.label
+              }}</span>
+            </template>
+          </BaseSelect>
+          <BaseSelect
+            v-model="draft.deep_thinking"
+            variant="unstyled"
+            :label="t('lensAdmin.assistantRuntime.thinking')"
+            :disabled="locked"
+          >
+            <option value="standard">
+              {{ t('lensAdmin.assistantRuntime.standard') }}
+            </option>
+            <option value="deep">
+              {{ t('lensAdmin.assistantRuntime.deep') }}
+            </option>
+          </BaseSelect>
+          <label v-for="field in budgetFields" :key="field">
+            <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
+            <input
+              v-model.number="draft[field]"
+              :name="field"
+              :aria-describedby="`${formId}-budget-hint`"
+              :disabled="locked"
+              required
+              type="number"
+              min="0"
+              max="2147483647"
+              step="1"
+            />
+          </label>
+        </div>
+        <div v-if="modelError" class="assistant-runtime-message" role="alert">
+          <p>{{ t('lensAdmin.assistantRuntime.modelsFailed') }}</p>
+          <BaseButton variant="outline" @click="loadModels">{{
+            t('common.tryAgain')
+          }}</BaseButton>
+        </div>
+        <p :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
+          {{ t('lensAdmin.executionBudgetHint') }}
+        </p>
+      </component>
     </section>
 
     <section class="detail-panel">
@@ -91,12 +126,6 @@
       </div>
     </section>
 
-    <div v-if="modelError" class="assistant-runtime-message" role="alert">
-      <p>{{ t('lensAdmin.assistantRuntime.modelsFailed') }}</p>
-      <BaseButton variant="outline" @click="loadModels">{{
-        t('common.tryAgain')
-      }}</BaseButton>
-    </div>
     <div
       v-if="error"
       ref="errorRegion"
@@ -115,9 +144,6 @@
       </BaseButton>
     </div>
 
-    <p :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
-      {{ t('lensAdmin.executionBudgetHint') }}
-    </p>
     <details class="assistant-runtime-other">
       <summary>{{ t('lensAdmin.assistantRuntime.otherSettings') }}</summary>
       <dl class="detail-definition-grid">
@@ -136,12 +162,17 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { llmAdminApi } from '@/admin/api/llmAdmin'
-import { getAssistant, updateAssistantRuntime } from '@/api/lens'
+import {
+  getAssistant,
+  listAssistantRuntimeConnections,
+  updateAssistantRuntime
+} from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
+import AssistantRuntimeConnectionSelect from './AssistantRuntimeConnectionSelect.vue'
 
 const props = defineProps({
   assistant: { type: Object, required: true },
@@ -163,6 +194,9 @@ const draft = ref({})
 const models = ref(null)
 const modelError = ref(false)
 const loadingModels = ref(false)
+const connections = ref([])
+const loadingConnections = ref(false)
+const connectionsError = ref(false)
 const error = ref('')
 const errorRegion = ref(null)
 const conflict = ref(false)
@@ -187,12 +221,6 @@ const changes = computed(() =>
     )
   )
 )
-const runtimeChoice = computed({
-  get: () => (draft.value.use_acp ? 'codex' : 'deep-agents'),
-  set: (value) => {
-    draft.value.use_acp = value === 'codex'
-  }
-})
 const dirty = computed(() => Object.keys(changes.value).length > 0)
 const canSave = computed(
   () => !locked.value && Boolean(baselineVersion.value) && dirty.value
@@ -209,7 +237,7 @@ function reset(assistant) {
   baseline.value = {
     agent_model_ref: assistant.agent_model_ref || '',
     deep_thinking: assistant.deep_thinking ? 'deep' : 'standard',
-    use_acp: assistant.use_acp === true,
+    runtime_connection_ref: assistant.runtime_connection_ref || '',
     ...Object.fromEntries(
       budgetFields.map((key) => [
         key,
@@ -242,6 +270,19 @@ async function loadModels() {
   }
 }
 
+async function loadConnections() {
+  if (loadingConnections.value || !props.editable) return
+  loadingConnections.value = true
+  connectionsError.value = false
+  try {
+    connections.value = normalizeList(await listAssistantRuntimeConnections())
+  } catch {
+    connectionsError.value = true
+  } finally {
+    loadingConnections.value = false
+  }
+}
+
 async function showSaveError(message) {
   error.value = message
   await nextTick()
@@ -256,6 +297,9 @@ async function save() {
     const assistant = await updateAssistantRuntime(props.assistant.uuid, {
       updated_at: baselineVersion.value,
       ...changes.value,
+      ...('runtime_connection_ref' in changes.value && {
+        runtime_connection_ref: changes.value.runtime_connection_ref || null
+      }),
       ...('agent_model_ref' in changes.value && {
         agent_model_ref: changes.value.agent_model_ref || null
       }),
@@ -294,6 +338,7 @@ async function reload() {
     reset(assistant)
     models.value = null
     loadModels()
+    loadConnections()
     emit('updated', assistant, false)
     await nextTick()
     form.value?.focus({ preventScroll: true })
@@ -315,7 +360,10 @@ watch(
 watch(
   () => props.active && props.editable,
   (active) => {
-    if (active) loadModels()
+    if (active) {
+      loadModels()
+      loadConnections()
+    }
   },
   { immediate: true }
 )

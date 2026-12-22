@@ -655,6 +655,7 @@
       :environment-variable-sets="environmentVariableSets"
       :mcps="mcps"
       :plugin-connections="pluginConnections"
+      :runtime-connections="runtimeConnections"
       :plugin-manifests="pluginManifests"
       :plugin-icon-urls="pluginIconUrls"
       :llm-config-options="llmConfigOptions"
@@ -752,6 +753,7 @@ import {
   getPluginIcon,
   getPluginManifest,
   listAssistants,
+  listAssistantRuntimeConnections,
   listDataSources,
   listDataSourceItems,
   listConnections,
@@ -887,6 +889,7 @@ const skills = ref([])
 const environmentVariableSets = ref([])
 const mcps = ref([])
 const pluginConnections = ref([])
+const runtimeConnections = ref([])
 const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
@@ -954,7 +957,12 @@ function assistantModelName(row) {
       ? t('lensAdmin.managementChecks.unavailableModel', {
           ref: row.agent_model_ref.slice(0, 8)
         })
-      : '—')
+      : row.runtime_connection_ref &&
+          !row.management_checks?.issues?.some(
+            (issue) => issue.code === 'model_missing'
+          )
+        ? t('lensAdmin.assistantRuntime.defaultModel')
+        : '—')
   )
 }
 
@@ -1419,6 +1427,13 @@ async function loadFormResources() {
   const catalogs = Promise.all(
     Object.keys(resourceEditors).map((kind) => refreshResourceCatalog(kind))
   )
+  const runtimeCatalog = listAssistantRuntimeConnections()
+    .then((rows) => {
+      runtimeConnections.value = normalizeList(rows)
+    })
+    .catch(() => {
+      runtimeConnections.value = []
+    })
   const setup = formResourcesLoaded
     ? Promise.resolve()
     : Promise.all([
@@ -1463,7 +1478,7 @@ async function loadFormResources() {
           })
         }
       )
-  formResourcesPromise = Promise.allSettled([setup, catalogs])
+  formResourcesPromise = Promise.allSettled([setup, catalogs, runtimeCatalog])
     .then(([result]) => {
       if (result.status === 'rejected') throw result.reason
     })
@@ -1842,6 +1857,7 @@ function defaultForm() {
     slug: '',
     lensnode_uuid: '',
     datasource_bindings: [],
+    runtime_connection_ref: '',
     agent_model_ref: '',
     decision_model_ref: '',
     decision_auto: true,
@@ -1900,6 +1916,7 @@ function formFromRow(row) {
       ? row.datasource_bindings
       : [],
     agent_model_ref: row.agent_model_ref || '',
+    runtime_connection_ref: row.runtime_connection_ref || '',
     decision_model_ref: row.decision_model_ref || '',
     decision_auto: row.decision_auto !== false,
     decision_gates: structuredClone(row.decision_gates || {}),
@@ -2034,6 +2051,7 @@ function buildPayload() {
     datasource_bindings:
       form.value.mode === 'smart' ? [] : form.value.datasource_bindings || [],
     agent_model_ref: form.value.agent_model_ref || null,
+    runtime_connection_ref: form.value.runtime_connection_ref || null,
     decision_model_ref: form.value.decision_model_ref || null,
     decision_auto: form.value.decision_auto !== false,
     decision_gates: form.value.decision_gates || {},

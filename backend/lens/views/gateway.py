@@ -46,6 +46,7 @@ from lens.models import (
     Skill,
 )
 from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
 from lens.services import (
     LensNodeDispatchError,
     create_delegated_run,
@@ -230,11 +231,13 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
             from lens.model_scope import authorized_model_ref, default_model_ref
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
+            if CONNECTION_SNAPSHOT_KEY in snapshot and snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX:
+                return Response({"detail": "The Run's ACP connection is unavailable."}, status=403)
             allowed_refs = set((snapshot.get("model_refs") or {}).values())
             allowed_refs.update(
                 item.get("agent_model_ref") for item in snapshot.get("subagents", []) if isinstance(item, dict)
             )
-            if SNAPSHOT_KEY not in snapshot and run.tenant_id:
+            if SNAPSHOT_KEY not in snapshot and CONNECTION_SNAPSHOT_KEY not in snapshot and run.tenant_id:
                 tenant_default_model = default_model_ref(run.tenant)
                 if tenant_default_model:
                     allowed_refs.add(tenant_default_model)

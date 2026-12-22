@@ -48,6 +48,7 @@ async function drawer(
       capability: '',
       mode: 'direct',
       agent_model_ref: '',
+      runtime_connection_ref: '',
       datasource_bindings: [],
       skill_uuids: [],
       mcp_uuids: [],
@@ -65,6 +66,7 @@ async function drawer(
     environmentVariableSets: [],
     mcps: [],
     pluginConnections: [],
+    runtimeConnections: [],
     pluginManifests: {},
     llmConfigOptions: [{ uuid: 'model', is_active: true, model_type: 'llm' }],
     datasourceOptions: [{ uuid: 'source', status: 'active' }],
@@ -457,6 +459,29 @@ test('switching quick creation to steps retains the draft and edit opens the sto
   await vue.nextTick()
   assert.equal(run('typePickerOpen.value'), false)
   assert.equal(run('wizardStepsMeta.value.length'), 3)
+})
+
+test('selecting ACP in quick creation clears the automatic model and submits only the connection', async () => {
+  const { props, run, render, payload } = await drawer({
+    runtimeConnections: [{ ref: 'codex-local', name: 'Codex ACP' }]
+  })
+  run("selectAssistantType('general_chat', true)")
+  props.form.name = 'Connection only'
+  props.form.skill_uuids = ['skill']
+  assert.equal(props.form.agent_model_ref, 'model')
+  run("selectQuickConnection('codex-local')")
+  assert.equal(run('canSaveAssistant.value'), true)
+  assert.equal(payload().runtime_connection_ref, 'codex-local')
+  assert.equal(payload().agent_model_ref, null)
+  assert.match(
+    await render(),
+    /<details[^>]*><summary[^>]*>lensAdmin\.assistantRuntime\.advancedSettings/
+  )
+
+  props.form.agent_model_ref = 'model'
+  assert.equal(payload().agent_model_ref, 'model')
+  props.form.agent_model_ref = ''
+  assert.equal(payload().agent_model_ref, null)
 })
 
 test('the full drawer renders the picker, each type-specific step and quick required resources', async () => {

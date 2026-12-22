@@ -50,6 +50,7 @@ from lens.models import (
 from lens.node_access import nodes_available_to_tenant
 from lens.protected_run_delivery import schedule_protected_run_enqueue
 from lens.runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_matching_enabled, runtime_requirement
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +175,8 @@ def create_evaluation_run(
         "label": label,
         "options": runtime_config,
     }
+    if dataset.assistant.use_acp:
+        snapshot[CONNECTION_SNAPSHOT_KEY] = LOCAL_CODEX
     if runtime_matching_enabled():
         snapshot[SNAPSHOT_KEY] = runtime_requirement(
             dataset.assistant.capability, use_acp=bool(dataset.assistant.use_acp), profile="evaluation",
@@ -213,11 +216,14 @@ def _select_node(evaluation_run):
     Only nodes in the globally configured pool are considered.
     """
 
+    snapshot = evaluation_run.config_snapshot or {}
+    if CONNECTION_SNAPSHOT_KEY in snapshot and snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX:
+        return None, WAITING_NO_NODE
     assistant = evaluation_run.dataset.assistant
     selection = {
         "tenant_id": evaluation_run.tenant_id,
         "require_acp": _batch_uses_acp(evaluation_run),
-        "agent_runtime": (evaluation_run.config_snapshot or {}).get(SNAPSHOT_KEY),
+        "agent_runtime": snapshot.get(SNAPSHOT_KEY),
     }
     if not evaluation_candidate_nodes(assistant, **selection):
         return None, WAITING_NO_NODE
@@ -407,8 +413,11 @@ def ensure_case_run(evaluation_run, case, node=None):
             batch.config_snapshot = {**batch.config_snapshot, SNAPSHOT_KEY: agent_runtime}
             batch.save(update_fields=["config_snapshot", "updated_at"])
             evaluation_run.config_snapshot = batch.config_snapshot
+    snapshot = evaluation_run.config_snapshot or {}
+    if CONNECTION_SNAPSHOT_KEY in snapshot and snapshot[CONNECTION_SNAPSHOT_KEY] != LOCAL_CODEX:
+        raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
     session = _case_session(evaluation_run, case)
-    frozen = (evaluation_run.config_snapshot or {}).get("case_expectations", {}).get(str(case.uuid), {})
+    frozen = snapshot.get("case_expectations", {}).get(str(case.uuid), {})
     return create_execution_run(
         session=session,
         question=frozen.get("input", case.input),

@@ -117,6 +117,7 @@ from .routing_descriptions import (
     build_routing_description,
     refresh_routing_description,
 )
+from .runtime_connections import RuntimeConnectionField, validate_connection_change
 from .runtime_events import (
     public_step_detail,
     public_run_error,
@@ -1036,6 +1037,7 @@ class AssistantSerializer(serializers.ModelSerializer):
     selected_task = serializers.CharField(required=False, write_only=True)
 
     use_acp = serializers.BooleanField(read_only=True)
+    runtime_connection_ref = RuntimeConnectionField()
 
     class Meta:
         model = Assistant
@@ -1063,6 +1065,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             "agent_rounds",
             "deep_thinking",
             "use_acp",
+            "runtime_connection_ref",
             "token_budget_profile",
             "max_concurrency",
             "settings",
@@ -1969,6 +1972,8 @@ class AssistantSerializer(serializers.ModelSerializer):
             Tenant.objects.select_for_update().get(pk=tenant.pk)
             require_member_authority(request, tenant)
             validated_data["owner_user"] = request.user
+        explicit_connection = "use_acp" in validated_data
+        validate_connection_change(validated_data)
         assistant = Assistant.objects.create(**validated_data)
         replace_datasource_bindings(assistant, datasource_bindings)
         self._sync_bindings(
@@ -1988,7 +1993,8 @@ class AssistantSerializer(serializers.ModelSerializer):
             )
         from lens.assistant_runtime import enable_default_acp
 
-        enable_default_acp(assistant)
+        if not explicit_connection:
+            enable_default_acp(assistant)
         check_assistant_model_refs(assistant)
         refresh_routing_description(assistant)
         return assistant
@@ -1998,6 +2004,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         """Update assistant and optional bindings."""
 
         instance = Assistant.objects.select_for_update().get(pk=instance.pk)
+        validate_connection_change(validated_data, was_enabled=instance.use_acp)
         datasource_bindings = validated_data.pop("datasource_bindings", None)
         replace_datasource_bindings(instance, datasource_bindings)
         was_smart = instance.mode_handler.supports_members

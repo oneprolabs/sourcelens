@@ -16,7 +16,7 @@ from accounts.delegation import can_manage_membership_tenant, get_active_delegat
 from accounts.models import TenantGroup
 from accounts.permissions import HasPlatformSuperAdmin
 from lens.assistant_usage import assistant_question_runs
-from lens.model_scope import model_queryset
+from lens.model_scope import default_model_ref, model_queryset
 from lens.models import Assistant, AssistantAccess, user_sees_all_assistants
 
 
@@ -114,6 +114,9 @@ def management_checks(assistants, tenant, *, include_usage=False):
         )
     }
     fields = ("agent_model_ref", "decision_model_ref", "multimodal_model_ref")
+    inherited_agent = (
+        default_model_ref(tenant) if any(row.use_acp and not row.agent_model_ref for row in assistants) else None
+    )
     refs = {getattr(row, field) for row in assistants for field in fields if getattr(row, field)}
     models = {
         row["uuid"]: row
@@ -127,7 +130,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
         for field in fields:
             ref = getattr(assistant, field)
             if not ref:
-                if field == "agent_model_ref":
+                if field == "agent_model_ref" and not (assistant.use_acp and inherited_agent):
                     issues.append({"code": "model_missing", "field": field})
                 continue
             model = models.get(ref)

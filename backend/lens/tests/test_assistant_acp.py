@@ -25,8 +25,14 @@ from lens.models import (
     Session,
     Skill,
 )
+from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY, LOCAL_CODEX
 from lens.serializers import AssistantListSerializer, AssistantSerializer
-from lens.services import LensNodeDispatchError, create_execution_run, select_execution_lensnode
+from lens.services import (
+    LensNodeDispatchError,
+    create_execution_run,
+    dispatch_run_to_lensnode,
+    select_execution_lensnode,
+)
 
 
 class AssistantACPTests(TestCase):
@@ -224,6 +230,91 @@ class AssistantACPDefaultTests(TestCase):
         run = create_execution_run(session, "Hello", user=user, enqueue=False)
         self.assertEqual(run.lensnode, self.node)
         self.assertTrue(run.execution.runtime_snapshot["use_acp"])
+
+    def test_connection_only_creation_inherits_model_and_freezes_selection(self):
+        user = get_user_model().objects.create_user(username="acp-connection-creator")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        default = LLMConfig.objects.create(
+            scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "tenant-default"}, is_default=True,
+        )
+        override = LLMConfig.objects.create(
+            scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "override"},
+        )
+        for model in (default, override):
+            LLMConfigScope.objects.create(config=model, tenant=self.tenant)
+        client = APIClient()
+        client.force_authenticate(user)
+        choices = client.get("/api/lens/assistants/runtime-connections/")
+        self.assertEqual(choices.data, [LOCAL_CODEX])
+        response = client.post(
+            "/api/lens/assistants/",
+            {
+                "name": "ACP assistant",
+                "slug": "acp-connection-api",
+                "capability": "general_chat",
+                "runtime_connection_ref": choices.data[0]["ref"],
+                "skill_bindings": [{"skill_uuid": str(self.skill.uuid)}],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["runtime_connection_ref"], LOCAL_CODEX["ref"])
+        self.assertIsNone(response.data["agent_model_ref"])
+        assistant = Assistant.objects.get(uuid=response.data["uuid"])
+        session = Session.objects.create(user=user, tenant=self.tenant, assistant=assistant)
+        run = create_execution_run(session, "Default", user=user, enqueue=False)
+        self.assertEqual(run.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY], LOCAL_CODEX)
+        self.assertEqual(run.execution.runtime_snapshot["model_refs"]["agent"], str(default.uuid))
+        url = f"/api/lens/assistants/{assistant.uuid}/runtime/"
+        response = client.patch(
+            url, {"updated_at": response.data["updated_at"], "agent_model_ref": str(override.uuid)}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["runtime_connection_ref"], LOCAL_CODEX["ref"])
+        changed = create_execution_run(session, "Override", user=user, enqueue=False)
+        self.assertEqual(changed.execution.runtime_snapshot["model_refs"]["agent"], str(override.uuid))
+        response = client.patch(
+            url, {"updated_at": response.data["updated_at"], "agent_model_ref": None}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["management_checks"]["issues"], [])
+        inherited = create_execution_run(session, "Inherit again", user=user, enqueue=False)
+        self.assertEqual(inherited.execution.runtime_snapshot["model_refs"]["agent"], str(default.uuid))
+        self.assertEqual(changed.execution.runtime_snapshot["model_refs"]["agent"], str(override.uuid))
+        response = client.patch(
+            url, {"updated_at": response.data["updated_at"], "runtime_connection_ref": None}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        retried = create_execution_run(session, "Retry override", user=user, enqueue=False, retry_of_run=changed)
+        self.assertEqual(retried.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY], LOCAL_CODEX)
+        self.assertEqual(retried.execution.runtime_snapshot["model_refs"]["agent"], str(override.uuid))
+
+    def test_queued_acp_run_without_a_model_does_not_use_a_later_default(self):
+        user = get_user_model().objects.create_user(username="acp-missing-default")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        assistant = self.create_assistant(agent_model_ref=None, use_acp=True)
+        session = Session.objects.create(user=user, tenant=self.tenant, assistant=assistant)
+        run = create_execution_run(session, "Before configuration", user=user, enqueue=False)
+        default = LLMConfig.objects.create(scope=LLMConfig.Scope.GLOBAL, provider="openai")
+        LLMConfigScope.objects.create(config=default, tenant=self.tenant)
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MODEL_REQUIRED"):
+            dispatch_run_to_lensnode(run, "Before configuration")
+
+    def test_connection_catalog_and_binds_follow_rollout_policy(self):
+        user = get_user_model().objects.create_user(username="acp-connection-policy")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        client = APIClient()
+        client.force_authenticate(user)
+        assistant = self.create_assistant(use_acp=False)
+        url = f"/api/lens/assistants/{assistant.uuid}/runtime/"
+        data = {"updated_at": assistant.updated_at.isoformat(), "runtime_connection_ref": LOCAL_CODEX["ref"]}
+        unknown = client.patch(url, {**data, "runtime_connection_ref": "unknown"}, format="json")
+        self.assertEqual(unknown.status_code, 400)
+        call_command("configure_acp", "prepare-rollback")
+        self.assertEqual(client.get("/api/lens/assistants/runtime-connections/").data, [])
+        self.assertEqual(client.patch(url, data, format="json").status_code, 400)
+        assistant.refresh_from_db()
+        self.assertFalse(assistant.use_acp)
 
     def test_assistant_configuration_does_not_block_default_acp(self):
         for changes in (
