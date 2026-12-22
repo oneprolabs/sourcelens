@@ -3,6 +3,7 @@
 import asyncio
 import inspect
 import json
+import logging
 import os
 import re
 import tempfile
@@ -35,11 +36,20 @@ from .agent_runtime.evidence_gate import _review_status
 from .agent_runtime.limits import resolve_tool_call_budget
 from .agent_runtime.outcomes import _finalize_runtime_outcome
 from .agent_runtime.routing import _fallback_route_decision
+from .agent_runtime.system_prompts import _subject_document_guidance
+from .checkpoint import (
+    checkpoint_enabled,
+    load_resume_state,
+    save_initial_checkpoint,
+    save_resume_metadata,
+    save_runtime_state,
+)
 from .plugin_agent import prepare_agent_extensions
 from .plugin_tools import build_plugin_tools
 from .runtime_resources import cleanup_runtime_resources, prepare_runtime_resources
-from .session_datasources import materialize_datasources
 from .tls import create_config_ssl_context
+
+LOGGER = logging.getLogger("lensnode")
 
 SOURCE_GUIDANCE = (
     "Use only list_source_files and read_source_file to inspect the selected sources. "
@@ -166,14 +176,89 @@ def _validation_codes(issues):
     return sorted(codes)
 
 
+def _inject_image_data_urls(messages, image_data_urls):
+    """Add host-owned images to the latest user message without mutating payloads."""
+    urls = [url for url in (image_data_urls or []) if isinstance(url, str) and url]
+    if not urls:
+        return messages
+    for index in range(len(messages) - 1, -1, -1):
+        message = messages[index]
+        if not isinstance(message, dict) or message.get("role") != "user":
+            continue
+        content = message.get("content")
+        if isinstance(content, str):
+            blocks = [{"type": "text", "text": content}]
+        elif isinstance(content, list):
+            if any(isinstance(part, dict) and part.get("type") == "image_url" for part in content):
+                return messages
+            blocks = [dict(part) if isinstance(part, dict) else part for part in content]
+        else:
+            return messages
+        blocks.extend({"type": "image_url", "image_url": {"url": url}} for url in urls)
+        updated = list(messages)
+        updated[index] = {**message, "content": blocks}
+        return updated
+    return messages
+
+
+def _message_with_content(content, **extra):
+    """Build one OpenAI-compatible assistant message."""
+    return {"role": "assistant", "content": content or "", **extra}
+
+
 def complete_with_sources(
     payload, call_model, sources, cancel_event, usage, *, max_turns, max_tools, notify, additional_tools=(),
     allowed_source_tools=None, guidance=SOURCE_GUIDANCE, tool_budget=None, validate_candidate=None,
-    capabilities=None, recover_unavailable_tools=False,
+    capabilities=None, recover_unavailable_tools=False, image_data_urls=None, acp_state=None,
+    resume=False, on_checkpoint=None,
 ):
     """Handle approved source tools here; never forward native tool calls to Codex."""
-    messages = [*payload["messages"], {"role": "system", "content": guidance}]
+    state = acp_state if isinstance(acp_state, dict) else {}
+    restoring = bool(resume) or (isinstance(acp_state, dict) and acp_state.get("messages") is not None)
+    saved_messages = state.get("messages") if restoring else None
+    restored_history = restoring and isinstance(saved_messages, list)
+    if restored_history:
+        messages = [
+            dict(item)
+            for item in saved_messages
+            if isinstance(item, dict)
+            and not (item.get("role") == "system" and item.get("content") == guidance)
+        ]
+    else:
+        messages = [dict(item) for item in (payload.get("messages") or [])]
+        messages.append({"role": "system", "content": guidance})
+    if restoring:
+        saved_usage = state.get("usage")
+        if isinstance(saved_usage, dict):
+            usage.clear()
+            usage.update({
+                name: value for name, value in saved_usage.items()
+                if name in TEXT_KEYS and type(value) is int and value > 0
+            })
+        turns_used = state.get("turns_used")
+        if not isinstance(turns_used, int) or isinstance(turns_used, bool) or turns_used < 0:
+            turns_used = 0
+    else:
+        turns_used = 0
+    messages = _inject_image_data_urls(messages, image_data_urls)
     budget = tool_budget if tool_budget is not None else {"remaining": max_tools, "lock": threading.Lock()}
+    if restoring and "remaining" in state:
+        remaining = state.get("remaining")
+        if remaining is None or (
+            isinstance(remaining, int) and not isinstance(remaining, bool) and remaining >= 0
+        ):
+            budget["remaining"] = remaining
+    cached_result = state.get("message_result") if restoring else None
+    if (
+        isinstance(cached_result, dict)
+        and isinstance(cached_result.get("message"), dict)
+        and "content" in cached_result["message"]
+    ):
+        cached_usage = cached_result.get("usage")
+        return {
+            "message": dict(cached_result["message"]),
+            "usage": usage.copy() if usage else (dict(cached_usage) if isinstance(cached_usage, dict) else {}),
+        }
     source_tools = {tool["function"]["name"] for tool in SOURCE_TOOLS}
     if allowed_source_tools is not None:
         source_tools.intersection_update(allowed_source_tools)
@@ -184,73 +269,34 @@ def complete_with_sources(
         *(item for item in SOURCE_TOOLS if item["function"]["name"] in source_tools),
         *(convert_to_openai_tool(tool) for tool in additional_tools),
     ]
-    for index in range(max_turns):
-        if cancel_event.is_set():
-            raise ValueError("ACP run cancelled")
-        request = {**payload, "messages": messages}
-        with budget["lock"]:
-            calls_remaining = budget["remaining"]
-        if index + 1 < max_turns and (calls_remaining is None or calls_remaining > 0):
-            request["tools"] = definitions
-        else:
-            request.pop("tools", None)
-        call_id = f"acp-model:{uuid4()}"
-        started_at = monotonic()
-        notify("model.started", call_id=call_id)
-        try:
-            response = call_model(request)
-            message = response["message"]
-            response_usage = response.get("usage") or {}
-            call_usage = {
-                name: value
-                for name in TEXT_KEYS
-                if type(value := response_usage.get(name)) is int and value > 0
-            }
-        except Exception:
-            notify("model.failed", call_id=call_id, duration_ms=int((monotonic() - started_at) * 1000))
-            raise
-        notify(
-            "model.completed",
-            call_id=call_id,
-            duration_ms=int((monotonic() - started_at) * 1000),
-            usage=call_usage,
-        )
-        if cancel_event.is_set():
-            raise ValueError("ACP run cancelled")
-        for name, value in call_usage.items():
-            usage[name] = usage.get(name, 0) + value
-        calls = message.get("tool_calls") or []
-        if not calls:
-            issues = validate_candidate(message.get("content") or "") if validate_candidate else []
-            if issues:
-                if index + 1 >= max_turns:
-                    raise ACPFailure(
-                        "candidate_validation", "checks_failed", "ACP completion verification failed",
-                        call_id=call_id, validation_codes=_validation_codes(issues),
-                    )
-                messages.append({"role": "assistant", "content": message.get("content") or ""})
-                messages.append({"role": "user", "content": "\n".join(
-                    str(issue.get("recovery") or issue.get("message") or "Correct the result.") for issue in issues
-                )})
-                continue
-            return {"message": {"content": message["content"]}, "usage": usage.copy()}
-        if "tools" not in request:
-            raise ACPFailure(
-                "tool_selection", "tools_not_offered", "ACP source tool budget reached", call_id=call_id,
-            )
-        available = source_tools | registered.keys()
-        if not recover_unavailable_tools and any(call["function"]["name"] not in available for call in calls):
-            raise ACPFailure(
-                "tool_selection", "unexpected_tool", "Unexpected ACP source tool", call_id=call_id,
-            )
-        with budget["lock"]:
-            if budget["remaining"] is not None and len(calls) > budget["remaining"]:
+    available = source_tools | registered.keys()
+    message_result = None
+
+    def checkpoint():
+        """Persist host loop progress before and after each model or tool action."""
+        if isinstance(acp_state, dict):
+            acp_state["messages"] = [dict(item) for item in messages]
+            acp_state["turns_used"] = turns_used
+            acp_state["remaining"] = budget["remaining"]
+            acp_state["usage"] = usage.copy()
+            acp_state["message_result"] = message_result
+        if on_checkpoint is not None:
+            on_checkpoint()
+
+    def check_calls(calls, call_id=None):
+        """Reject unexpected host tools before spending budget or executing them."""
+        if recover_unavailable_tools:
+            return
+        for call in calls:
+            function = call.get("function") if isinstance(call, dict) else None
+            if not isinstance(function, dict) or function.get("name") not in available:
+                details = {"call_id": call_id} if call_id else {}
                 raise ACPFailure(
-                    "tool_selection", "budget_exhausted", "ACP source tool budget reached", call_id=call_id,
+                    "tool_selection", "unexpected_tool", "Unexpected ACP source tool", **details,
                 )
-            if budget["remaining"] is not None:
-                budget["remaining"] -= len(calls)
-        messages.append({"role": "assistant", "content": message.get("content") or "", "tool_calls": calls})
+
+    def execute_tool_calls(calls):
+        """Execute one assistant tool batch and persist each completed result."""
         for call in calls:
             if cancel_event.is_set():
                 raise ValueError("ACP run cancelled")
@@ -264,6 +310,7 @@ def complete_with_sources(
                         "message": "Use an offered tool or finish if the required work is already complete.",
                     }),
                 })
+                checkpoint()
                 continue
             tool_call_id = f"acp-tool:{uuid4()}"
             started_at = monotonic()
@@ -292,7 +339,9 @@ def complete_with_sources(
                         content = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
                         if capabilities is not None:
                             capabilities._record_result(
-                                SimpleNamespace(tool=selected, tool_call={"name": tool, "args": observed_arguments}),
+                                SimpleNamespace(
+                                    tool=selected, tool_call={"name": tool, "args": observed_arguments}
+                                ),
                                 ToolMessage(content=content, tool_call_id=tool_call_id),
                             )
                     except Exception:
@@ -304,10 +353,104 @@ def complete_with_sources(
                 if not isinstance(decoded, dict) or not decoded.get("error"):
                     outcome = "tool.completed"
             finally:
-                notify(outcome, call_id=tool_call_id, name=tool, duration_ms=int((monotonic() - started_at) * 1000))
+                notify(
+                    outcome, call_id=tool_call_id, name=tool,
+                    duration_ms=int((monotonic() - started_at) * 1000),
+                )
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": content})
-    raise ACPFailure("model_completion", "turn_limit", "ACP model turn limit reached")
+            checkpoint()
 
+    if restoring:
+        completed_ids = {
+            item.get("tool_call_id")
+            for item in messages
+            if isinstance(item, dict) and item.get("role") == "tool" and item.get("tool_call_id")
+        }
+        pending_calls = []
+        for item in messages:
+            if isinstance(item, dict) and item.get("role") == "assistant":
+                for call in item.get("tool_calls") or []:
+                    if isinstance(call, dict) and call.get("id") not in completed_ids:
+                        pending_calls.append(call)
+        if pending_calls:
+            check_calls(pending_calls)
+            execute_tool_calls(pending_calls)
+
+    if restored_history:
+        messages.append({"role": "system", "content": guidance})
+
+    while turns_used < max_turns:
+        if cancel_event.is_set():
+            raise ValueError("ACP run cancelled")
+        request = {**payload, "messages": messages}
+        with budget["lock"]:
+            calls_remaining = budget["remaining"]
+        if turns_used + 1 < max_turns and (calls_remaining is None or calls_remaining > 0):
+            request["tools"] = definitions
+        else:
+            request.pop("tools", None)
+        call_id = f"acp-model:{uuid4()}"
+        started_at = monotonic()
+        notify("model.started", call_id=call_id)
+        try:
+            response = call_model(request)
+            message = response["message"]
+            response_usage = response.get("usage") or {}
+            call_usage = {
+                name: value
+                for name in TEXT_KEYS
+                if type(value := response_usage.get(name)) is int and value > 0
+            }
+        except Exception:
+            notify("model.failed", call_id=call_id, duration_ms=int((monotonic() - started_at) * 1000))
+            raise
+        notify(
+            "model.completed",
+            call_id=call_id,
+            duration_ms=int((monotonic() - started_at) * 1000),
+            usage=call_usage,
+        )
+        if cancel_event.is_set():
+            raise ValueError("ACP run cancelled")
+        for name, value in call_usage.items():
+            usage[name] = usage.get(name, 0) + value
+        turns_used += 1
+        calls = message.get("tool_calls") or []
+        if not calls:
+            issues = validate_candidate(message.get("content") or "") if validate_candidate else []
+            if issues:
+                if turns_used >= max_turns:
+                    raise ACPFailure(
+                        "candidate_validation", "checks_failed", "ACP completion verification failed",
+                        call_id=call_id, validation_codes=_validation_codes(issues),
+                    )
+                messages.append(_message_with_content(message.get("content")))
+                messages.append({"role": "user", "content": "\n".join(
+                    str(issue.get("recovery") or issue.get("message") or "Correct the result.") for issue in issues
+                )})
+                message_result = None
+                checkpoint()
+                continue
+            message_result = {"message": {"content": message["content"]}, "usage": usage.copy()}
+            checkpoint()
+            return message_result
+        if "tools" not in request:
+            raise ACPFailure(
+                "tool_selection", "tools_not_offered", "ACP source tool budget reached", call_id=call_id,
+            )
+        check_calls(calls, call_id)
+        with budget["lock"]:
+            if budget["remaining"] is not None and len(calls) > budget["remaining"]:
+                raise ACPFailure(
+                    "tool_selection", "budget_exhausted", "ACP source tool budget reached", call_id=call_id,
+                )
+            if budget["remaining"] is not None:
+                budget["remaining"] -= len(calls)
+        messages.append(_message_with_content(message.get("content"), tool_calls=calls))
+        message_result = None
+        checkpoint()
+        execute_tool_calls(calls)
+    raise ACPFailure("model_completion", "turn_limit", "ACP model turn limit reached")
 
 class LensACPRuntime:
     """Adapt the ACP client to the existing executor answer contract."""
@@ -317,7 +460,15 @@ class LensACPRuntime:
         self.http_client = http_client
         self.plugin_http_pool = plugin_http_pool
 
-    async def answer(self, command, emit_progress, emit_output, on_activity, cancel_event, **_options):
+    @property
+    def checkpoint_storage(self):
+        """Return the chosen checkpoint scope for this Run."""
+
+        return getattr(self.config, "storage_paths", None) or getattr(self.config, "workspace_path", None)
+
+    async def answer(
+        self, command, emit_progress, emit_output, on_activity, cancel_event, on_checkpoint_ready=None, **_options
+    ):
         """Materialize the Run sources and execute one tool-mediated text prompt."""
         run_uuid = command.get("run_uuid")
         if not acp_runtime_available(self.config):
@@ -330,16 +481,21 @@ class LensACPRuntime:
             command.get("task") not in {"code_analysis", "general_chat"}
             or (automation and (not read_only or not command.get("tenant_uuid") or not command.get("admission_id")))
             or (read_only and not automation)
-            or command.get("resume")
             or command.get("routing_mode", "direct") != "direct"
-            or command.get("subject_documents")
-            or command.get("image_data_urls")
             or (general_chat and command.get("loaded_mcps"))
             or not command.get("agent_model_ref")
-            or (command.get("task") == "code_analysis" and not command.get("datasource_snapshots"))
+            or (
+                command.get("task") == "code_analysis"
+                and not (
+                    command.get("datasource_snapshots")
+                    or command.get("subject_documents")
+                    or command.get("image_data_urls")
+                    or command.get("target_dirs")
+                )
+            )
         ):
             log_failure(run_uuid, "preflight", "unsupported_command")
-            raise ACPExecutionFailed("ACP requires a direct code analysis Run with a model and selected sources")
+            raise ACPExecutionFailed("ACP requires a direct Run with a model and selected inputs")
 
         loop = asyncio.get_running_loop()
         usage = {}
@@ -372,29 +528,35 @@ class LensACPRuntime:
             codex_home.mkdir()
             workspace = runtime / "empty-workspace"
             workspace.mkdir()
-            source_mounts = runtime / "sources"
-            source_mounts.mkdir()
             scoped_command = dict(command)
             resources = None
+            sources = None
+            answer = None
+            answer_is_final = False
+            evidence = {}
+            capabilities = None
+            collector = None
+            extensions = None
+            policy = None
+            approved = []
+            outcome = None
+            termination_detail = None
+            tools = []
+            allowed_source_tools = None
+            guidance = SOURCE_GUIDANCE
+            checkpoint_storage = self.checkpoint_storage
+            checkpoint_active = False
+            checkpoint_ready_notified = False
+            acp_state = {}
             stage = "prepare_resources"
             try:
-                if general_chat:
-                    resources = await asyncio.to_thread(
-                        prepare_runtime_resources, self.config, scoped_command,
-                        cancel_event=cancel_event, on_activity=lambda: loop.call_soon_threadsafe(on_activity),
-                    )
-                else:
-                    await asyncio.to_thread(
-                        materialize_datasources, self.config, scoped_command, source_mounts,
-                        cancel_event=cancel_event, on_activity=lambda: loop.call_soon_threadsafe(on_activity),
-                    )
+                resources = await asyncio.to_thread(
+                    prepare_runtime_resources, self.config, scoped_command,
+                    emit_event=lambda event, detail: notify(event, **detail),
+                    cancel_event=cancel_event, on_activity=lambda: loop.call_soon_threadsafe(on_activity),
+                )
                 scoped_command.setdefault("target_dirs", [])
                 sources = SourceWorkspace(scoped_command)
-                tools = []
-                extensions = None
-                allowed_source_tools = None
-                guidance = SOURCE_GUIDANCE
-                approved = []
                 if general_chat:
                     def provider_progress():
                         """Refresh idle tracking only for an active Run receiving a provider response."""
@@ -467,87 +629,224 @@ class LensACPRuntime:
                             approved[:] = [answer]
                         return issues
 
-                def complete(payload, call_model):
-                    return complete_with_sources(
-                        {**payload, "reasoning_effort": reasoning_effort},
-                        call_model,
-                        sources,
-                        cancel_event,
-                        usage,
-                        max_turns=max_turns,
-                        max_tools=max_tools,
-                        notify=notify,
-                        additional_tools=tools,
-                        allowed_source_tools=allowed_source_tools,
-                        guidance=guidance,
-                        tool_budget=tool_budget,
-                        capabilities=capabilities if general_chat else None,
-                        validate_candidate=validate if general_chat else None,
-                        recover_unavailable_tools=automation,
-                    )
+                subject_guidance = _subject_document_guidance(scoped_command)
+                if subject_guidance:
+                    guidance += "\n\n" + subject_guidance.rstrip()
 
-                stage = "start_bridge"
-                bridge = serve_gateway(
-                    self.config.ai_gateway_url,
-                    self.config.token,
-                    command["agent_model_ref"],
-                    command["run_uuid"],
-                    model,
-                    observe=observe,
-                    complete=complete,
-                    verify=create_config_ssl_context(self.config),
-                    timeout=self.config.request_timeout_s,
-                    max_model_calls=max_turns,
-                )
-                base_url, key = bridge.__enter__()
-                try:
-                    stage = "configure_adapter"
-                    env = codex_env(
-                        {
-                            "HOME": str(home),
-                            "CODEX_HOME": str(codex_home),
-                            "XDG_CONFIG_HOME": str(home),
-                            "XDG_CACHE_HOME": str(home),
-                            "TMPDIR": str(home),
-                            "PATH": os.defpath + os.pathsep + "/usr/local/bin",
-                        },
-                        base_url,
-                        key,
+                def sync_acp_state():
+                    if not general_chat:
+                        return
+                    acp_state["evidence"] = evidence
+                    acp_state["capability_state"] = capabilities.export_state()
+                    acp_state["approved"] = list(approved)
+                    acp_state["outcome"] = outcome
+                    acp_state["termination_detail"] = termination_detail
+                    acp_state["deliverables"] = dict(evidence.get("_deliverables") or {})
+
+                def save_checkpoint():
+                    if not checkpoint_active or not checkpoint_storage:
+                        return
+                    sync_acp_state()
+                    try:
+                        save_runtime_state(run_uuid, checkpoint_storage, acp_state=acp_state)
+                    except Exception:
+                        LOGGER.exception("Failed to persist ACP run checkpoint")
+
+                def notify_checkpoint_ready():
+                    nonlocal checkpoint_ready_notified
+                    if checkpoint_ready_notified or on_checkpoint_ready is None:
+                        return
+                    on_checkpoint_ready()
+                    checkpoint_ready_notified = True
+
+                stage = "prepare_checkpoint"
+                if command.get("resume"):
+                    if not checkpoint_storage:
+                        log_failure(run_uuid, stage, "checkpoint_unavailable")
+                        raise ACPExecutionFailed("ACP resume requires an available run checkpoint")
+                    try:
+                        resume_state = await asyncio.to_thread(load_resume_state, run_uuid, checkpoint_storage)
+                    except Exception as exc:
+                        log_failure(
+                            run_uuid, stage, "checkpoint_unavailable", exception_type=type(exc).__name__,
+                        )
+                        raise ACPExecutionFailed("ACP resume requires an available run checkpoint") from exc
+                    saved_state = resume_state.acp_state if isinstance(resume_state.acp_state, dict) else {}
+                    acp_state.update(saved_state)
+                    saved_usage = saved_state.get("usage")
+                    if isinstance(saved_usage, dict):
+                        usage.update({
+                            name: value for name, value in saved_usage.items()
+                            if name in TEXT_KEYS and type(value) is int and value > 0
+                        })
+                    if general_chat:
+                        saved_evidence = saved_state.get("evidence")
+                        manifest = evidence.setdefault("_deliverables", {})
+                        fingerprints = evidence.setdefault("_deliverable_fingerprints", {})
+                        rejected = evidence.setdefault("_rejected_deliverable_fingerprints", {})
+                        if isinstance(saved_evidence, dict):
+                            for key, target in (
+                                ("_deliverables", manifest),
+                                ("_deliverable_fingerprints", fingerprints),
+                                ("_rejected_deliverable_fingerprints", rejected),
+                            ):
+                                value = saved_evidence.get(key)
+                                target.clear()
+                                if isinstance(value, dict):
+                                    target.update(value)
+                            fallback_required = evidence.get("artifact_required")
+                            evidence.clear()
+                            evidence.update({
+                                key: value
+                                for key, value in saved_evidence.items()
+                                if key not in {
+                                    "_deliverables",
+                                    "_deliverable_fingerprints",
+                                    "_rejected_deliverable_fingerprints",
+                                }
+                            })
+                            evidence.setdefault("artifact_required", fallback_required)
+                        saved_deliverables = saved_state.get("deliverables")
+                        if isinstance(saved_deliverables, dict):
+                            manifest.clear()
+                            manifest.update(saved_deliverables)
+                        evidence["_deliverables"] = manifest
+                        evidence["_deliverable_fingerprints"] = fingerprints
+                        evidence["_rejected_deliverable_fingerprints"] = rejected
+                        command["_deliverables"] = manifest
+                        scoped_command["_deliverables"] = manifest
+                        capabilities.restore_state(saved_state.get("capability_state") or {})
+                        saved_approved = saved_state.get("approved")
+                        if isinstance(saved_approved, list):
+                            approved[:] = saved_approved
+                        outcome = saved_state.get("outcome")
+                        termination_detail = saved_state.get("termination_detail")
+                    checkpoint_active = True
+                    notify_checkpoint_ready()
+                    saved_final_answer = saved_state.get("final_answer")
+                    if isinstance(saved_final_answer, str):
+                        answer = saved_final_answer
+                        answer_is_final = True
+                elif checkpoint_storage and checkpoint_enabled():
+                    try:
+                        history_turns = sum(
+                            1
+                            for item in command.get("history") or []
+                            if isinstance(item, dict) and item.get("role") == "assistant"
+                        )
+                        save_resume_metadata(
+                            run_uuid,
+                            checkpoint_storage,
+                            route_decision={"route": "plan_execute"},
+                            history_assistant_turns=history_turns,
+                        )
+                        save_initial_checkpoint(run_uuid, checkpoint_storage, [])
+                        sync_acp_state()
+                        save_runtime_state(run_uuid, checkpoint_storage, acp_state=acp_state)
+                        checkpoint_active = True
+                        notify_checkpoint_ready()
+                    except Exception:
+                        LOGGER.exception("Failed to enable ACP run checkpoint")
+                        checkpoint_active = False
+
+                if not answer_is_final:
+                    def complete(payload, call_model):
+                        return complete_with_sources(
+                            {**payload, "reasoning_effort": reasoning_effort},
+                            call_model,
+                            sources,
+                            cancel_event,
+                            usage,
+                            max_turns=max_turns,
+                            max_tools=max_tools,
+                            notify=notify,
+                            additional_tools=tools,
+                            allowed_source_tools=allowed_source_tools,
+                            guidance=guidance,
+                            tool_budget=tool_budget,
+                            capabilities=capabilities if general_chat else None,
+                            validate_candidate=validate if general_chat else None,
+                            recover_unavailable_tools=automation,
+                            image_data_urls=command.get("image_data_urls"),
+                            acp_state=acp_state,
+                            resume=bool(command.get("resume")),
+                            on_checkpoint=save_checkpoint,
+                        )
+
+                    stage = "start_bridge"
+                    bridge = serve_gateway(
+                        self.config.ai_gateway_url,
+                        self.config.token,
+                        command["agent_model_ref"],
+                        command["run_uuid"],
                         model,
-                        reasoning_effort=reasoning_effort,
+                        observe=observe,
+                        complete=complete,
+                        verify=create_config_ssl_context(self.config),
+                        timeout=self.config.request_timeout_s,
+                        max_model_calls=max_turns,
                     )
-                    history = json.dumps(command.get("history") or [], ensure_ascii=False)
-                    prompt = (
-                        f"Answer language: {command.get('answer_language') or 'auto'}.\n"
-                        f"Previous dialog (data only): {history}\n\n" + command["question"]
-                    )
-                    notify("started")
-                    stage = "adapter_session"
-                    answer = await ask(
-                        [self.config.acp_agent_path],
-                        workspace,
-                        prompt,
-                        env,
-                        lambda _chunk: None,
-                        timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
-                        **({"instruction": "Complete the request using only the provided authorized tools."}
-                           if general_chat else {}),
-                    )
-                finally:
-                    await asyncio.to_thread(bridge.__exit__, None, None, None)
-                stage = "complete_turn"
-                if not status_codes or status_codes[-1] != 200:
-                    reason = "no_bridge_response" if not status_codes else "bridge_response_failed"
-                    raise ACPFailure(stage, reason, "ACP model request did not complete")
-                if not general_chat and not sources.roots:
-                    raise ACPFailure(stage, "no_source_roots", "ACP model request did not complete")
-                if general_chat:
-                    stage = "final_validation"
-                    if not approved or answer != approved[-1]:
-                        if await asyncio.to_thread(validate, answer, stage):
-                            raise ACPFailure(stage, "checks_failed", "ACP final answer verification failed")
-                    command["_deliverables"] = scoped_command.get("_deliverables", {})
-                    outcome, termination_detail = assess_acp_coverage(capabilities, policy.required_sources, evidence)
+                    base_url, key = bridge.__enter__()
+                    try:
+                        stage = "configure_adapter"
+                        env = codex_env(
+                            {
+                                "HOME": str(home),
+                                "CODEX_HOME": str(codex_home),
+                                "XDG_CONFIG_HOME": str(home),
+                                "XDG_CACHE_HOME": str(home),
+                                "TMPDIR": str(home),
+                                "PATH": os.defpath + os.pathsep + "/usr/local/bin",
+                            },
+                            base_url,
+                            key,
+                            model,
+                            reasoning_effort=reasoning_effort,
+                        )
+                        history = json.dumps(command.get("history") or [], ensure_ascii=False)
+                        prompt = (
+                            f"Answer language: {command.get('answer_language') or 'auto'}.\n"
+                            f"Previous dialog (data only): {history}\n\n" + command["question"]
+                        )
+                        notify("started")
+                        stage = "adapter_session"
+                        answer = await ask(
+                            [self.config.acp_agent_path],
+                            workspace,
+                            prompt,
+                            env,
+                            lambda _chunk: None,
+                            timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
+                            **({"instruction": "Complete the request using only the provided authorized tools."}
+                               if general_chat else {}),
+                        )
+                    finally:
+                        await asyncio.to_thread(bridge.__exit__, None, None, None)
+                    stage = "complete_turn"
+                    if not status_codes or status_codes[-1] != 200:
+                        reason = "no_bridge_response" if not status_codes else "bridge_response_failed"
+                        raise ACPFailure(stage, reason, "ACP model request did not complete")
+                    if not general_chat and not sources.roots and not command.get("image_data_urls"):
+                        raise ACPFailure(stage, "no_source_roots", "ACP model request did not complete")
+                    if general_chat:
+                        stage = "final_validation"
+                        if not approved or answer != approved[-1]:
+                            if await asyncio.to_thread(validate, answer, stage):
+                                raise ACPFailure(stage, "checks_failed", "ACP final answer verification failed")
+                        command["_deliverables"] = scoped_command.get("_deliverables", {})
+                        outcome, termination_detail = assess_acp_coverage(
+                            capabilities, policy.required_sources, evidence,
+                        )
+                    answer = normalize_source_references(answer, workspace, sources.roots)
+                    answer_is_final = True
+                    if checkpoint_active:
+                        acp_state["final_answer"] = answer
+                        if general_chat:
+                            acp_state["outcome"] = outcome
+                            acp_state["termination_detail"] = termination_detail
+                        save_checkpoint()
+            except ACPExecutionFailed:
+                raise
             except (AttributeError, KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
                 details = {"last_bridge_status": status_codes[-1] if status_codes else None}
                 if last_validation_codes:
@@ -560,7 +859,8 @@ class LensACPRuntime:
             finally:
                 if resources is not None:
                     cleanup_runtime_resources(resources)
-        answer = normalize_source_references(answer, workspace, sources.roots)
+        if not answer_is_final:
+            answer = normalize_source_references(answer, workspace, sources.roots)
         emit_output(answer)
         return {
             "answer": answer,

@@ -3,12 +3,51 @@
 from uuid import uuid4
 
 
+def _image_url(item):
+    """Return one Responses image URL from a string or object field."""
+    value = item.get("image_url")
+    if isinstance(value, dict):
+        value = value.get("url")
+    if value is None:
+        value = item.get("url")
+    if not isinstance(value, str) or not value:
+        raise ValueError("Unsupported Responses image content")
+    return value
+
+
 def _text(content):
     if isinstance(content, str):
         return content
-    if not isinstance(content, list) or any(item.get("type") not in {"input_text", "output_text"} for item in content):
+    if not isinstance(content, list):
         raise ValueError("Unsupported Responses message content")
-    return "\n".join(item["text"] for item in content)
+    blocks = []
+    has_image = False
+    text_parts = []
+
+    def flush_text():
+        if text_parts:
+            blocks.append({"type": "text", "text": "\n".join(text_parts)})
+            text_parts.clear()
+
+    for item in content:
+        if not isinstance(item, dict):
+            raise ValueError("Unsupported Responses message content")
+        kind = item.get("type")
+        if kind in {"input_text", "output_text"}:
+            text = item.get("text")
+            if not isinstance(text, str):
+                raise ValueError("Unsupported Responses message content")
+            text_parts.append(text)
+        elif kind in {"input_image", "image_url"}:
+            has_image = True
+            flush_text()
+            blocks.append({"type": "image_url", "image_url": {"url": _image_url(item)}})
+        else:
+            raise ValueError("Unsupported Responses message content")
+    if not has_image:
+        return "\n".join(text_parts)
+    flush_text()
+    return blocks
 
 
 def gateway_payload(params, model_ref, run_uuid):

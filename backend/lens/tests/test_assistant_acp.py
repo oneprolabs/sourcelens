@@ -1,5 +1,6 @@
 """ACP runtime selection is private and frozen at Run submission."""
 
+from unittest.mock import patch
 from uuid import uuid4
 
 from agentcore_metering.adapters.django.models import LLMConfig
@@ -24,7 +25,7 @@ from lens.models import (
     Session,
     Skill,
 )
-from lens.serializers import AssistantSerializer
+from lens.serializers import AssistantListSerializer, AssistantSerializer
 from lens.services import LensNodeDispatchError, create_execution_run, select_execution_lensnode
 
 
@@ -59,6 +60,35 @@ class AssistantACPTests(TestCase):
         node.labels["acp_general_chat_v1"] = True
         node.save(update_fields=["labels"])
         self.assertEqual(select_execution_lensnode(assistant), node)
+
+    def test_acp_serializers_report_document_and_image_capabilities(self):
+        node = LensNode.objects.create(
+            name="ACP capability node",
+            labels={
+                "run_document_attachments": True,
+                "acp_code_qa_v1": True,
+            },
+        )
+        assistant = Assistant.objects.create(
+            name="ACP capability assistant",
+            slug="acp-capability-assistant",
+            capability=Assistant.Capability.CODE_ANALYSIS,
+            visibility=Assistant.Visibility.PRIVATE,
+            use_acp=True,
+            lensnode=node,
+            agent_model_ref=uuid4(),
+            multimodal_model_ref=uuid4(),
+        )
+
+        with patch(
+            "lens.serializers.resolve_model_capability",
+            return_value={"enabled": True, "supports_vision": True},
+        ):
+            for serializer_cls in (AssistantSerializer, AssistantListSerializer):
+                with self.subTest(serializer=serializer_cls.__name__):
+                    payload = serializer_cls(assistant).data
+                    self.assertIs(payload["supports_document_attachments"], True)
+                    self.assertIs(payload["can_process_images"], True)
 
     def test_bound_acp_assistant_cannot_fall_back_to_legacy_node(self):
         node = LensNode.objects.create(name="Legacy ACP test node")

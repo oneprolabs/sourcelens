@@ -28,6 +28,7 @@ from lens.execution import execute_answer_run
 from lens.lensnode_auth import issue_lensnode_token
 from lens.models import (
     Assistant,
+    AssistantAccess,
     LensNode,
     MessageAttachment,
     Run,
@@ -322,6 +323,84 @@ class DocumentAttachmentTests(TestCase):
         payload = AssistantSerializer(self.assistant).data
 
         self.assertIs(payload["supports_document_attachments"], False)
+
+    def test_acp_assistant_dispatches_documents_and_images(self):
+        self.lensnode.labels = {
+            "run_document_attachments": True,
+            "acp_code_qa_v1": True,
+        }
+        self.lensnode.save(update_fields=["labels"])
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.capability = Assistant.Capability.CODE_ANALYSIS
+        self.assistant.use_acp = True
+        self.assistant.agent_model_ref = uuid.uuid4()
+        self.assistant.multimodal_model_ref = uuid.uuid4()
+        self.assistant.save(
+            update_fields=[
+                "visibility",
+                "capability",
+                "use_acp",
+                "agent_model_ref",
+                "multimodal_model_ref",
+            ]
+        )
+        AssistantAccess.objects.create(
+            assistant=self.assistant,
+            user=self.user,
+        )
+
+        payload = AssistantSerializer(self.assistant).data
+        self.assertIs(payload["supports_document_attachments"], True)
+
+        metadata = store_document_attachment(
+            self.session,
+            self.user,
+            _pdf_upload(),
+        )
+        image = MessageAttachment.objects.create(
+            session=self.session,
+            uploaded_by=self.user,
+            kind=MessageAttachment.Kind.IMAGE,
+            original_name="diagram.png",
+            mime_type="image/png",
+            byte_size=7,
+        )
+        run = create_execution_run(
+            session=self.session,
+            question="Review both attachments",
+            enqueue=False,
+            attachment_uuids=[metadata["uuid"], str(image.uuid)],
+        )
+
+        with (
+            patch(
+                "lens.services.attachment_data_url",
+                return_value="data:image/png;base64,encoded",
+            ),
+            patch("lens.services.get_channel_layer"),
+            patch("lens.services.async_to_sync") as async_to_sync,
+        ):
+            sender = async_to_sync.return_value
+            dispatch_run_to_lensnode(run, "Review both attachments")
+
+        dispatch_payload = sender.call_args.args[1]["payload"]
+        self.assertIs(dispatch_payload["use_acp"], True)
+        self.assertEqual(
+            dispatch_payload["subject_documents"][0]["uuid"],
+            metadata["uuid"],
+        )
+        self.assertEqual(
+            dispatch_payload["subject_documents"][0]["original_name"],
+            "tender.pdf",
+        )
+        self.assertEqual(
+            dispatch_payload["image_data_urls"],
+            ["data:image/png;base64,encoded"],
+        )
+        self.assertEqual(
+            dispatch_payload["agent_model_ref"],
+            str(self.assistant.multimodal_model_ref),
+        )
 
     def test_unbound_assistant_reports_dynamic_document_capability(self):
         self.assistant.lensnode = None

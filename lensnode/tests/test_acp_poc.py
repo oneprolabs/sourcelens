@@ -71,6 +71,74 @@ def test_gateway_translates_tool_roundtrip_and_binds_identity():
     json.dumps(events)
 
 
+def test_gateway_translates_responses_images_and_merges_adjacent_text():
+    payload = gateway_payload(
+        {
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "First line"},
+                        {"type": "input_text", "text": "Second line"},
+                        {"type": "input_image", "image_url": {"url": "data:image/png;base64,AAA"}},
+                        {"type": "input_text", "text": "After image"},
+                        {"type": "image_url", "image_url": "https://example.test/image.png"},
+                    ],
+                }
+            ]
+        },
+        "bound-model",
+        "bound-run",
+    )
+    assert payload["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "First line\nSecond line"},
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAA"}},
+                {"type": "text", "text": "After image"},
+                {"type": "image_url", "image_url": {"url": "https://example.test/image.png"}},
+            ],
+        }
+    ]
+
+
+def test_gateway_keeps_text_only_content_as_string():
+    payload = gateway_payload(
+        {
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "First"},
+                        {"type": "input_text", "text": "Second"},
+                    ],
+                }
+            ]
+        },
+        "model",
+        "run",
+    )
+    assert payload["messages"] == [{"role": "user", "content": "First\nSecond"}]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"type": "input_image"},
+        {"type": "input_image", "image_url": {"url": 7}},
+        {"type": "input_image", "image_url": {"url": ""}},
+    ],
+)
+def test_gateway_rejects_invalid_image_content(item):
+    with pytest.raises(ValueError, match="Unsupported Responses image content"):
+        gateway_payload(
+            {"input": [{"role": "user", "content": [item]}]},
+            "model",
+            "run",
+        )
+
+
 def test_gateway_rejects_unhandled_responses_state():
     with pytest.raises(ValueError):
         gateway_payload({"input": [], "previous_response_id": "server-state"}, "model", "run")

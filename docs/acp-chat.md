@@ -34,9 +34,13 @@ the Run's existing model gateway authorization and metering. The assistant's
 conversation model determines which upstream model the gateway calls;
 `LENSNODE_ACP_CODEX_MODEL` is the model identifier used inside the adapter.
 The bridge provides access to the assistant's authorized tools and selected
-sources, subject to its retrieval exclusions. Interactive Codex runs do not
-accept document or image inputs, load MCP servers, or resume from checkpoints.
-If a Run is confirmed lost after a LensNode disconnect, retry the question.
+sources, subject to its retrieval exclusions. Subject documents are
+materialized on the node and exposed as read-only sources, and image inputs
+are added host-side to the model messages sent through the bridge. ACP Runs
+persist their host loop state in the node checkpoint store and resume after a
+disconnect when the node advertises `run_checkpoint_resume`; a Run with no
+resumable checkpoint must be retried. ACP does not load MCP servers and
+rejects requests with `ACP_MCP_UNSUPPORTED`.
 
 ## Diagnosing a failed Run
 

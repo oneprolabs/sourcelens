@@ -901,7 +901,7 @@ class RunLifecycleTests(TransactionTestCase):
         step.refresh_from_db()
         self.assertEqual(step.status, RunStep.Status.FAILED)
 
-    def test_acp_reconnect_confirms_missing_run_before_failing_it(self):
+    def test_acp_reconnect_confirms_missing_run_before_resuming_it(self):
         run = self._acp_run()
         with patch("lens.tasks.confirm_reconcile_orphan.apply_async") as confirm:
             self.assertEqual(reconcile_lensnode_active_runs(self.lensnode.uuid, []), 1)
@@ -911,12 +911,13 @@ class RunLifecycleTests(TransactionTestCase):
         with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
             confirm_reconcile_orphan(*confirm.call_args.kwargs["args"], **confirm.call_args.kwargs["kwargs"])
         run.refresh_from_db()
-        self.assertEqual(run.status, Run.Status.FAILED)
-        self.assertEqual(run.error, "LENSNODE_DISCONNECTED")
-        self.assertIsNone(run.resume_by)
-        self.assertEqual(run.execution.status, RunExecution.Status.FAILED)
-        dispatch.assert_not_called()
-        self.expiration_apply_async.assert_not_called()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertEqual(run.error, "")
+        self.assertIsNotNone(run.resume_by)
+        self.assertEqual(run.execution.status, RunExecution.Status.RUNNING)
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.kwargs["resume"], True)
+        self.expiration_apply_async.assert_called_once()
 
     def test_acp_reconnect_keeps_run_reported_active(self):
         run = self._acp_run()
@@ -1097,7 +1098,7 @@ class RunLifecycleTests(TransactionTestCase):
         done.refresh_from_db()
         self.assertEqual(done.status, Run.Status.DONE)
 
-    def test_disconnect_grace_fails_admitted_acp_but_keeps_unstarted_work_recoverable(self):
+    def test_disconnect_grace_parks_admitted_acp_and_unstarted_work_awaiting_resume(self):
         admitted = self._acp_run()
         pending = self._acp_run()
         RunExecution.objects.filter(run=pending).update(status=RunExecution.Status.DISPATCHED, admitted_at=None)
@@ -1105,14 +1106,15 @@ class RunLifecycleTests(TransactionTestCase):
         mark_active_runs_awaiting_resume(self.lensnode.uuid)
 
         admitted.refresh_from_db()
-        self.assertEqual(admitted.status, Run.Status.FAILED)
-        self.assertEqual(admitted.error, "LENSNODE_DISCONNECTED")
-        self.assertIsNone(admitted.resume_by)
-        self.assertEqual(admitted.execution.status, RunExecution.Status.FAILED)
+        self.assertEqual(admitted.status, Run.Status.RUNNING)
+        self.assertEqual(admitted.error, "")
+        self.assertIsNotNone(admitted.resume_by)
+        self.assertEqual(admitted.execution.status, RunExecution.Status.RUNNING)
         pending.refresh_from_db()
         self.assertEqual(pending.status, Run.Status.RUNNING)
         self.assertIsNotNone(pending.resume_by)
-        self.expiration_apply_async.assert_called_once()
+        self.assertEqual(pending.execution.status, RunExecution.Status.DISPATCHED)
+        self.assertEqual(self.expiration_apply_async.call_count, 2)
 
     def test_disconnect_without_node_checkpoints_finalizes_acp_execution(self):
         run = self._acp_run()
@@ -1126,20 +1128,36 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertIsNone(run.resume_by)
         self.assertEqual(run.execution.status, RunExecution.Status.FAILED)
 
-    def test_reconnect_fails_previously_parked_acp_without_attempting_resume(self):
+    def test_reconnect_resumes_previously_parked_acp(self):
         run = self._acp_run()
         Run.objects.filter(pk=run.pk).update(
             status=Run.Status.RUNNING, resume_by=timezone.now() + timedelta(minutes=5)
         )
         with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
+            self.assertTrue(resume_awaiting_run(run.pk))
+
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.STREAMING)
+        self.assertIsNotNone(run.resume_by)
+        dispatch.assert_called_once()
+        self.assertEqual(dispatch.call_args.kwargs["resume"], True)
+
+    def test_reconnect_fails_previously_parked_acp_without_checkpoint_resume(self):
+        run = self._acp_run()
+        Run.objects.filter(pk=run.pk).update(
+            status=Run.Status.RUNNING, resume_by=timezone.now() + timedelta(minutes=5)
+        )
+        self.lensnode.labels = {}
+        self.lensnode.save(update_fields=["labels"])
+        with patch("lens.services.dispatch_run_to_lensnode") as dispatch:
             self.assertFalse(resume_awaiting_run(run.pk))
-            self.lensnode.labels["run_admission_checkpoint_v1"] = True
-            self.lensnode.save(update_fields=["labels"])
             resume_awaiting_runs_for_lensnode(self.lensnode.uuid)
 
         run.refresh_from_db()
         self.assertEqual(run.status, Run.Status.FAILED)
+        self.assertEqual(run.error, "LENSNODE_RESUME_UNSUPPORTED")
         self.assertIsNone(run.resume_by)
+        self.assertEqual(run.execution.status, RunExecution.Status.FAILED)
         dispatch.assert_not_called()
 
     def test_awaiting_resume_expiration_is_not_scheduled_after_rollback(self):

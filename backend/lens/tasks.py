@@ -3869,7 +3869,6 @@ def confirm_reconcile_orphan(
         return
     now = timezone.now()
     from .services import (
-        fail_interrupted_acp_run,
         get_reconcile_confirm_grace_seconds,
         get_run_resume_deadline,
     )
@@ -3903,8 +3902,6 @@ def confirm_reconcile_orphan(
         if execution is None or str(execution.dispatch_id or "") != str(expected_dispatch_id or ""):
             return
         now = timezone.now()
-        if fail_interrupted_acp_run(run, execution, now):
-            return
         resume_by = get_run_resume_deadline(run, now=now)
         updates = {"status": Run.Status.RUNNING, "resume_by": resume_by, "updated_at": now}
         if resume_by <= now:

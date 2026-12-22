@@ -659,6 +659,27 @@ def test_knowledge_prompt_separates_subject_from_reference_material():
     assert "/workspace/reference" not in prompt
 
 
+def test_general_chat_prompt_includes_subject_document_guidance():
+    prompt = _general_chat_system_prompt(
+        {
+            "task": "general_chat",
+            "question": "Summarize the upload",
+            "target_dirs": [
+                {"path": "/runtime/subject", "material_role": "subject"},
+            ],
+            "subject_documents": [
+                {"original_name": "secret-name.pdf"},
+            ],
+        }
+    )
+
+    assert "User-uploaded subject documents" in prompt
+    assert "- Document 1" in prompt
+    assert "Current subject document policy:" in prompt
+    assert "/runtime/subject" not in prompt
+    assert "secret-name.pdf" not in prompt
+
+
 def test_knowledge_prompt_sanitizes_document_display_names():
     prompt = _knowledge_system_prompt(
         {"prompt": "Analyze grounded evidence."},

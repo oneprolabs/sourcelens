@@ -427,7 +427,6 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
         )
         RunExecution.objects.filter(
             run_id__in=run_ids,
-            runtime_snapshot__use_acp=True,
             status__in=[RunExecution.Status.QUEUED, RunExecution.Status.DISPATCHED, RunExecution.Status.RUNNING],
         ).update(status=RunExecution.Status.FAILED, finished_at=now)
         for run in runs:
@@ -439,32 +438,6 @@ def fail_active_runs_for_lensnode(lensnode_uuid):
     for run in runs:
         schedule_run_alert_evaluation(run.uuid)
     return len(run_ids)
-
-
-def execution_uses_acp(execution):
-    """Read the runtime frozen for this execution."""
-    return execution is not None and (execution.runtime_snapshot or {}).get("use_acp") is True
-
-
-def fail_interrupted_acp_run(run, execution, now):
-    """Fail an admitted ACP Run known to be lost while holding its Run row lock."""
-    if not execution_uses_acp(execution) or execution.status != RunExecution.Status.RUNNING:
-        return False
-
-    from .alerts import schedule_run_alert_evaluation
-
-    run.status = Run.Status.FAILED
-    run.error = "LENSNODE_DISCONNECTED"
-    run.resume_by = None
-    run.finished_at = now
-    run.save(update_fields=["status", "error", "resume_by", "finished_at", "updated_at"])
-    execution.status = RunExecution.Status.FAILED
-    execution.finished_at = now
-    execution.save(update_fields=["status", "finished_at"])
-    release_undispatched_run_reservations(run)
-    fail_running_steps_for_runs([run.id])
-    schedule_run_alert_evaluation(run.uuid)
-    return True
 
 
 def mark_active_runs_awaiting_resume(lensnode_uuid):
@@ -520,13 +493,6 @@ def mark_active_runs_awaiting_resume(lensnode_uuid):
                 admission_id=run.admission_id,
                 status__in=[Run.Status.RUNNING, Run.Status.STREAMING],
             )
-            if execution_uses_acp(getattr(run, "execution", None)):
-                locked = active.select_for_update().first()
-                if locked is None:
-                    continue
-                if fail_interrupted_acp_run(locked, getattr(locked, "execution", None), now):
-                    updated_ids.append(run.id)
-                    continue
             updated = active.update(**updates)
             if updated:
                 if resume_by <= now:
@@ -641,7 +607,7 @@ def resume_awaiting_run(run_id):
             return _requeue_unstarted_run(run, execution, now)
         if execution.status != RunExecution.Status.RUNNING:
             return False
-        if execution_uses_acp(execution) or not supports_run_checkpoint_resume(run.lensnode):
+        if not supports_run_checkpoint_resume(run.lensnode):
             return False
         if (
             supports_run_admission_checkpoint(run.lensnode)
@@ -772,8 +738,6 @@ def resume_awaiting_runs_for_lensnode(
                         recovered += 1
                     continue
                 if execution.status != RunExecution.Status.RUNNING:
-                    continue
-                if fail_interrupted_acp_run(run, execution, now):
                     continue
                 if not supports_run_checkpoint_resume(lensnode):
                     run.status = Run.Status.FAILED
@@ -1348,8 +1312,6 @@ def create_execution_run(
         ):
             raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
         use_acp = True
-    if use_acp and selected_context:
-        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED")
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
     )
@@ -1922,7 +1884,7 @@ def assistant_supports_document_attachments(assistant, *, tenant_id=None):
 
 def document_attachment_support_by_assistant(assistants, *, tenant_id=None):
     """Check node grants and datasource placement for a page of assistants."""
-    candidates = [assistant for assistant in assistants if not assistant.use_acp]
+    candidates = list(assistants)
     if not candidates:
         return {}
     unbound = [assistant for assistant in candidates if not assistant.lensnode_id]
@@ -3580,8 +3542,6 @@ def dispatch_run_to_lensnode(
         not run.session.assistant.can_use_acp or not supports_acp_runtime(run.lensnode, execution.task)
     ):
         raise LensNodeDispatchError("ACP_RUNTIME_UNAVAILABLE")
-    if use_acp and resume:
-        raise LensNodeDispatchError("ACP_RESUME_UNSUPPORTED")
 
     from .datasource.packages import run_datasource_snapshots
 
@@ -3633,8 +3593,6 @@ def dispatch_run_to_lensnode(
         }
         for item in subject_documents
     ]
-    if use_acp and (subject_documents or run.input_message.attachments.exists()):
-        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED")
     if subject_documents and not supports_document_attachments(run.lensnode):
         raise LensNodeDispatchError("DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE")
     channel_layer = get_channel_layer()
@@ -3675,14 +3633,14 @@ def dispatch_run_to_lensnode(
         if not data_url:
             raise LensNodeDispatchError("ATTACHMENT_UNREADABLE")
         image_data_urls.append(data_url)
-    if use_acp and (image_data_urls or not model_refs.get("agent")):
-        raise LensNodeDispatchError("ACP_ATTACHMENTS_UNSUPPORTED" if image_data_urls else "ACP_MODEL_REQUIRED")
     agent_model_ref = (
         model_refs.get("multimodal")
         or str(run.session.assistant.multimodal_model_ref or "")
         if image_data_urls
         else model_refs.get("agent") or str(run.session.assistant.agent_model_ref or "")
     )
+    if use_acp and not agent_model_ref:
+        raise LensNodeDispatchError("ACP_MODEL_REQUIRED")
     rewritten_question = build_clarification_continuation_question(
         run,
         rewritten_question,

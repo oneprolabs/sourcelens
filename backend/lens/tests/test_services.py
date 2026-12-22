@@ -634,6 +634,20 @@ class LensServiceTests(TransactionTestCase):
         self.assertIs(payload["use_acp"], True)
         self.assertEqual(payload["parent_run_uuid"], str(parent.uuid))
 
+    def test_acp_dispatch_requires_agent_model(self):
+        """ACP runs fail dispatch before reaching a node without an agent model."""
+        self.lensnode.tasks = [{"name": "code_analysis"}]
+        self.lensnode.labels = {"acp_code_qa_v1": True}
+        self.lensnode.save(update_fields=["tasks", "labels"])
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.capability = Assistant.Capability.CODE_ANALYSIS
+        self.assistant.use_acp = True
+        self.assistant.save(update_fields=["visibility", "capability", "use_acp"])
+        run = create_execution_run(session=self.session, question="Analyze", enqueue=False)
+
+        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_MODEL_REQUIRED"):
+            dispatch_run_to_lensnode(run, "Analyze")
+
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
     def test_acp_general_chat_never_silently_drops_bound_mcp(self, get_channel_layer, mock_async_to_sync):

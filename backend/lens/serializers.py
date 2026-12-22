@@ -925,8 +925,6 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
-        if assistant.use_acp:
-            return False
         support = self.context.get("document_attachment_support")
         if support is not None:
             return support.get(assistant.pk, False)
@@ -953,9 +951,6 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the Assistant accepts image input."""
-        if assistant.use_acp:
-            return False
-
         capability = self._vision_capability(assistant)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
@@ -1167,9 +1162,6 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the current assistant can accept image input."""
-        if assistant.use_acp:
-            return False
-
         capability = resolve_model_capability(assistant.multimodal_model_ref)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
