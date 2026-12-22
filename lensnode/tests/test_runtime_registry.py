@@ -5,40 +5,39 @@ from types import SimpleNamespace
 
 import pytest
 
-from lensnode import executor as executor_module
+from lensnode import runtime_registry
 from lensnode.executor import LensNodeExecutor
-from lensnode.runtime_registry import CODEX_RUNTIME, DEEP_AGENTS_RUNTIME, RuntimeRegistration
+from lensnode.runtime_registry import CODEX_RUNTIME, DEEP_AGENTS_RUNTIME, RuntimeCapability, RuntimeRegistration
 
 RUN_UUID = "00000000-0000-0000-0000-000000000101"
 TENANT_UUID = "00000000-0000-0000-0000-000000000102"
 THIRD_RUNTIME = "test-agent"
 
 
-def _command(**selection):
+def _command(runtime_id=DEEP_AGENTS_RUNTIME, *, profile="interactive", revision="release-r1", **selection):
     """Return a minimal Run frame with the requested selection."""
 
-    return {"run_uuid": RUN_UUID, "task": "general_chat", "tenant_uuid": TENANT_UUID, **selection}
+    return {
+        "run_uuid": RUN_UUID, "task": "general_chat", "tenant_uuid": TENANT_UUID,
+        "agent_runtime": {
+            "runtime_id": runtime_id, "task": "general_chat", "profile": profile,
+            "api_version": 2, "revision": revision, "features": [], "model_mode": "platform_managed",
+            "connection_ref": RUN_UUID, "connection_version": 1, "target_node_uuid": TENANT_UUID,
+        },
+        **selection,
+    }
 
 
 @pytest.fixture
 def node(tmp_path):
     """Initialize an executor with local temporary storage."""
 
-    config = SimpleNamespace(workspace_path=str(tmp_path), request_timeout_s=30)
+    config = SimpleNamespace(workspace_path=str(tmp_path), request_timeout_s=30, agent_version="release-r1")
     return LensNodeExecutor(config, http_client=object(), plugin_http_pool=object())
 
 
-@pytest.mark.parametrize(
-    ("selection", "runtime_id"),
-    [
-        ({}, DEEP_AGENTS_RUNTIME),
-        ({"use_acp": False}, DEEP_AGENTS_RUNTIME),
-        ({"use_acp": True}, CODEX_RUNTIME),
-        ({"runtime_id": CODEX_RUNTIME, "use_acp": True}, CODEX_RUNTIME),
-        ({"runtime_id": THIRD_RUNTIME}, THIRD_RUNTIME),
-    ],
-)
-def test_run_dispatches_to_a_registered_adapter(monkeypatch, node, selection, runtime_id):
+@pytest.mark.parametrize("runtime_id", [DEEP_AGENTS_RUNTIME, CODEX_RUNTIME, THIRD_RUNTIME])
+def test_run_dispatches_to_a_registered_adapter(monkeypatch, node, runtime_id):
     """A registered third adapter runs through the same tenant scope and output lifecycle."""
 
     class TestRuntime:
@@ -64,12 +63,12 @@ def test_run_dispatches_to_a_registered_adapter(monkeypatch, node, selection, ru
 
         return factory
 
-    monkeypatch.setattr(executor_module, "RUNTIME_REGISTRY", {
-        key: RuntimeRegistration(key, factory_for(key))
+    monkeypatch.setattr(runtime_registry, "RUNTIME_REGISTRY", {
+        key: RuntimeRegistration(key, factory_for(key), supports=(RuntimeCapability("general_chat", "interactive"),))
         for key in (DEEP_AGENTS_RUNTIME, CODEX_RUNTIME, THIRD_RUNTIME)
     })
     events = []
-    asyncio.run(node.execute(_command(**selection), events.append))
+    asyncio.run(node.execute(_command(runtime_id), events.append))
 
     assert factory_calls == [runtime_id]
     assert any(frame.get("content_delta") == "streamed" for frame in events)
@@ -81,10 +80,10 @@ def test_run_dispatches_to_a_registered_adapter(monkeypatch, node, selection, ru
 @pytest.mark.parametrize("selection", [
     {"runtime_id": "not-installed"},
     {"runtime_id": None},
-    {"runtime_id": CODEX_RUNTIME, "use_acp": False},
+    {"agent_runtime": None, "use_acp": True},
 ])
 def test_invalid_runtime_selection_fails_without_falling_back(monkeypatch, node, selection):
-    """Reject missing registrations and inconsistent compatibility fields before execution."""
+    """Reject missing contracts or registrations before execution."""
 
     async def unexpected_answer(*args, **kwargs):
         pytest.fail("unknown selection must not invoke the default runtime")
@@ -99,18 +98,18 @@ def test_invalid_runtime_selection_fails_without_falling_back(monkeypatch, node,
     assert events[0]["error"] == "RUNTIME_UNAVAILABLE"
 
 
-def test_fixed_testplanit_run_bypasses_the_agent_registry(monkeypatch, node):
-    """The protected fixed executor retains priority over the legacy agent choice."""
+def test_fixed_testplanit_run_uses_the_same_registry(monkeypatch, node):
+    """The protected fixed executor runs through the same runtime contract."""
 
     async def fixed_report(command, config, **options):
         assert config.storage_paths.tenant_uuid == TENANT_UUID
         command["_deliverables"] = {"report.html": "report-id"}
         return {"answer": "Fixed report"}
 
-    monkeypatch.setattr(executor_module, "RUNTIME_REGISTRY", {})
-    monkeypatch.setattr(executor_module, "answer_testplanit_automation", fixed_report)
+    monkeypatch.setattr(runtime_registry, "testplanit_automation_available", lambda: True)
+    monkeypatch.setattr(runtime_registry, "answer_testplanit_automation", fixed_report)
     events = []
-    asyncio.run(node.execute(_command(use_acp=True, testplanit_automation_v1=True), events.append))
+    asyncio.run(node.execute(_command("testplanit-automation", profile="automation", automation_deliverables_v1=True, chatgpt_read_only_v1=True), events.append))
 
     assert events[-1]["status"] == "done"
     assert events[-1]["deliverable_uuids"] == ["report-id"]
@@ -134,9 +133,10 @@ def test_cancel_stops_registered_async_adapter(monkeypatch, node):
                     assert cancel_event.is_set()
                     stopped.set()
 
-        monkeypatch.setattr(executor_module, "RUNTIME_REGISTRY", {
+        monkeypatch.setattr(runtime_registry, "RUNTIME_REGISTRY", {
             THIRD_RUNTIME: RuntimeRegistration(
                 THIRD_RUNTIME, lambda *_args, **_kwargs: WaitingRuntime(), cancel_task_on_stop=True,
+                supports=(RuntimeCapability("general_chat", "interactive"),),
             ),
         })
         task = asyncio.create_task(node.execute(_command(runtime_id=THIRD_RUNTIME), lambda _: None))
@@ -170,14 +170,7 @@ def test_node_rechecks_the_versioned_runtime_before_starting(
         return {"answer": "Approved runtime"}
 
     monkeypatch.setattr(node.agent, "answer", answer)
-    command = _command(
-        runtime_id=DEEP_AGENTS_RUNTIME,
-        chatgpt_read_only_v1=restricted,
-        agent_runtime={
-            "id": DEEP_AGENTS_RUNTIME, "task": "general_chat", "profile": profile,
-            "revision": revision, "api_version": 1, "features": [], "model_mode": "platform_managed",
-        },
-    )
+    command = _command(revision=revision, profile=profile, chatgpt_read_only_v1=restricted)
     del command["tenant_uuid"]
     events = []
     asyncio.run(node.execute(command, events.append))

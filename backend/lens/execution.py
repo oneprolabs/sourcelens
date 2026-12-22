@@ -31,6 +31,8 @@ from .protected_run_delivery import (
     keep_preprocessing_lease,
     lock_live_preprocessing_lease,
 )
+from .runtime_capabilities import SNAPSHOT_KEY, frozen_runtime
+from .runtime_catalog import TESTPLANIT
 from .runtime_connections import is_subscription_snapshot
 from .services import (
     LensNodeDispatchError,
@@ -40,12 +42,10 @@ from .services import (
     build_loaded_plugin_skills,
     build_loaded_plugins,
     build_loaded_skills,
-    create_run_execution_snapshot,
     dispatch_run_to_lensnode,
     finish_lensnode_run,
     get_run_resume_deadline,
     release_undispatched_run_reservations,
-    resolve_run_answer_language,
     rewrite_query,
     run_execution_question,
     validate_assistant_dispatch,
@@ -316,8 +316,12 @@ def _lensnode_dispatch(state):
     question = run_execution_question(run)
     execution = RunExecution.objects.filter(run=run).first()
     snapshot = execution.runtime_snapshot if execution else {}
+    contract = snapshot.get(SNAPSHOT_KEY)
+    if not frozen_runtime(contract):
+        raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     subscription = is_subscription_snapshot(snapshot)
-    testplanit_automation = run.source == Run.Source.AUTOMATION and snapshot.get("testplanit_automation_v1") is True
+    testplanit_automation = contract["runtime_id"] == TESTPLANIT
+    preprocess_model = snapshot.get("model_refs", {}).get("preprocess")
     selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
         session=run.session,
@@ -354,7 +358,7 @@ def _lensnode_dispatch(state):
             }
             if analysis.get("usage"):
                 step.detail["usage"] = analysis["usage"]
-    elif not subscription and not testplanit_automation and assistant.preprocess_model_ref and (question or "").strip():
+    elif not subscription and not testplanit_automation and preprocess_model and (question or "").strip():
         with run_step(run, RunStep.StepType.QUERY_REWRITE, 0) as step:
             rewrite = rewrite_query(run)
             question = rewrite["question"]
@@ -390,18 +394,9 @@ def _lensnode_dispatch(state):
                 if lease is None:
                     raise RunAdmissionSuperseded
             chatgpt_read_only = locked.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
-            if subscription:
-                execution = RunExecution.objects.select_for_update().get(run=locked)
-            else:
-                execution = create_run_execution_snapshot(
-                    run,
-                    answer_language=resolve_run_answer_language(
-                        run.session,
-                        run.input_message.content,
-                        run.retry_of_run,
-                    ),
-                    chatgpt_read_only=chatgpt_read_only,
-                )
+            execution = RunExecution.objects.select_for_update().filter(run=locked).first()
+            if not execution or not frozen_runtime((execution.runtime_snapshot or {}).get(SNAPSHOT_KEY)):
+                raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
             if chatgpt_read_only:
                 if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
                     raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")

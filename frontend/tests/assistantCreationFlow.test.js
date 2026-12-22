@@ -16,6 +16,9 @@ import { formatLLMConfigLabel } from '../src/pages/lens/adminHelpers.js'
 import { splitList } from '../src/pages/lens/adminHelpers.js'
 import { buildWorkspaceGuidePayload } from '../src/pages/lens/assistantWorkspaceGuide.js'
 
+const DEFAULT_RUNTIME_CONNECTION_REF = '00000000-0000-4000-8000-000000000001'
+const CODEX_RUNTIME_CONNECTION_REF = '00000000-0000-4000-8000-000000000002'
+
 async function drawer(
   overrides = {},
   {
@@ -48,7 +51,7 @@ async function drawer(
       capability: '',
       mode: 'direct',
       agent_model_ref: '',
-      runtime_connection_ref: 'deep-agents-local',
+      runtime_connection_ref: DEFAULT_RUNTIME_CONNECTION_REF,
       runtime_model_mode: 'platform_managed',
       datasource_bindings: [],
       skill_uuids: [],
@@ -68,6 +71,7 @@ async function drawer(
     mcps: [],
     pluginConnections: [],
     runtimeConnections: [],
+    runtimeConnectionsError: false,
     pluginManifests: {},
     llmConfigOptions: [{ uuid: 'model', is_active: true, model_type: 'llm' }],
     datasourceOptions: [{ uuid: 'source', status: 'active' }],
@@ -460,15 +464,26 @@ test('switching quick creation to steps retains the draft and edit opens the sto
 
 test('quick creation submits a connection and only uses a model when explicitly overridden', async () => {
   const { props, run, render, payload } = await drawer({
-    runtimeConnections: [{ ref: 'codex-local', name: 'Codex ACP' }]
+    runtimeConnections: [
+      {
+        ref: CODEX_RUNTIME_CONNECTION_REF,
+        name: 'Codex ACP',
+        default_model_ref: 'connection-model',
+        allowed_model_modes: ['platform_managed', 'instance_managed'],
+        subscription_status: 'authorized',
+        subscription_models: [{ id: 'codex-model', name: 'Codex model' }]
+      },
+      { ref: DEFAULT_RUNTIME_CONNECTION_REF, name: 'Deep Agents' }
+    ]
   })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Connection only'
   props.form.skill_uuids = ['skill']
-  run("selectConnection('codex-local')")
+  run(`selectConnection('${CODEX_RUNTIME_CONNECTION_REF}')`)
   assert.equal(run('canSaveAssistant.value'), true)
-  assert.equal(payload().runtime_connection_ref, 'codex-local')
+  assert.equal(payload().runtime_connection_ref, CODEX_RUNTIME_CONNECTION_REF)
   assert.equal(payload().agent_model_ref, null)
+  assert.equal(run('gatewayDefaultLabel.value'), 'defaultConnectionModel')
   assert.match(
     await render(),
     /<details[^>]*><summary[^>]*>lensAdmin\.assistantRuntime\.advancedSettings/
@@ -476,10 +491,15 @@ test('quick creation submits a connection and only uses a model when explicitly 
 
   props.form.agent_model_ref = 'model'
   props.form.runtime_model_mode = 'instance_managed'
-  run("selectConnection('deep-agents-local')")
+  props.form.subscription_model_id = 'codex-model'
+  assert.equal(payload().subscription_model_id, 'codex-model')
+  assert.equal('agent_model_ref' in payload(), false)
+  run(`selectConnection('${DEFAULT_RUNTIME_CONNECTION_REF}')`)
   assert.equal(payload().runtime_model_mode, 'platform_managed')
-  assert.equal(payload().runtime_connection_ref, 'deep-agents-local')
+  assert.equal(payload().runtime_connection_ref, DEFAULT_RUNTIME_CONNECTION_REF)
   assert.equal(payload().agent_model_ref, 'model')
+  assert.equal('subscription_model_id' in payload(), false)
+  assert.equal(props.form.subscription_model_id, 'codex-model')
   props.form.agent_model_ref = ''
   assert.equal(payload().agent_model_ref, null)
 })
@@ -567,7 +587,7 @@ test('quick creation submits the advertised defaults through the real payload bu
     assert.equal(run('canSaveAssistant.value'), true)
     const data = payload()
     assert.equal(data.agent_model_ref, null)
-    assert.equal(data.runtime_connection_ref, 'deep-agents-local')
+    assert.equal(data.runtime_connection_ref, DEFAULT_RUNTIME_CONNECTION_REF)
     assert.equal(data.visibility, 'private')
     assert.deepEqual(data.access_grants, [])
     assert.deepEqual(data.settings.execution_budget, {

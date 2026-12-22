@@ -38,6 +38,7 @@ from lens.services import (
     dispatch_run_to_lensnode,
     validate_run_dispatch,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class AssistantPluginBindingTests(TestCase):
@@ -50,7 +51,7 @@ class AssistantPluginBindingTests(TestCase):
         )
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Plugin node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -818,7 +819,7 @@ class DecisionGateBindingTests(TestCase):
         )
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Decision node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

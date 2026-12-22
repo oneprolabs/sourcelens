@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.engine.batch import (
     advance_evaluation_run,
     cancel_evaluation_run,
@@ -38,7 +39,7 @@ class EvaluationEngineTests(TestCase):
         ensure_default_metrics()
         GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
         self.user = User.objects.create_user(username="evaluation-operator")
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Evaluation node",
             pool=LensNode.Pool.EVALUATION,
             status=LensNode.Status.ONLINE,

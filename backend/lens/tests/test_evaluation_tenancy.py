@@ -13,6 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.comparison import compare_batches
 from lens.evaluation.engine.batch import (
     _reenqueue_stuck_case_runs,
@@ -57,7 +58,7 @@ class EvaluationTenancyTests(TestCase):
         self.platform = get_user_model().objects.create_user(username="eval-platform", is_staff=True)
         Profile.objects.update_or_create(user=self.platform, defaults={"platform_role": "super_admin"})
         self.legacy = get_user_model().objects.create_user(username="eval-legacy", is_staff=True)
-        self.node = LensNode.objects.create(name="Eval node", status="online", enrollment_status="approved")
+        self.node = runtime_node(name="Eval node", status="online", enrollment_status="approved")
         self.assistant = Assistant.objects.create(tenant=self.tenant, name="Eval own", slug="eval-own")
         self.foreign_assistant = Assistant.objects.create(
             tenant=self.other, name="Eval public", slug="eval-public", visibility="public"

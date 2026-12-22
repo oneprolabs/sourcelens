@@ -2,6 +2,7 @@ import uuid
 
 from django.test import TestCase
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.engine.runner import evaluation_candidate_nodes, evaluation_execution_pool
 from lens.models import Assistant, GlobalSetting, LensNode
 from lens.serializers import GlobalSettingSerializer
@@ -9,10 +10,10 @@ from lens.serializers import GlobalSettingSerializer
 
 class EvaluationExecutionPoolTests(TestCase):
     def setUp(self):
-        self.default = LensNode.objects.create(
+        self.default = runtime_node(
             name="Default", pool="default", status="online", enrollment_status="approved"
         )
-        self.dedicated = LensNode.objects.create(
+        self.dedicated = runtime_node(
             name="Evaluation", pool="evaluation", status="online", enrollment_status="approved"
         )
         self.assistant = Assistant.objects.create(

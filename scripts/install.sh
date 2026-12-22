@@ -334,9 +334,16 @@ sync_images "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
 
 # --- Bring up the deploy color (its startup runs migrate/collectstatic) --
 if [ "$FIRST_INSTALL" != "true" ]; then
-    log "Reminder: migrations in this release must be expand/contract-safe —"
-    log "the outgoing color keeps serving traffic against the post-migration schema"
-    log "for a short window until it's retired below."
+    # The runtime identity migration removes a field the outgoing API needs.
+    if ! docker compose --profile "$DEPLOY_COLOR" run --rm --no-deps --pull never -T \
+        --entrypoint python "sourcelens-api-${DEPLOY_COLOR}" manage.py shell -c '
+from django.db import connection
+from django.db.migrations.recorder import MigrationRecorder
+if ("lens", "0080_runtime_connections") not in MigrationRecorder(connection).applied_migrations():
+    raise SystemExit("Stop the previous stack before applying the runtime identity migration.")
+'; then
+        die "Runtime schema upgrade check failed; no traffic was switched."
+    fi
 fi
 check_memory_gate before-new-slot
 log "Starting sourcelens-api-${DEPLOY_COLOR} / sourcelens-ui-${DEPLOY_COLOR}..."

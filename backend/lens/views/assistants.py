@@ -69,7 +69,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
 
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
     required_feature = "admin_console"
-    queryset = Assistant.objects.select_related("lensnode", "runtime_connection").prefetch_related(
+    queryset = Assistant.objects.select_related("lensnode", "runtime_connection__lensnode").prefetch_related(
         "skill_bindings",
         "mcp_bindings",
         "plugin_bindings__connection",
@@ -333,7 +333,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         if self.action == "list" and self._workspace_projection():
             queryset = Assistant.objects.all()
         elif self.action == "list":
-            queryset = Assistant.objects.select_related("lensnode", "runtime_connection").prefetch_related(
+            queryset = Assistant.objects.select_related("lensnode", "runtime_connection__lensnode").prefetch_related(
                 "skill_bindings__skill",
                 "mcp_bindings__mcp",
                 "datasource_bindings__datasource",

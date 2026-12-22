@@ -16,7 +16,7 @@ from .lensnode_auth import hash_lensnode_token, requires_protected_run_start
 from .models import DataSource, LensNode, Run, SessionCleanupOperation
 from .node_load_history import record_node_load_sample
 from .run_trace import RunTraceValidationError, append_run_trace_events
-from .runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, match_runtime
+from .runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, frozen_runtime, match_runtime
 from .services import (
     acknowledge_run_admitted,
     acknowledge_run_checkpoint_ready,
@@ -227,7 +227,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("type") == "run_start":
             if getattr(self, "_run_start_nonce", None):
                 return
-            if SNAPSHOT_KEY in payload and not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
+            if not frozen_runtime(payload.get(SNAPSHOT_KEY)) or not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
                 return
             if payload.get("delivery_fence_v1") is True:
                 allowed = await database_sync_to_async(claim_run_dispatch_delivery)(
@@ -235,6 +235,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
                     self.channel_name, getattr(self, "_token_hash", ""),
                     getattr(self, "_executor_instance_id", ""),
                     getattr(self, "_workspace_id", ""),
+                    runtime_contract=payload[SNAPSHOT_KEY],
                 )
             else:
                 allowed = await self._is_current_connection()
@@ -254,7 +255,7 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if not nonce:
             return
         payload = event["payload"]
-        if SNAPSHOT_KEY in payload and not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
+        if not frozen_runtime(payload.get(SNAPSHOT_KEY)) or not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
             return
         proof = await database_sync_to_async(claim_protected_run_start)(
             payload, self.lensnode.uuid, self.channel_name, self._query_token(),

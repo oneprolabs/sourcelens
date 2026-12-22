@@ -178,10 +178,12 @@
   },
   "lensNodeErrors": {
     "acpUnavailable": "El entorno de ejecución de este asistente no está disponible. Pide al administrador que revise su configuración.",
+    "runtimeUnavailable": "Ningún LensNode disponible admite el entorno de ejecución requerido.",
     "runtimeConnectionUnavailable": "La conexión está deshabilitada o su LensNode no está disponible. Pide a un administrador que revise la conexión.",
     "acpFailed": "El asistente no pudo completar la respuesta. Vuelve a intentarlo o contacta con el administrador.",
     "acpAttachmentsUnsupported": "El modo de ejecución de este asistente solo admite texto. Retira los documentos o las imágenes y vuelve a intentarlo.",
     "acpSubscriptionUnavailable": "Conecta y autoriza tu LensNode personal o cambia a la pasarela de la plataforma para iniciar una nueva solicitud.",
+    "acpSubscriptionModelUnavailable": "El modelo seleccionado de la suscripción de Codex no está disponible. Elige otro en la configuración avanzada e inicia una nueva solicitud.",
     "acpSubscriptionScope": "La suscripción personal solo admite tus chats de texto privados.",
     "acpSubscriptionLoginRequired": "Inicia sesión en Codex con ChatGPT en tu LensNode personal y vuelve a intentarlo.",
     "acpModelRequired": "Este asistente necesita un modelo de conversación. Contacta con el administrador.",
@@ -600,6 +602,10 @@
         "source": "Texto original"
       },
       "questionPlaceholder": "Preguntar cualquier cosa",
+      "conversationModel": "Modelo de esta conversación",
+      "followRuntimeModel": "Seguir el modelo predeterminado del entorno",
+      "conversationModelUpdated": "Modelo de conversación actualizado",
+      "conversationModelUpdateFailed": "No se pudo actualizar el modelo de la conversación",
       "startTitle": "¿Qué te gustaría saber hoy?",
       "startDescription": "Hazle una pregunta a {assistant} y consulta la respuesta y sus fuentes.",
       "suggestions": {

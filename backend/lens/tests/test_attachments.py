@@ -34,6 +34,7 @@ from lens.services import (
     create_execution_run,
     select_session_attachment_context,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -56,7 +57,7 @@ class AttachmentServiceTests(TestCase):
             email="img-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -862,7 +863,7 @@ class AttachmentEndpointTests(TestCase):
             password="pass12345",
             is_staff=True,
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

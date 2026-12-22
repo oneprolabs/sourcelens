@@ -64,7 +64,8 @@ from lens.models import (
     SharedQA,
 )
 from lens.qa_pdf import build_qa_pdf_filename, render_qa_pdf
-from lens.runtime_connections import is_subscription_snapshot
+from lens.runtime_catalog import INSTANCE_MANAGED
+from lens.runtime_connections import is_subscription_snapshot, subscription_catalog
 from lens.run_access import (
     CanUseConversations,
     can_access_session_content,
@@ -486,6 +487,40 @@ class SessionViewSet(BaseAuthenticatedViewSet):
 
         session = restore_session(self.get_object())
         return Response(self.get_serializer(session).data)
+
+    @action(detail=True, methods=["get"], url_path="model-options")
+    def model_options(self, request, uuid=None):
+        """List models that the current conversation may select."""
+
+        session = self.get_object()
+        if session.assistant.runtime_model_mode == "instance_managed":
+            status_value, models = subscription_catalog(session.tenant_id, session.user_id)
+            return Response({
+                "source": "subscription",
+                "status": status_value,
+                "selected": session.subscription_model_id or None,
+                "options": [{"id": key, "name": value} for key, value in models.items()],
+            })
+
+        from lens.model_scope import default_model_ref, model_queryset
+
+        rows = model_queryset(session.tenant).filter(model_type="llm", is_active=True, scope="global")
+        options = [
+            {
+                "id": str(row.uuid),
+                "name": row.config.get("model", "") if isinstance(row.config, dict) else "",
+                "provider": row.provider,
+            }
+            for row in rows.order_by("provider", "uuid")
+        ]
+        selected = str(session.model_ref) if session.model_ref else None
+        return Response({
+            "source": "platform",
+            "status": "available" if options else "unavailable",
+            "selected": selected,
+            "default": str(default_model_ref(session.tenant) or "") or None,
+            "options": options,
+        })
 
     @action(detail=True, methods=["post"])
     def runs(self, request, uuid=None):

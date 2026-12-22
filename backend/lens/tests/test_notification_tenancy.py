@@ -26,6 +26,7 @@ from lens.models import (
 )
 from lens.notification_scope import notification_record_scope
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 ROOT = "/api/v1/admin/notifications/"
 RULES = "/api/lens/admin/alert-rules/"
@@ -36,7 +37,7 @@ class NotificationTenancyTests(TestCase):
     """Keep queries, validation and actual sends in the same server-owned scope."""
 
     def setUp(self):
-        self.node = LensNode.objects.create(name="Notification node", status="online", enrollment_status="approved")
+        self.node = runtime_node(name="Notification node", status="online", enrollment_status="approved")
         self.a = Tenant.objects.create(name="Notify A", slug="notify-a")
         self.b = Tenant.objects.create(name="Notify B", slug="notify-b")
         users = get_user_model()

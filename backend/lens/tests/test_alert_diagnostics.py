@@ -24,6 +24,7 @@ from lens.models import (
     Session,
 )
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class AlertDiagnosisTests(TestCase):
@@ -46,7 +47,7 @@ class AlertDiagnosisTests(TestCase):
             uuid="11111111-1111-1111-1111-111111111111", provider="openai", config={"model": "test"}
         )
         LLMConfigScope.objects.create(config=diagnostic_model, tenant=None)
-        self.node = LensNode.objects.create(name="diagnosis-node")
+        self.node = runtime_node(name="diagnosis-node")
         self.assistant = Assistant.objects.create(
             tenant=self.tenant, name="Private assistant", slug="diagnosis", lensnode=self.node
         )

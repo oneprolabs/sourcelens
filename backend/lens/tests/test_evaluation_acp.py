@@ -1,14 +1,14 @@
 """Evaluation cases keep the runtime selected when their batch was created."""
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from accounts.models import Tenant, TenantMembership
 from lens.evaluation.engine.batch import _select_node, create_evaluation_run, ensure_case_run, retry_failed_cases
 from lens.models import Assistant, EvaluationCase, EvaluationDataset, EvaluationRun, GlobalSetting, LensNode, Run
-from lens.runtime_connections import CONNECTION_SNAPSHOT_KEY
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY
+from lens.runtime_catalog import CODEX_CONNECTION, DEFAULT_CONNECTION
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.services import LensNodeDispatchError
 
 
@@ -19,11 +19,16 @@ class EvaluationACPTests(TestCase):
         self.user = get_user_model().objects.create_user(username="eval-acp")
         TenantMembership.objects.create(tenant=self.tenant, user=self.user, role="tenant_admin")
         self.node = LensNode.objects.create(
-            name="ACP node", status="online", enrollment_status="approved", labels={"acp_code_qa_v1": True}
+            name="ACP node", status="online", enrollment_status="approved", tasks=[{"name": "code_analysis"}], labels={
+                CAPABILITY_LABEL: [
+                    runtime_labels("release-r1", profile="evaluation", task="code_analysis")[CAPABILITY_LABEL][0],
+                    runtime_labels("release-r1", profile="evaluation", task="code_analysis", runtime_id="deep-agents")[CAPABILITY_LABEL][0],
+                ],
+            },
         )
         self.assistant = Assistant.objects.create(
             tenant=self.tenant, name="ACP", slug="eval-acp", lensnode=self.node,
-            capability=Assistant.Capability.CODE_ANALYSIS, use_acp=True,
+            capability=Assistant.Capability.CODE_ANALYSIS, runtime_connection_id=CODEX_CONNECTION,
         )
         self.dataset = EvaluationDataset.objects.create(assistant=self.assistant, name="ACP")
         self.case = EvaluationCase.objects.create(dataset=self.dataset, input="Read the fixture and answer.")
@@ -34,7 +39,7 @@ class EvaluationACPTests(TestCase):
         run = ensure_case_run(batch, self.case, node)
         self.assertEqual(run.source, Run.Source.EVALUATION)
         self.assertEqual(run.lensnode, self.node)
-        self.assertTrue(run.execution.runtime_snapshot.get("use_acp"))
+        self.assertEqual(run.execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "codex")
 
     def test_dedicated_pool_excludes_nodes_without_acp(self):
         GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
@@ -43,33 +48,23 @@ class EvaluationACPTests(TestCase):
         )
         batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         self.assertIsNone(_select_node(batch)[0])
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
             ensure_case_run(batch, self.case, legacy)
         self.node.pool = "evaluation"
         self.node.save(update_fields=["pool"])
         self.assertEqual(_select_node(batch)[0], self.node)
 
-    def test_general_chat_evaluation_uses_any_acp_node(self):
-        GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
-        self.assistant.capability = Assistant.Capability.GENERAL_CHAT
-        self.assistant.save(update_fields=["capability"])
-        self.node.pool = "evaluation"
-        self.node.save(update_fields=["pool"])
-
-        batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
-        self.assertEqual(_select_node(batch)[0], self.node)
-
     def test_batch_keeps_frozen_runtime_when_assistant_is_edited(self):
         acp_batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
-        Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)
+        Assistant.objects.filter(pk=self.assistant.pk).update(runtime_connection_id=DEFAULT_CONNECTION)
         acp_batch.refresh_from_db()
         self.assertEqual(_select_node(acp_batch)[0], self.node)
         acp_run = ensure_case_run(acp_batch, self.case, self.node)
-        self.assertTrue(acp_run.execution.runtime_snapshot.get("use_acp"))
+        self.assertEqual(acp_run.execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "codex")
         standard_batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
-        Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=True)
+        Assistant.objects.filter(pk=self.assistant.pk).update(runtime_connection_id=CODEX_CONNECTION)
         run = ensure_case_run(standard_batch, self.case, self.node)
-        self.assertFalse(run.execution.runtime_snapshot.get("use_acp", False))
+        self.assertEqual(run.execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "deep-agents")
 
     def test_managed_connection_freezes_batch_target_and_disable_blocks_new_admission(self):
         self.node.tasks = [{"name": "code_analysis"}]
@@ -84,27 +79,19 @@ class EvaluationACPTests(TestCase):
         )
         batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         connection.lensnode = other
-        connection.enabled = False
         connection.version += 1
-        connection.save(update_fields=["lensnode", "enabled", "version"])
+        connection.save(update_fields=["lensnode", "version"])
         self.assertEqual(_select_node(batch)[0], self.node)
         with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
             ensure_case_run(batch, self.case, other)
         run = ensure_case_run(batch, self.case, self.node)
-        snapshot = run.execution.runtime_snapshot[CONNECTION_SNAPSHOT_KEY]
-        self.assertEqual(snapshot["config_version"], 1)
-        self.assertEqual(snapshot["lensnode_uuid"], str(self.node.uuid))
+        snapshot = run.execution.runtime_snapshot[SNAPSHOT_KEY]
+        self.assertEqual(snapshot["connection_version"], 1)
+        self.assertEqual(snapshot["target_node_uuid"], str(self.node.uuid))
+        connection.enabled = False
+        connection.save(update_fields=["enabled"])
         with self.assertRaisesMessage(ValueError, "RUNTIME_CONNECTION_UNAVAILABLE"):
             create_evaluation_run(dataset=self.dataset, requested_by=self.user)
         EvaluationRun.objects.filter(pk=batch.pk).update(status=EvaluationRun.Status.COMPLETED)
         with self.assertRaisesMessage(ValueError, "RUNTIME_CONNECTION_UNAVAILABLE"):
             retry_failed_cases(batch.uuid)
-
-    def test_rollback_refuses_a_paused_acp_batch_without_live_case_runs(self):
-        batch = create_evaluation_run(dataset=self.dataset, requested_by=self.user)
-        EvaluationRun.objects.filter(pk=batch.pk).update(status=EvaluationRun.Status.PAUSED)
-        Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)
-        with self.assertRaisesMessage(CommandError, "Cancel unfinished ACP evaluation batches"):
-            call_command("configure_acp", "prepare-rollback")
-        EvaluationRun.objects.filter(pk=batch.pk).update(status=EvaluationRun.Status.CANCELLED)
-        call_command("configure_acp", "prepare-rollback")

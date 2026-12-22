@@ -23,6 +23,8 @@ from lens.models import (
     RunTenantReservation,
     Session,
 )
+from lens.runtime_capabilities import CAPABILITY_LABEL
+from lens.runtime_catalog import CODEX, CODEX_CONNECTION
 from lens.runtime_events import public_step_detail
 from lens.services import (
     acknowledge_run_admitted,
@@ -46,6 +48,7 @@ from lens.tasks import (
     expire_awaiting_run,
     lensnode_cleanup_task,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -62,7 +65,7 @@ class RunLifecycleTests(TransactionTestCase):
             email="rl-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -105,10 +108,13 @@ class RunLifecycleTests(TransactionTestCase):
 
     def _acp_run(self):
         """Create an admitted ACP Run missing a checkpoint."""
+        entry = self.lensnode.labels[CAPABILITY_LABEL][0]
+        self.lensnode.labels[CAPABILITY_LABEL] = [entry, {**entry, "runtime_id": CODEX}]
+        self.lensnode.save(update_fields=["labels"])
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
+        self.assistant.save(update_fields=["runtime_connection"])
         run = self._run(Run.Status.STREAMING, timedelta(minutes=5), timedelta(minutes=5))
         self._mark_execution_running(run)
-        run.execution.runtime_snapshot = {"use_acp": True}
-        run.execution.save(update_fields=["runtime_snapshot"])
         return run
 
     def _confirm_reconcile_orphan(self, run):
@@ -241,7 +247,7 @@ class RunLifecycleTests(TransactionTestCase):
         run.execution.dispatch_id = dispatch_id
         run.execution.status = RunExecution.Status.RUNNING
         run.execution.save(update_fields=["dispatch_id", "status"])
-        other_lensnode = LensNode.objects.create(
+        other_lensnode = runtime_node(
             name="Other LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -521,7 +527,7 @@ class RunLifecycleTests(TransactionTestCase):
         run.execution.status = RunExecution.Status.DISPATCHED
         run.execution.dispatch_id = dispatch_id
         run.execution.save(update_fields=["status", "dispatch_id"])
-        other_lensnode = LensNode.objects.create(
+        other_lensnode = runtime_node(
             name="Other LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -830,7 +836,7 @@ class RunLifecycleTests(TransactionTestCase):
         self.assertGreater(kwargs["countdown"], 40)
 
     def test_reconcile_skips_fresh_run_on_legacy_node(self):
-        self.lensnode.labels = {}
+        self.lensnode.labels.pop("run_checkpoint_resume")
         self.lensnode.save(update_fields=["labels"])
         fresh = self._run(
             Run.Status.RUNNING,

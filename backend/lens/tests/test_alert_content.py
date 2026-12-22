@@ -23,6 +23,7 @@ from lens.models import (
     Session,
 )
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 
 @override_settings(FRONTEND_URL="https://lens.example.test/portal/")
@@ -33,7 +34,7 @@ class AlertContentTests(TestCase):
         tenant = Tenant.objects.create(name="Notification tenant", slug="notification-content")
         self.user = get_user_model().objects.create_user(username="alice", first_name="Alice", last_name="Chen")
         TenantMembership.objects.create(user=self.user, tenant=tenant, role="tenant_admin")
-        node = LensNode.objects.create(name="Notification node")
+        node = runtime_node(name="Notification node")
         assistant = Assistant.objects.create(
             tenant=tenant, name="Engineering assistant", slug="content-test", lensnode=node
         )

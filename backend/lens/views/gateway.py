@@ -45,11 +45,8 @@ from lens.models import (
     RunOutputFile,
     Skill,
 )
-from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.runtime_capabilities import SNAPSHOT_KEY, frozen_runtime
 from lens.runtime_connections import (
-    CONNECTION_SNAPSHOT_KEY,
-    LOCAL_DEEP_AGENTS,
-    connection_runtime_id,
     is_subscription_node,
     is_subscription_snapshot,
 )
@@ -236,22 +233,18 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 )
             tracker_state["user_id"] = run.session.user_id
             tracker_state["_model_scope"] = (run.tenant,)
-            from lens.model_scope import authorized_model_ref, default_model_ref
+            from lens.model_scope import authorized_model_ref
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
             if is_subscription_snapshot(snapshot):
                 return Response({"detail": "Personal subscription Runs cannot use the platform gateway."}, status=403)
-            connection = snapshot.get(CONNECTION_SNAPSHOT_KEY)
-            if connection is not None and not connection_runtime_id(connection):
-                return Response({"detail": "The Run's runtime connection is unavailable."}, status=403)
-            allowed_refs = set((snapshot.get("model_refs") or {}).values())
+            if not frozen_runtime(snapshot.get(SNAPSHOT_KEY)):
+                return Response({"detail": "The Run's runtime is unavailable."}, status=403)
+            refs = snapshot.get("model_refs") or {}
+            allowed_refs = {refs.get(role) for role in ("agent", "multimodal", "decision")}
             allowed_refs.update(
                 item.get("agent_model_ref") for item in snapshot.get("subagents", []) if isinstance(item, dict)
             )
-            if SNAPSHOT_KEY not in snapshot and connection in (None, LOCAL_DEEP_AGENTS) and run.tenant_id:
-                tenant_default_model = default_model_ref(run.tenant)
-                if tenant_default_model:
-                    allowed_refs.add(tenant_default_model)
             if str(model_ref) not in {str(ref) for ref in allowed_refs if ref}:
                 return Response({"detail": "Model is not bound to this Run."}, status=403)
             try:

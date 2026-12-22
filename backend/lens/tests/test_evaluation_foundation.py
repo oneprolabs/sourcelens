@@ -20,8 +20,10 @@ from lens.models import (
     Run,
     Session,
 )
+from lens.runtime_capabilities import runtime_requirement
 from lens.services import create_execution_run, select_execution_lensnode
 from lens.tasks import run_retention_task
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -31,12 +33,12 @@ class EvaluationFoundationTests(TestCase):
         GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
         self.client = APIClient()
         self.user = User.objects.create_user(username="evaluation-user")
-        self.default_node = LensNode.objects.create(
+        self.default_node = runtime_node(
             name="Default node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
         )
-        self.evaluation_node = LensNode.objects.create(
+        self.evaluation_node = runtime_node(
             name="Evaluation node",
             pool=LensNode.Pool.EVALUATION,
             status=LensNode.Status.ONLINE,
@@ -58,6 +60,9 @@ class EvaluationFoundationTests(TestCase):
     def test_evaluation_run_uses_only_evaluation_node(self):
         selected = select_execution_lensnode(
             self.assistant,
+            agent_runtime=runtime_requirement(
+                self.assistant.capability, runtime_id=self.assistant.runtime_id, profile="evaluation",
+            ),
             run_source=Run.Source.EVALUATION,
         )
 
@@ -70,6 +75,9 @@ class EvaluationFoundationTests(TestCase):
 
         selected = select_execution_lensnode(
             self.assistant,
+            agent_runtime=runtime_requirement(
+                self.assistant.capability, runtime_id=self.assistant.runtime_id, profile="evaluation",
+            ),
             run_source=Run.Source.EVALUATION,
         )
 

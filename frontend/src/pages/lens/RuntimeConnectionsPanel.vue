@@ -1,127 +1,234 @@
 <template>
-  <section class="admin-list-panel p-4" :aria-busy="loading">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 class="font-semibold">{{ label('title') }}</h2>
-        <p class="text-sm text-theme-subtle">{{ label('description') }}</p>
-      </div>
-      <BaseButton v-if="!readonly" size="sm" :disabled="loading" @click="open()">
+  <section :aria-busy="loading">
+    <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <h2 class="sr-only">{{ label('title') }}</h2>
+      <p class="text-sm text-theme-muted">{{ label('description') }}</p>
+      <BaseButton v-if="!readonly" size="sm" :disabled="!runtimes.length || loading" @click="open()">
+        <Plus :size="16" aria-hidden="true" />
         {{ label('add') }}
       </BaseButton>
-    </div>
-    <div v-if="loadError" role="alert" class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-      {{ label('loadFailed') }}
-      <BaseButton size="sm" variant="outline" :disabled="loading" @click="load">
-        {{ t('common.tryAgain') }}
-      </BaseButton>
-    </div>
-    <p v-else-if="loading || !rows.length" class="mt-3 text-sm text-theme-subtle" role="status">
-      {{ loading ? t('common.loading') : label('empty') }}
-    </p>
-    <ul v-else class="mt-3 border-t border-line-soft">
-      <li
-        v-for="row in rows"
-        :key="row.uuid"
-        class="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft py-3 last:border-0 last:pb-0"
-      >
-        <div class="min-w-0 break-words">
-          <p class="font-medium">{{ row.name }}</p>
-          <p class="text-sm text-theme-subtle">
-            {{ runtimeNames[row.runtime_id] }} ·
-            {{ row.lensnode_name || label('automatic') }} ·
-            {{ t(row.enabled ? 'common.status.active' : 'common.status.disabled') }}
-            <template v-if="row.allow_subscription"> · {{ label('subscriptionAllowed') }}</template>
-          </p>
-        </div>
-        <BaseButton v-if="!readonly" size="sm" variant="outline" @click="open(row)">
-          {{ t('common.edit') }}
-        </BaseButton>
-      </li>
-    </ul>
+    </header>
 
-    <BaseModal
-      :show="Boolean(draft)"
-      :title="label(draft?.uuid ? 'editTitle' : 'add')"
-      @close="close"
-    >
-      <form v-if="draft" id="runtime-connection-form" class="grid gap-4" @submit.prevent="save">
-        <BaseInput v-model="draft.name" :label="t('lensAdmin.fields.name')" required maxlength="120" />
-        <BaseSelect v-model="draft.runtime_id" :label="label('runtime')" :disabled="Boolean(draft.uuid)">
-          <option v-for="(name, id) in runtimeNames" :key="id" :value="id">{{ name }}</option>
-        </BaseSelect>
-        <BaseSelect
-          v-model="draft.lensnode_uuid"
-          :label="label('target')"
-          :disabled="loadingTargets || Boolean(targetError)"
-        >
-          <option value="">{{ label('automatic') }}</option>
-          <option v-if="missingTarget" :value="draft.lensnode_uuid" disabled>
-            {{ draft.lensnode_name }} · {{ t('lensAdmin.assistantRuntime.unavailable') }}
+    <ListResultState v-if="loadError" error :error-message="label('loadFailed')" @retry="load" />
+    <p v-else-if="loading" class="admin-list-panel p-4 text-sm text-theme-muted" role="status">
+      {{ t('common.loading') }}
+    </p>
+    <template v-else>
+      <div class="mb-3 flex flex-wrap items-center gap-3">
+        <BaseSelect v-model="runtimeFilter" :full-width="false" class="w-48 max-w-full" :aria-label="label('runtimeFilter')">
+          <option value="">{{ label('allRuntimes') }}</option>
+          <option v-for="runtime in runtimes" :key="runtime.runtime_id" :value="runtime.runtime_id">
+            {{ runtimeLabel(runtime) }}
           </option>
-          <option v-for="node in targets" :key="node.uuid" :value="node.uuid">{{ node.name }}</option>
         </BaseSelect>
-        <div v-if="targetError" role="alert" class="flex flex-wrap items-center gap-2 text-sm">
-          {{ label('targetsFailed') }}
-          <BaseButton size="sm" variant="outline" @click="loadTargets">{{ t('common.tryAgain') }}</BaseButton>
+        <span class="text-xs text-theme-muted" role="status">
+          {{ label('resultCount', { count: filteredRows.length }) }}
+        </span>
+      </div>
+      <div v-if="!filteredRows.length" class="admin-list-panel grid justify-items-center gap-2 p-8 text-center">
+        <p class="text-sm text-theme-muted">{{ label(runtimeFilter ? 'emptyFiltered' : 'empty') }}</p>
+        <BaseButton v-if="runtimeFilter" size="sm" variant="ghost" @click="runtimeFilter = ''">
+          {{ t('management.memberClearFilters') }}
+        </BaseButton>
+      </div>
+      <ul v-else class="admin-list-panel divide-y divide-line-soft">
+        <li v-for="row in filteredRows" :key="row.uuid" class="runtime-row">
+          <div class="flex min-w-0 items-center gap-3">
+            <span class="runtime-icon"><RuntimePluginIcon :name="row.runtime_icon" /></span>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="break-words font-medium text-theme [overflow-wrap:anywhere]">{{ connectionLabel(row) }}</span>
+                <span v-if="row.built_in" class="runtime-tag">{{ label('builtIn') }}</span>
+              </div>
+              <p class="break-words text-xs text-theme-muted">
+                {{ row.built_in ? runtimeDescription(row) : runtimeLabel(row) }}
+              </p>
+            </div>
+          </div>
+          <div class="min-w-0 text-sm">
+            <p class="break-words text-theme">{{ row.lensnode_name || label('automatic') }}</p>
+            <p class="text-xs text-theme-muted">
+              {{ label(row.allow_subscription ? 'gatewayOrSubscription' : 'gatewayOnly') }}
+            </p>
+            <p v-if="row.default_model_ref" class="break-words text-xs text-theme-muted">
+              {{ modelNames.get(row.default_model_ref) || label('configuredModel') }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3 sm:grid sm:grid-cols-[1fr_4.25rem]">
+            <span class="runtime-status sm:justify-self-end" :data-enabled="row.enabled">
+              {{ label(row.enabled ? 'enabled' : 'disabled') }}
+            </span>
+            <BaseButton
+              v-if="!readonly && !row.built_in" size="sm" variant="outline" class="sm:justify-self-end"
+              :aria-label="`${t('common.edit')}: ${row.name}`" @click="open(row)"
+            >
+              {{ t('common.edit') }}
+            </BaseButton>
+          </div>
+        </li>
+      </ul>
+    </template>
+
+    <BaseModal :show="Boolean(draft)" :title="label(draft?.uuid ? 'editTitle' : 'add')" @close="close">
+      <form v-if="draft" id="runtime-connection-form" class="grid gap-5" @submit.prevent="save">
+        <fieldset v-if="!draft.uuid" :disabled="saving">
+          <legend class="mb-2 text-sm font-medium text-theme">{{ label('runtime') }}</legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <label v-for="runtime in runtimes" :key="runtime.runtime_id" class="runtime-option">
+              <input
+                v-model="draft.runtime_id" type="radio" name="runtime-type"
+                :value="runtime.runtime_id" :aria-label="runtimeLabel(runtime)" class="sr-only"
+                required @change="changeRuntime"
+              />
+              <span class="runtime-icon"><RuntimePluginIcon :name="runtime.icon" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium text-theme">{{ runtimeLabel(runtime) }}</span>
+                <span class="mt-1 block text-xs text-theme-muted">{{ runtimeDescription(runtime) }}</span>
+              </span>
+              <Check v-if="draft.runtime_id === runtime.runtime_id" :size="16" aria-hidden="true" class="shrink-0 text-theme" />
+            </label>
+          </div>
+        </fieldset>
+        <div v-else-if="selectedRuntime" class="flex items-center gap-3">
+          <span class="runtime-icon"><RuntimePluginIcon :name="selectedRuntime.icon" /></span>
+          <div>
+            <p class="text-sm font-medium text-theme">{{ runtimeLabel(selectedRuntime) }}</p>
+            <p class="text-xs text-theme-muted">{{ label('typeLocked') }}</p>
+          </div>
         </div>
-        <label v-if="draft.runtime_id === 'codex'" class="flex items-center gap-2 text-sm">
-          <input v-model="draft.allow_subscription" type="checkbox" />
-          {{ label('allowSubscription') }}
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="draft.enabled" type="checkbox" />
-          {{ label('enabled') }}
-        </label>
-        <p v-if="saveError" role="alert" class="text-sm text-danger">{{ saveError }}</p>
+
+        <template v-if="selectedRuntime">
+          <BaseInput
+            v-model="draft.name" :label="label('name')" :placeholder="runtimeLabel(selectedRuntime)"
+            :error="saveError === 'nameExists' ? label(saveError) : ''"
+            :disabled="saving" required maxlength="120" @update:model-value="saveError = ''"
+          />
+
+          <BaseSelect
+            v-model="draft.default_model_ref"
+            :label="label('defaultModel')"
+            :help="label('defaultModelHint')"
+            :disabled="saving || loadingModels || modelsError"
+          >
+            <option value="">{{ t('lensAdmin.assistantRuntime.defaultModel') }}</option>
+            <option v-if="draft.default_model_ref && !modelNames.has(draft.default_model_ref)" :value="draft.default_model_ref" disabled>
+              {{ label('modelUnavailable') }}
+            </option>
+            <option v-for="[uuid, name] in modelNames" :key="uuid" :value="uuid">{{ name }}</option>
+          </BaseSelect>
+          <div v-if="modelsError" class="flex flex-wrap items-center gap-2 text-sm" role="alert">
+            {{ t('lensAdmin.assistantRuntime.modelsFailed') }}
+            <BaseButton size="sm" variant="outline" @click="loadModels">{{ t('common.tryAgain') }}</BaseButton>
+          </div>
+
+          <details class="group rounded-lg border border-line">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-theme [&::-webkit-details-marker]:hidden">
+              {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
+              <ChevronDown :size="16" aria-hidden="true" class="shrink-0 text-theme-muted group-open:rotate-180" />
+            </summary>
+            <div class="grid gap-4 border-t border-line-soft p-3">
+              <BaseSelect
+                v-model="draft.lensnode_uuid" :label="label('target')"
+                :help="label(loadingTargets ? 'loadingTargets' : targets.length ? 'targetHint' : 'noTargets')"
+                :disabled="saving || loadingTargets || targetError"
+              >
+                <option value="">{{ label('automatic') }}</option>
+                <option v-if="missingTarget" :value="draft.lensnode_uuid" disabled>
+                  {{ draft.lensnode_name }} · {{ t('lensAdmin.assistantRuntime.unavailable') }}
+                </option>
+                <option v-for="node in targets" :key="node.uuid" :value="node.uuid">{{ node.name }}</option>
+              </BaseSelect>
+              <div v-if="targetError" class="flex flex-wrap items-center gap-2 text-sm" role="alert">
+                {{ label('targetsFailed') }}
+                <BaseButton size="sm" variant="outline" @click="loadTargets">{{ t('common.tryAgain') }}</BaseButton>
+              </div>
+              <label v-if="allowsSubscription" class="flex cursor-pointer items-start gap-2 text-sm text-theme">
+                <BaseCheckbox v-model="draft.allow_subscription" :disabled="saving" />
+                <span>
+                  {{ label('allowSubscription') }}
+                  <span class="mt-1 block text-xs text-theme-muted">{{ label('subscriptionHint') }}</span>
+                </span>
+              </label>
+              <label v-if="draft.uuid" class="flex cursor-pointer items-start gap-2 text-sm text-theme">
+                <BaseCheckbox v-model="draft.enabled" :disabled="saving" />
+                <span>
+                  {{ label('enabled') }}
+                  <span class="mt-1 block text-xs text-theme-muted">{{ label('enabledHint') }}</span>
+                </span>
+              </label>
+            </div>
+          </details>
+        </template>
+        <p v-if="saveError && saveError !== 'nameExists'" role="alert" class="text-sm text-danger-700">
+          {{ label(saveError) }}
+        </p>
       </form>
       <template #footer>
-        <BaseButton variant="outline" :disabled="saving" @click="close">{{ t('common.cancel') }}</BaseButton>
-        <BaseButton
-          type="submit"
-          form="runtime-connection-form"
-          :loading="saving"
-          :disabled="readonly || !draft?.name.trim() || loadingTargets"
-        >
-          {{ t('common.save') }}
-        </BaseButton>
+        <div class="flex flex-wrap justify-end gap-2">
+          <BaseButton variant="outline" :disabled="saving" @click="close">{{ t('common.cancel') }}</BaseButton>
+          <BaseButton type="submit" form="runtime-connection-form" :loading="saving" :disabled="!canSave">
+            {{ draft?.uuid ? t('common.save') : label('create') }}
+          </BaseButton>
+        </div>
       </template>
     </BaseModal>
   </section>
 </template>
 
 <script setup>
+import { Check, ChevronDown, Plus } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { listRuntimeConnections, listRuntimeConnectionTargets, saveRuntimeConnection } from '@/api/lens'
+import { listRuntimeCatalog, listRuntimeConnectionModels, listRuntimeConnections, listRuntimeConnectionTargets, saveRuntimeConnection } from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseCheckbox from '@/components/ui/BaseCheckbox.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseModal from '@/components/ui/BaseModal.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import RuntimePluginIcon from '@/components/ui/RuntimePluginIcon.vue'
+import { useRuntimeLabels } from '@/composables/useRuntimeLabels'
+import { useToast } from '@/composables/useToast'
 import { readApiErrorDetail } from '@/utils/api'
+
+import ListResultState from './components/ListResultState.vue'
+import { formatLLMConfigLabel } from './adminHelpers'
 
 const props = defineProps({ readonly: Boolean })
 const { t } = useI18n()
-const label = (key) => t(`lensAdmin.runtimeConnections.${key}`)
-const runtimeNames = { 'deep-agents': 'Deep Agents', codex: 'Codex ACP' }
+const { showSuccess } = useToast()
+const { runtimeLabel, runtimeDescription, connectionLabel } = useRuntimeLabels()
+const label = (key, params = {}) => t(`lensAdmin.runtimeConnections.${key}`, params)
+const runtimes = ref([])
 const rows = ref([])
+const runtimeFilter = ref('')
 const targets = ref([])
+const modelNames = ref(new Map())
 const draft = ref(null)
 const loading = ref(true)
 const loadingTargets = ref(false)
+const loadingModels = ref(false)
 const saving = ref(false)
 const loadError = ref(false)
 const targetError = ref(false)
+const modelsError = ref(false)
 const saveError = ref('')
-const missingTarget = computed(
-  () => draft.value?.lensnode_uuid && !targets.value.some(({ uuid }) => uuid === draft.value.lensnode_uuid)
-)
+let targetRequest = 0
+
+const selectedRuntime = computed(() => runtimes.value.find(({ runtime_id }) => runtime_id === draft.value?.runtime_id))
+const allowsSubscription = computed(() => selectedRuntime.value?.model_modes?.includes('instance_managed'))
+const filteredRows = computed(() => rows.value.filter((row) => !runtimeFilter.value || row.runtime_id === runtimeFilter.value))
+const missingTarget = computed(() => !loadingTargets.value && draft.value?.lensnode_uuid &&
+  !targets.value.some(({ uuid }) => uuid === draft.value.lensnode_uuid))
+const canSave = computed(() => !props.readonly && !saving.value && selectedRuntime.value && Boolean(draft.value?.name.trim()))
 
 async function load() {
   loading.value = true
   loadError.value = false
   try {
-    rows.value = await listRuntimeConnections()
+    const [connections, catalog] = await Promise.all([listRuntimeConnections(), listRuntimeCatalog()])
+    rows.value = [...connections].sort((a, b) => Number(b.built_in) - Number(a.built_in) || a.name.localeCompare(b.name))
+    runtimes.value = catalog
   } catch {
     loadError.value = true
   } finally {
@@ -130,51 +237,130 @@ async function load() {
 }
 
 async function loadTargets() {
-  if (loadingTargets.value) return
-  loadingTargets.value = true
+  const request = ++targetRequest
+  targets.value = []
   targetError.value = false
+  const id = draft.value?.runtime_id
+  loadingTargets.value = Boolean(id)
+  if (!id) return
   try {
-    targets.value = await listRuntimeConnectionTargets()
+    const result = await listRuntimeConnectionTargets(id)
+    if (request === targetRequest) targets.value = result
   } catch {
-    targetError.value = true
+    if (request === targetRequest) targetError.value = true
   } finally {
-    loadingTargets.value = false
+    if (request === targetRequest) loadingTargets.value = false
   }
+}
+
+async function loadModels() {
+  loadingModels.value = true
+  modelsError.value = false
+  try {
+    const models = await listRuntimeConnectionModels()
+    modelNames.value = new Map(models.map((model) => [model.uuid, formatLLMConfigLabel(model)]))
+  } catch {
+    modelsError.value = true
+  } finally {
+    loadingModels.value = false
+  }
+}
+
+function changeRuntime() {
+  draft.value.lensnode_uuid = ''
+  draft.value.allow_subscription = false
+  saveError.value = ''
+  loadTargets()
 }
 
 function open(row) {
   if (props.readonly) return
-  draft.value = row ? { ...row, lensnode_uuid: row.lensnode_uuid || '' } : {
-    name: '', runtime_id: 'deep-agents', lensnode_uuid: '', enabled: true, allow_subscription: false
-  }
+  draft.value = row
+    ? { ...row, lensnode_uuid: row.lensnode_uuid || '', default_model_ref: row.default_model_ref || '' }
+    : { name: '', runtime_id: runtimeFilter.value, lensnode_uuid: '', default_model_ref: '', enabled: true, allow_subscription: false }
   saveError.value = ''
   loadTargets()
 }
 
 function close() {
-  if (!saving.value) draft.value = null
+  if (!saving.value) {
+    draft.value = null
+    targetRequest++
+  }
 }
 
 async function save() {
-  if (!draft.value?.name.trim() || saving.value || props.readonly) return
-  const { uuid, name, runtime_id, enabled, allow_subscription, lensnode_uuid } = draft.value
+  if (!canSave.value) return
+  const { uuid, name, runtime_id, enabled, allow_subscription, lensnode_uuid, default_model_ref } = draft.value
   const original = rows.value.find((row) => row.uuid === uuid)
   saving.value = true
   saveError.value = ''
   try {
-    await saveRuntimeConnection(uuid, {
-      name: name.trim(), runtime_id, enabled,
-      allow_subscription: runtime_id === 'codex' && allow_subscription,
+    const saved = await saveRuntimeConnection(uuid, {
+      name: name.trim(),
+      ...(!uuid && { runtime_id }),
+      enabled,
+      allow_subscription: Boolean(allowsSubscription.value && allow_subscription),
+      ...((original?.default_model_ref || '') !== default_model_ref && { default_model_ref: default_model_ref || null }),
       ...((original?.lensnode_uuid || '') !== lensnode_uuid && { lensnode_uuid: lensnode_uuid || null })
     })
+    if (runtimeFilter.value && runtimeFilter.value !== saved.runtime_id) runtimeFilter.value = saved.runtime_id
     draft.value = null
+    showSuccess(label(uuid ? 'updated' : 'created'))
     await load()
   } catch (error) {
-    saveError.value = readApiErrorDetail(error) || label('saveFailed')
+    const detail = readApiErrorDetail(error)
+    saveError.value = {
+      RUNTIME_CONNECTION_NAME_EXISTS: 'nameExists',
+      RUNTIME_MODEL_UNAVAILABLE: 'modelUnavailable',
+      RUNTIME_TARGET_UNAVAILABLE: 'targetUnavailable'
+    }[detail] || 'saveFailed'
   } finally {
     saving.value = false
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadModels()
+})
 </script>
+
+<style scoped>
+.runtime-row {
+  @apply grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_10rem];
+}
+
+.runtime-icon {
+  @apply grid size-9 shrink-0 place-items-center rounded-lg bg-surface-hover text-theme-secondary;
+}
+
+.runtime-tag {
+  @apply rounded border border-line px-1.5 py-0.5 text-xs text-theme-muted;
+}
+
+.runtime-status {
+  @apply inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-theme-muted;
+}
+
+.runtime-status::before {
+  @apply size-1.5 rounded-full bg-current;
+  content: '';
+}
+
+.runtime-status[data-enabled='true']::before {
+  @apply text-success-600;
+}
+
+.runtime-option {
+  @apply flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3 transition-colors hover:bg-surface-hover;
+}
+
+.runtime-option:has(:checked) {
+  @apply border-primary-500 bg-surface-hover;
+}
+
+.runtime-option:has(:focus-visible) {
+  @apply ring-2 ring-primary-500;
+}
+</style>

@@ -102,11 +102,25 @@ export async function listAssistantRuntimeConnections() {
 const runtimeConnectionsPath = '/lens/admin/runtime-connections/'
 
 export async function listRuntimeConnections() {
-  return unwrapList(unwrapResponse(await api.get(runtimeConnectionsPath)))
+  return collectPaginatedResults(async (page) =>
+    unwrapResponse(await api.get(runtimeConnectionsPath, {
+      params: { include_builtin: true, page_size: 100, page }
+    }))
+  )
 }
 
-export async function listRuntimeConnectionTargets() {
-  return unwrapResponse(await api.get(`${runtimeConnectionsPath}targets/`))
+export async function listRuntimeCatalog() {
+  return unwrapList(unwrapResponse(await api.get(`${runtimeConnectionsPath}catalog/`)))
+}
+
+export async function listRuntimeConnectionTargets(runtimeId) {
+  return unwrapResponse(await api.get(`${runtimeConnectionsPath}targets/`, {
+    params: { runtime_id: runtimeId }
+  }))
+}
+
+export async function listRuntimeConnectionModels() {
+  return unwrapList(unwrapResponse(await api.get(`${runtimeConnectionsPath}models/`)))
 }
 
 export async function saveRuntimeConnection(uuid, payload) {
@@ -471,6 +485,11 @@ export async function listSessionHistory(assistantSlug = '', options = {}) {
 
 export async function getSession(uuid) {
   const response = await api.get(`/lens/sessions/${uuid}/`)
+  return unwrapResponse(response)
+}
+
+export async function getSessionModelOptions(uuid) {
+  const response = await api.get(`/lens/sessions/${uuid}/model-options/`)
   return unwrapResponse(response)
 }
 

@@ -22,6 +22,7 @@ from lens.models import (
     Session,
 )
 from lens.services import create_execution_run, finish_lensnode_run
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -45,7 +46,7 @@ class AlertEvaluationTests(TestCase):
             email="alert-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

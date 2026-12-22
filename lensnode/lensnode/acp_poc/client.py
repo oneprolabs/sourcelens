@@ -4,12 +4,14 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import signal
 
 from .diagnostics import ACPFailure
 
 STOP_REASONS = frozenset({"end_turn", "max_tokens", "max_turn_requests", "refusal", "cancelled"})
 CHATGPT_AUTH_TIMEOUT = 12
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/+-]{0,119}")
 
 
 class ACPSubscriptionAuthRequired(ACPFailure):
@@ -52,10 +54,28 @@ def _permission_result(params):
     return {"outcome": {"outcome": "cancelled"}}
 
 
+def _model_config(session):
+    """Read Codex's ACP model configuration without retaining account metadata."""
+
+    option = next((
+        item for item in session.get("configOptions") or []
+        if isinstance(item, dict) and item.get("category") == "model" and item.get("type") == "select"
+    ), {})
+    choices = {}
+    for item in (option.get("options") or [])[:100]:
+        if not isinstance(item, dict):
+            continue
+        value = item.get("value")
+        if isinstance(value, str) and MODEL_ID.fullmatch(value):
+            name = item.get("name")
+            choices[value] = name[:120] if isinstance(name, str) and name and name.isprintable() else value
+    return option, choices
+
+
 async def ask(
     command, workspace, question, env, emit, *, timeout=120, instruction=None,
     additional_directories=(), mcp_servers=(),
-    require_chatgpt=False, auth_only=False,
+    require_chatgpt=False, list_models=False, model_id="",
 ):
     """Run one text prompt, returning only the selected session's assistant output."""
     try:
@@ -127,7 +147,7 @@ async def ask(
                 if "error" in frame:
                     error = frame["error"]
                     code = error.get("code") if isinstance(error, dict) else None
-                    if require_chatgpt and code == -32000:
+                    if require_chatgpt and code == -32000 and method != "session/set_config_option":
                         raise ACPSubscriptionAuthRequired()
                     code = code if type(code) is int and -(2**31) <= code < 2**31 else None
                     raise ACPFailure(
@@ -152,8 +172,6 @@ async def ask(
                     raise ACPSubscriptionAuthRequired() from exc
                 if not auth_status:
                     raise ACPSubscriptionAuthRequired()
-                if auth_only:
-                    return True
             session_params = {"cwd": str(workspace), "mcpServers": list(mcp_servers or ())}
             additional = [str(path) for path in (additional_directories or ()) if str(path)]
             if additional:
@@ -162,8 +180,26 @@ async def ask(
             if require_chatgpt and not auth_status:
                 raise ACPSubscriptionAuthRequired()
             session_id = session["sessionId"]
+            prompt_id = 3
+            if require_chatgpt and (list_models or model_id):
+                option, choices = _model_config(session)
+                if list_models:
+                    current = option.get("currentValue")
+                    return {
+                        "models": [{"id": key, "name": name} for key, name in choices.items()],
+                        "default_model_id": current if isinstance(current, str) and current in choices else "",
+                    }
+                if model_id not in choices or not isinstance(option.get("id"), str):
+                    raise ACPFailure("adapter_rpc", "model_unavailable", "The selected Codex model is unavailable")
+                if option.get("currentValue") != model_id:
+                    selected = await request(
+                        3, "session/set_config_option", sessionId=session_id, configId=option["id"], value=model_id,
+                    )
+                    if _model_config(selected)[0].get("currentValue") != model_id:
+                        raise ACPFailure("adapter_rpc", "model_unavailable", "Codex did not select the requested model")
+                    prompt_id = 4
             result = await request(
-                3,
+                prompt_id,
                 "session/prompt",
                 sessionId=session_id,
                 prompt=[

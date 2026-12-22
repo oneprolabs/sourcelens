@@ -19,6 +19,12 @@ class ACPSubscriptionUnavailable(RuntimeError):
     code = "ACP_SUBSCRIPTION_UNAVAILABLE"
 
 
+class ACPSubscriptionModelUnavailable(ACPSubscriptionUnavailable):
+    """Report that the authorized account could not use the selected model."""
+
+    code = "ACP_SUBSCRIPTION_MODEL_UNAVAILABLE"
+
+
 def dedicated_subscription_node(config):
     """Refuse other jobs even if provisioning is incomplete."""
 
@@ -44,9 +50,10 @@ def subscription_home(config):
 
 
 def subscription_env(home, private_home):
-    """Pass only Codex's personal login and bounded session configuration."""
+    """Pass the personal login, bounded session configuration, and HTTPS proxy settings."""
 
     return {
+        **{key: os.environ[key] for key in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy") if os.getenv(key)},
         "HOME": str(home),
         "CODEX_HOME": str(private_home),
         "XDG_CONFIG_HOME": str(home),
@@ -77,19 +84,20 @@ async def probe_subscription(config):
 
     home = subscription_home(config)
     status = "unavailable"
+    catalog = {}
     if home:
         with tempfile.TemporaryDirectory(prefix="sourcelens-subscription-probe-") as scope:
             try:
-                await ask(
+                catalog = await ask(
                     [config.acp_agent_path], scope, "", subscription_env(scope, home), lambda _: None,
-                    timeout=16, require_chatgpt=True, auth_only=True,
+                    timeout=25, require_chatgpt=True, list_models=True,
                 )
                 status = "authorized"
             except ACPSubscriptionAuthRequired:
                 status = "login_required"
             except ACPFailure:
                 pass
-    return {"authorization_id": config.acp_subscription_id, "status": status}
+    return {"authorization_id": config.acp_subscription_id, "status": status, **catalog}
 
 
 async def answer_subscription(config, command, *, emit_output, on_activity):
@@ -119,10 +127,13 @@ async def answer_subscription(config, command, *, emit_output, on_activity):
                 instruction="Answer the user conversationally using the text provided.",
                 timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
                 require_chatgpt=True,
+                model_id=command["agent_runtime"].get("subscription_model_id", ""),
             )
         except ACPSubscriptionAuthRequired:
             raise
         except ACPFailure as exc:
             log_failure(command.get("run_uuid"), exc.stage, exc.reason, **exc.details)
+            if exc.reason == "model_unavailable" or exc.details.get("rpc_method") == "session/set_config_option":
+                raise ACPSubscriptionModelUnavailable("The selected Codex model is unavailable") from exc
             raise ACPSubscriptionUnavailable("The personal Codex request did not complete") from exc
     return {"answer": answer, "samples": [], "citations": [], "token_usage": {}, "stop_reason": "end_turn"}

@@ -9,6 +9,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.engine.batch import (
     advance_evaluation_run,
     create_evaluation_run,
@@ -36,7 +37,7 @@ class EvaluationPauseTests(TestCase):
     def setUp(self):
         GlobalSetting.objects.create(key="evaluation.execution_pool", value="evaluation")
         self.user = User.objects.create_user(username="pause-operator", is_staff=True)
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Evaluation node",
             pool=LensNode.Pool.EVALUATION,
             status=LensNode.Status.ONLINE,

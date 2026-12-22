@@ -63,6 +63,7 @@ EXPECTED_MODELS = {
     "ProtectedRunPreprocessing",
     "ProtectedRunStart",
     "Run",
+    "RuntimeConnection",
     "RunDiagnostic",
     "RunDiagnosticEvidence",
     "RunDiagnosticTurn",

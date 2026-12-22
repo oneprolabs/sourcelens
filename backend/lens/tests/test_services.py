@@ -64,6 +64,10 @@ from lens.runtime_events import (
     sanitize_termination_detail,
 )
 from lens.serializers import DataSourceSerializer, MessageSerializer, RunExecutionSerializer, RunSerializer
+from lens.runtime_capabilities import SNAPSHOT_KEY, runtime_requirement
+from lens.runtime_catalog import CODEX_CONNECTION
+from lens.tests.runtime_fixtures import runtime_contract, runtime_node
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.services import (
     AssistantNotRunnableError,
     LensNodeDispatchError,
@@ -267,7 +271,7 @@ class LensServiceTests(TransactionTestCase):
                 self.assertIs(run.execution.runtime_snapshot["deep_thinking"], enabled)
                 self.assertEqual(run.execution.token_budget_max_tokens, 0)
                 self.assertEqual(run.execution.token_budget_final_reserve_tokens, 0)
-                create_run_execution_snapshot(run, deep_thinking=not enabled)
+                create_run_execution_snapshot(run, agent_runtime=runtime_contract(run), deep_thinking=not enabled)
                 dispatch_run_to_lensnode(run, "Analyze the evidence")
                 payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
                 self.assertIs(payload["deep_thinking"], enabled)
@@ -282,7 +286,7 @@ class LensServiceTests(TransactionTestCase):
             email="lens-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -349,7 +353,7 @@ class LensServiceTests(TransactionTestCase):
                 )
                 self.assistant.refresh_from_db()
                 self.assertEqual(self.assistant.agent_rounds, "flash")
-                create_run_execution_snapshot(run, agent_rounds="balanced")
+                create_run_execution_snapshot(run, agent_runtime=runtime_contract(run), agent_rounds="balanced")
                 run.execution.refresh_from_db()
                 self.assertEqual(run.execution.agent_rounds, rounds)
                 dispatch_run_to_lensnode(run, "Analyze this request")
@@ -381,7 +385,7 @@ class LensServiceTests(TransactionTestCase):
         run = create_execution_run(
             session=self.session, question="Probe", enqueue=False
         )
-        create_run_execution_snapshot(run, agent_rounds="balanced")
+        create_run_execution_snapshot(run, agent_runtime=runtime_contract(run), agent_rounds="balanced")
 
         with self.assertRaises(LensNodeDispatchError) as ctx:
             dispatch_run_to_lensnode(run, "Probe")
@@ -481,14 +485,18 @@ class LensServiceTests(TransactionTestCase):
             lensnode=None,
             selected_task="knowledge_qa",
         )
-        idle = LensNode.objects.create(
+        idle = runtime_node(
             name="Idle LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
             tasks=[{"name": "knowledge_qa"}],
         )
 
-        selected = select_execution_lensnode(unbound)
+        selected = select_execution_lensnode(
+                unbound, agent_runtime=runtime_requirement(
+                    unbound.capability, runtime_id=unbound.runtime_id, profile="interactive",
+                ),
+            )
 
         self.assertEqual(selected, idle)
         self.assertEqual(busy_run.lensnode, self.lensnode)
@@ -496,7 +504,7 @@ class LensServiceTests(TransactionTestCase):
     def test_bound_datasource_pins_execution_to_its_lensnode(self):
         """An auto-scheduled Assistant runs where its datasource lives."""
 
-        other = LensNode.objects.create(
+        other = runtime_node(
             name="Datasource LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -521,7 +529,11 @@ class LensServiceTests(TransactionTestCase):
             mount_name="ds_team_uploads",
         )
 
-        selected = select_execution_lensnode(unbound)
+        selected = select_execution_lensnode(
+                unbound, agent_runtime=runtime_requirement(
+                    unbound.capability, runtime_id=unbound.runtime_id, profile="interactive",
+                ),
+            )
 
         self.assertEqual(selected, other)
 
@@ -547,12 +559,16 @@ class LensServiceTests(TransactionTestCase):
         )
 
         with self.assertRaises(LensNodeDispatchError):
-            select_execution_lensnode(unbound)
+            select_execution_lensnode(
+                unbound, agent_runtime=runtime_requirement(
+                    unbound.capability, runtime_id=unbound.runtime_id, profile="interactive",
+                ),
+            )
 
     def test_delegated_run_uses_selected_assistant_lensnode(self):
         self.session.routing_mode = Session.RoutingMode.SMART
         self.session.save(update_fields=["routing_mode"])
-        child_node = LensNode.objects.create(
+        child_node = runtime_node(
             name="Remote LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -598,15 +614,15 @@ class LensServiceTests(TransactionTestCase):
 
         self.session.routing_mode = Session.RoutingMode.SMART
         self.session.save(update_fields=["routing_mode"])
-        child_node = LensNode.objects.create(
+        child_node = runtime_node(
             name="ACP child node", status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-            tasks=[{"name": "code_analysis"}], labels={"acp_code_qa_v1": True},
+            tasks=[{"name": "code_analysis"}], labels=runtime_labels("fixture-r1", task="code_analysis"),
         )
         child = Assistant.objects.create(
             name="ACP child", slug="acp-child", lensnode=child_node,
             capability=Assistant.Capability.CODE_ANALYSIS,
-            visibility=Assistant.Visibility.PRIVATE, use_acp=True, agent_model_ref=uuid4(),
+            visibility=Assistant.Visibility.PRIVATE, runtime_connection_id=CODEX_CONNECTION, agent_model_ref=uuid4(),
         )
         AssistantAccess.objects.create(assistant=child, user=self.user)
         self.session.allowed_assistant_uuids = [str(child.uuid)]
@@ -621,17 +637,17 @@ class LensServiceTests(TransactionTestCase):
 
         child_node.labels = {}
         child_node.save(update_fields=["labels"])
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
             create_delegated_run(parent, child.uuid, "Analyze", delegation_key="acp-unavailable")
-        child_node.labels = {"acp_code_qa_v1": True}
+        child_node.labels = runtime_labels("fixture-r1", task="code_analysis")
         child_node.save(update_fields=["labels"])
         delegated = create_delegated_run(parent, child.uuid, "Analyze", delegation_key="acp-child")
 
         self.assertEqual(delegated.lensnode, child_node)
-        self.assertIs(delegated.execution.runtime_snapshot.get("use_acp"), True)
+        self.assertEqual(delegated.execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "codex")
         dispatch_run_to_lensnode(delegated, "Analyze")
         payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
-        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertEqual(payload["parent_run_uuid"], str(parent.uuid))
 
     @patch("lens.services._publish_lensnode_message")
@@ -645,13 +661,13 @@ class LensServiceTests(TransactionTestCase):
         self.session.tenant = tenant
         self.session.save(update_fields=["tenant"])
         self.lensnode.tasks = [{"name": "code_analysis"}]
-        self.lensnode.labels = {"acp_automation_v1": True}
+        self.lensnode.labels = runtime_labels("fixture-r1", task="code_analysis")
         self.lensnode.save(update_fields=["tasks", "labels"])
         self.assistant.tenant = tenant
         self.assistant.visibility = Assistant.Visibility.PUBLIC
         self.assistant.capability = Assistant.Capability.CODE_ANALYSIS
-        self.assistant.use_acp = True
-        self.assistant.save(update_fields=["tenant", "visibility", "capability", "use_acp"])
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
+        self.assistant.save(update_fields=["tenant", "visibility", "capability", "runtime_connection"])
         model = LLMConfig.objects.create(
             scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "chat"},
         )
@@ -661,7 +677,7 @@ class LensServiceTests(TransactionTestCase):
         self.assertEqual(run.execution.runtime_snapshot["model_refs"]["agent"], str(model.uuid))
         dispatch_run_to_lensnode(run, "Analyze")
         payload = publish.call_args.args[2]["payload"]
-        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertEqual(payload["agent_model_ref"], str(model.uuid))
 
     @patch("lens.services.async_to_sync")
@@ -669,20 +685,20 @@ class LensServiceTests(TransactionTestCase):
     def test_acp_general_chat_keeps_bound_mcp(self, get_channel_layer, mock_async_to_sync):
         """ACP dispatch retains authorized MCP servers for every assistant."""
         self.lensnode.tasks = [{"name": "general_chat"}]
-        self.lensnode.labels = {"acp_general_chat_v1": True}
+        self.lensnode.labels = runtime_labels("fixture-r1")
         self.lensnode.save(update_fields=["tasks", "labels"])
         self.assistant.visibility = Assistant.Visibility.PRIVATE
         self.assistant.capability = Assistant.Capability.GENERAL_CHAT
-        self.assistant.use_acp = True
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
         self.assistant.agent_model_ref = uuid4()
-        self.assistant.save(update_fields=["visibility", "capability", "use_acp", "agent_model_ref"])
+        self.assistant.save(update_fields=["visibility", "capability", "runtime_connection", "agent_model_ref"])
         run = create_execution_run(session=self.session, question="Summarize", enqueue=False)
         run.execution.loaded_mcps = [{"mcp_name": "bound"}]
         run.execution.save(update_fields=["loaded_mcps"])
 
         dispatch_run_to_lensnode(run, "Summarize")
         payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
-        self.assertIs(payload["use_acp"], True)
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "bound")
 
     def test_delegated_attempts_share_one_logical_retry_chain(self):
@@ -3560,7 +3576,7 @@ class LensServiceTests(TransactionTestCase):
             question="Use the connector",
             enqueue=False,
         )
-        execution = create_run_execution_snapshot(run)
+        execution = create_run_execution_snapshot(run, agent_runtime=runtime_contract(run))
         execution.loaded_mcps = [
             {
                 "mcp_uuid": "mcp-1",

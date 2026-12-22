@@ -178,10 +178,12 @@
   },
   "lensNodeErrors": {
     "acpUnavailable": "The execution environment for this assistant is unavailable. Ask your administrator to check its runtime settings.",
+    "runtimeUnavailable": "No available LensNode supports the runtime required by this run.",
     "runtimeConnectionUnavailable": "This runtime connection is disabled or its LensNode is unavailable. Ask an administrator to check the connection.",
     "acpFailed": "The assistant could not finish this answer. Try again or contact your administrator.",
     "acpAttachmentsUnsupported": "This assistant's execution mode supports text only. Remove any documents or images and try again.",
     "acpSubscriptionUnavailable": "Connect and authorize your personal LensNode, or switch to the platform gateway for a new request.",
+    "acpSubscriptionModelUnavailable": "The selected Codex subscription model is unavailable. Choose another model in advanced settings and start a new request.",
     "acpSubscriptionScope": "Personal subscriptions support only your own private text chat.",
     "acpSubscriptionLoginRequired": "Sign in to Codex with ChatGPT on your personal LensNode, then retry.",
     "acpModelRequired": "This assistant needs a conversation model. Contact your administrator.",
@@ -600,6 +602,10 @@
         "source": "Source"
       },
       "questionPlaceholder": "Ask anything",
+      "conversationModel": "Model for this conversation",
+      "followRuntimeModel": "Follow runtime default",
+      "conversationModelUpdated": "Conversation model updated",
+      "conversationModelUpdateFailed": "Could not update the conversation model",
       "startTitle": "What would you like to learn today?",
       "startDescription": "Ask {assistant} a question and explore the answer and its sources.",
       "suggestions": {

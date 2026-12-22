@@ -93,6 +93,7 @@ from lens.views.assistants import AssistantViewSet
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -358,7 +359,7 @@ class LensApiTests(TestCase):
         )
         Profile.objects.update_or_create(user=self.user, defaults={"platform_role": "super_admin"})
         self.client.force_authenticate(self.user)
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -3673,7 +3674,7 @@ class LensApiTests(TestCase):
         token = "dev-lensnode-token"
         self.lensnode.auth_token_hash = hash_lensnode_token(token)
         self.lensnode.save(update_fields=["auth_token_hash", "updated_at"])
-        remote_node = LensNode.objects.create(
+        remote_node = runtime_node(
             name="Remote LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -4006,7 +4007,7 @@ class LensApiTests(TestCase):
         from lens.services import create_execution_run
 
         token = "other-lensnode-token"
-        LensNode.objects.create(
+        runtime_node(
             name="Other LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -4994,7 +4995,7 @@ class LensApiTests(TestCase):
     def test_lensnode_list_exposes_run_workload(self):
         from lens.models import RunTraceEvent
 
-        LensNode.objects.create(
+        runtime_node(
             name="Draining LensNode",
             status=LensNode.Status.DRAINING,
         )
@@ -8263,7 +8264,7 @@ class AssistantAccessTests(TestCase):
     """Visibility + group/user authorization for assistants and QA."""
 
     def setUp(self):
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -8510,7 +8511,7 @@ class AdminAccessSubjectTests(TestCase):
     """Admin user/group insights and stable history filters."""
 
     def setUp(self):
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Access detail node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -8660,7 +8661,7 @@ class AssistantArchiveConcurrencyTests(TransactionTestCase):
     """Serialize assistant archival with creation of new work."""
 
     def setUp(self):
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Archive Race Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

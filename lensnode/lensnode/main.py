@@ -17,9 +17,7 @@ from urllib.parse import urlencode
 import httpx
 from websockets.asyncio.client import connect
 
-from .acp_runtime import acp_runtime_available
 from .acp_subscription import SUBSCRIPTION_LABEL, dedicated_subscription_node, probe_subscription
-from .agent_runtime.testplanit_automation import testplanit_automation_available
 from .checkpoint import (
     checkpoint_enabled,
     checkpoint_ttl_hours,
@@ -2777,7 +2775,6 @@ class LensNodeClient:
         active_datasource_operations = self._reported_active_datasource_operations()
         checkpoint_resume_ready = not personal and self._checkpoint_resume_available()
         workspace_id = self._workspace_identity()
-        acp_available = not personal and acp_runtime_available(self.config)
         subscription_status = await probe_subscription(self.config) if personal else None
         await self.websocket.send(
             json.dumps(
@@ -2807,10 +2804,7 @@ class LensNodeClient:
                             ),
                         ),
                         "run_document_attachments": True,
-                        "acp_code_qa_v1": acp_available,
-                        "acp_general_chat_v1": acp_available,
-                        "acp_automation_v1": acp_available,
-                        "agent_runtimes_v1": describe_runtimes(self.config),
+                        "agent_runtimes_v2": describe_runtimes(self.config),
                         **({SUBSCRIPTION_LABEL: subscription_status} if personal else {}),
                         "session_datasource_download_v1": not personal,
                         "health_probe_v1": True,
@@ -2819,7 +2813,6 @@ class LensNodeClient:
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
                         "tenant_storage_v1": True,
                         "chatgpt_read_only_v1": not personal,
-                        "testplanit_automation_v1": not personal and testplanit_automation_available(),
                     },
                 },
                 ensure_ascii=False,

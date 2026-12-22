@@ -272,7 +272,7 @@ class AutomationTaskTests(TestCase):
 
     def test_instruction_optimization_accepts_bound_skills_without_acp(self):
         self.configure_optimizer_model(self.a)
-        self.assertFalse(self.assistant.use_acp)
+        self.assertEqual(self.assistant.runtime_id, "deep-agents")
         skill = Skill.objects.create(
             tenant=self.a, name="Test quality", definition={"instructions": "Summarize QA results."}
         )

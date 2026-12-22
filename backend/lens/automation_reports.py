@@ -19,6 +19,8 @@ from django.utils.html import escape
 
 from .automation import project_execution
 from .models import Assistant, AutomationExecution, AutomationReport, AutomationTask, Run
+from .runtime_capabilities import SNAPSHOT_KEY
+from .runtime_catalog import TESTPLANIT
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +266,8 @@ def finalize_execution(execution_id):
             if file.file.storage.exists(file.file.name)
         ]
     snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) if trusted else {}
-    if status == AutomationExecution.Status.COMPLETED and (snapshot or {}).get("testplanit_automation_v1") is True:
+    runtime_id = ((snapshot or {}).get(SNAPSHOT_KEY) or {}).get("runtime_id")
+    if status == AutomationExecution.Status.COMPLETED and runtime_id == TESTPLANIT:
         names = {file.filename for file in files}
         if not {"00-testplanit-dashboard.html", "daily-report-manifest.json"} <= names or len(names) < 3:
             files = []

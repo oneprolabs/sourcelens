@@ -37,12 +37,9 @@ def evaluation_node_capacity(node):
 
 
 def evaluation_candidate_nodes(
-    assistant=None, *, tenant_id=None, require_acp=None, agent_runtime=None, connection_node_uuid=None,
+    assistant=None, *, tenant_id=None, agent_runtime=None, connection_node_uuid=None,
 ):
     """Return online candidates from the configured pool without cross-pool fallback."""
-
-    if require_acp is None:
-        require_acp = assistant is not None and bool(assistant.use_acp)
 
     pool = evaluation_execution_pool()
     online = LensNode.objects.filter(
@@ -55,27 +52,20 @@ def evaluation_candidate_nodes(
     online = nodes_available_to_tenant(tenant_id, online)
     if connection_node_uuid:
         online = online.filter(uuid=connection_node_uuid)
-    if require_acp and agent_runtime is None:
-        from lens.services import acp_runtime_label_filter
-
-        online = online.filter(acp_runtime_label_filter())
     if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id and agent_runtime is None:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []
     if assistant is not None and pool == LensNode.Pool.DEFAULT:
-        from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
+        from lens.services import _compatible_execution_lensnodes
 
         return [
             node
             for node in _compatible_execution_lensnodes(
                 assistant, run_source=Run.Source.USER, tenant_id=tenant_id, connection_node_uuid=connection_node_uuid,
+                agent_runtime=agent_runtime,
             )
             if node.pool == pool
             and (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
-            and (
-                bool(match_runtime(node, agent_runtime)) if agent_runtime is not None
-                else not require_acp or supports_acp_runtime(node, assistant.capability)
-            )
         ]
     if assistant is not None:
         from lens.services import _bound_datasource_lensnode_ids
@@ -110,14 +100,14 @@ def select_evaluation_lensnode():
 
 
 def destination_nodes_with_capacity(
-    assistant, *, tenant_id=None, require_acp=None, agent_runtime=None, connection_node_uuid=None,
+    assistant, *, tenant_id=None, agent_runtime=None, connection_node_uuid=None,
 ):
     """Return candidate nodes with capacity, drained and sorted for dispatch."""
 
     available = [
         node
         for node in evaluation_candidate_nodes(
-            assistant, tenant_id=tenant_id, require_acp=require_acp, agent_runtime=agent_runtime,
+            assistant, tenant_id=tenant_id, agent_runtime=agent_runtime,
             connection_node_uuid=connection_node_uuid,
         )
         if evaluation_node_capacity(node) > 0

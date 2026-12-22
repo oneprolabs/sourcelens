@@ -20,6 +20,8 @@ from .evaluation.models import (
     EvaluationRun,
 )
 
+from .runtime_catalog import DEFAULT_CONNECTION
+
 
 class TimestampedUUIDModel(models.Model):
     """Abstract model with a public UUID and timestamps."""
@@ -267,13 +269,12 @@ class AssistantQuerySet(models.QuerySet):
 class RuntimeConnection(TimestampedUUIDModel):
     """Tenant configuration for a runtime installed on trusted LensNodes."""
 
-    class Runtime(models.TextChoices):
-        DEEP_AGENTS = "deep-agents", "Deep Agents"
-        CODEX = "codex", "Codex ACP"
-
-    tenant = models.ForeignKey("accounts.Tenant", on_delete=models.CASCADE, related_name="runtime_connections")
+    tenant = models.ForeignKey(
+        "accounts.Tenant", on_delete=models.CASCADE, related_name="runtime_connections", null=True, blank=True,
+    )
     name = models.CharField(max_length=120)
-    runtime_id = models.CharField(max_length=32, choices=Runtime.choices)
+    runtime_id = models.CharField(max_length=32)
+    default_model_ref = models.UUIDField(null=True, blank=True)
     lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT, null=True, blank=True)
     allow_subscription = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
@@ -384,11 +385,11 @@ class Assistant(TimestampedUUIDModel):
     decision_gates = models.JSONField(default=dict, blank=True)
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
-    use_acp = models.BooleanField(default=False, db_default=False)
     runtime_connection = models.ForeignKey(
-        RuntimeConnection, to_field="uuid", on_delete=models.RESTRICT, null=True, blank=True, related_name="assistants",
+        RuntimeConnection, to_field="uuid", on_delete=models.RESTRICT, default=DEFAULT_CONNECTION, related_name="assistants",
     )
     runtime_model_mode = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,
@@ -421,6 +422,12 @@ class Assistant(TimestampedUUIDModel):
             ),
         ]
         ordering = ["name"]
+
+    @property
+    def runtime_id(self):
+        """Get the engine from the selected connection."""
+
+        return self.runtime_connection.runtime_id
 
     def __str__(self):
         return self.name
@@ -484,11 +491,6 @@ class Assistant(TimestampedUUIDModel):
         if not update_fields or routing_fields.intersection(update_fields):
             _refresh_assistant_routing_description(self)
         return result
-
-    @property
-    def can_use_acp(self):
-        """Return whether this assistant can use the ACP runtime."""
-        return True
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""
@@ -1571,6 +1573,8 @@ class Session(TimestampedUUIDModel):
         blank=True,
         db_default=[],
     )
+    model_ref = models.UUIDField(null=True, blank=True)
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True
     )

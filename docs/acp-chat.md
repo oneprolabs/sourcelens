@@ -10,8 +10,10 @@ Select a built-in or configured runtime connection when creating an assistant,
 or change it under
 **Assistant management → Assistant details → Runtime configuration → Execution mode**.
 The creation form starts with Deep Agents. Existing assistants keep their
-saved runtime. The model defaults to the tenant model; choose an override in
-**Advanced settings**. Submitted Runs and evaluation batches keep their
+saved runtime. In a managed connection's **Advanced settings**, choose a default
+gateway model from the tenant's active shared models. An assistant's model
+override takes precedence, followed by the connection default and the tenant
+default. Submitted Runs and evaluation batches keep their
 connection version, fixed target (if any), and model source. Disabling a
 connection blocks new Runs, new batches, and retries.
 
@@ -71,7 +73,11 @@ They keep their runtime and target constraints on retry.
 allows personal subscriptions, the assistant's owner can select **Personal
 subscription** under **Advanced settings → Model source** once their personal
 LensNode reports a ChatGPT login. The connection's platform LensNode applies
-only to gateway Runs. Switch back to restore the platform configuration. The
+only to gateway Runs. The **Codex subscription model** picker contains only
+options reported by the authorized Codex adapter. Select a model or follow
+Codex's default; the Run freezes the resolved model when Codex reports it.
+Switching back restores the platform configuration and retains the separate
+subscription selection. The
 personal option is for private, unshared text chat owned by
 the signed-in tenant member. Attachments, bound tools, evaluation, automation,
 and answer sharing are unavailable in that mode. Codex manages reasoning and
@@ -80,12 +86,9 @@ saved for use when the assistant switches back to the gateway.
 
 To provision a pilot:
 
-1. Upgrade the control plane (including workers) and LensNode to this release
-   and apply migration `lens.0079_acp_subscription`. On the blue/green stack,
-   retire the previous API color before provisioning a subscription. ACP
-   opt-ins must be enabled. Personal nodes always require a versioned runtime
-   report with a release identifier in `LENSNODE_AGENT_VERSION`, even when the
-   separate rollout for versioned platform Runs is paused.
+1. Complete the [runtime v2 cutover](#runtime-contract-upgrade-and-rollback).
+   The personal node must advertise Codex with the instance-managed model
+   mode and a release identifier in `LENSNODE_AGENT_VERSION`.
 2. Register and approve a **new private LensNode** in the member's tenant.
    Use `POST /api/lens/admin/lensnodes/private/` with
    `{"name":"Personal Codex","protected_run_start":true}` to obtain its one-time
@@ -114,34 +117,31 @@ real member, verify a text request using that member's approved login and
 check usage in their ChatGPT account; a successful handshake alone is not a
 billing test. The platform does not meter personal Codex responses.
 
+If the dedicated node needs an outbound HTTPS proxy to reach OpenAI, set
+`HTTPS_PROXY` and `NO_PROXY` for both the login command and the LensNode service.
+Keep the SourceLens control plane and loopback addresses in `NO_PROXY`.
+
 To revoke, run `python manage.py configure_acp_subscription <node-uuid> --revoke`
 to reject queued starts and retries, then stop the dedicated node to end any
 active requests and run `codex logout` in its isolated home. Restart with a new
 authorization UUID whenever the login is reprovisioned. Keep a revoked node
 dedicated; use a separate node for platform gateway work.
 
-## Blue/green deployment and rollback
+## Runtime contract upgrade and rollback
 
-Apply migration `lens.0080_runtime_connections` before using managed runtime
-connections. On the blue/green stack, retire the previous API color before
-binding assistants to managed connections. To allow new ACP opt-ins, run:
+The runtime v2 cutover requires migration `lens.0080_runtime_connections`. It
+converts existing assistant selections to real connections and removes the
+obsolete parallel runtime selector. The control plane and LensNodes require
+v2 contracts for all new Runs.
 
-```sh
-scripts/sourcelensctl.sh enable-acp
-```
+Drain or cancel active Runs and evaluation batches, pause external submissions
+and automation, then stop the old API, worker, scheduler and LensNodes. Back up
+the database and deploy the new API, frontend, worker, scheduler and LensNodes
+together. Confirm required nodes report `agent_runtimes_v2` before reopening
+submissions. The first cutover cannot use a live blue/green switch.
+Historical Runs remain readable; start a new Run or evaluation batch instead
+of retrying or resuming work created before v2.
 
-Before rolling back, run `docker exec sourcelens-api-COLOR python manage.py
-configure_acp pause` on the active color to block new opt-ins and personal
-subscription Runs. If versioned platform Runs were enabled, run
-`python manage.py configure_agent_runtimes pause` there as well. Turn off ACP
-on every assistant, and let all submitted ACP Runs finish or cancel them.
-Switch assistants using managed connections to the built-in Deep Agents
-connection. Drain or cancel active managed connection Runs, and cancel any
-unfinished ACP or managed connection evaluation batches.
-If an archived assistant has ACP enabled, restore it, turn off ACP, then
-archive it again. Run `scripts/sourcelensctl.sh rollback`. It
-checks the shared database before switching traffic and refuses to proceed if
-ACP or managed runtime bindings or unfinished Runs remain, or if the check cannot complete.
-The check keeps opt-ins paused through the switch. To allow them again after a
-rollback has been abandoned or a compatible release is active, retire any
-previous API color first, then run `scripts/sourcelensctl.sh enable-acp`.
+Rollback across the cutover requires restoring a matching database backup and
+component versions. The normal blue/green rollback checks the target image
+against the schema before starting it. See [ADR-002](decisions/002-unified-runtime-contract.md).

@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.models import (
     Assistant,
     EvaluationCase,
@@ -28,7 +29,7 @@ class EvaluationApiTests(TestCase):
             is_staff=True,
         )
         self.client.force_authenticate(user=self.operator)
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Evaluation node",
             pool=LensNode.Pool.EVALUATION,
             status=LensNode.Status.ONLINE,

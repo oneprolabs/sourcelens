@@ -24,7 +24,9 @@ from .models import (
 )
 from .node_access import nodes_available_to_tenant
 from .plugins.registry import READ_ONLY_TOOL_CAPABILITIES
-from .runtime_connections import INSTANCE_MANAGED, is_subscription_node
+from .runtime_capabilities import SNAPSHOT_KEY
+from .runtime_catalog import INSTANCE_MANAGED, TESTPLANIT
+from .runtime_connections import is_subscription_node
 from .services import (
     LensNodeDispatchError,
     build_loaded_mcps,
@@ -32,7 +34,6 @@ from .services import (
     build_loaded_plugins,
     build_loaded_skills,
     create_execution_run,
-    supports_acp_runtime,
     task_names,
 )
 from .session_deletion import delete_sessions
@@ -185,7 +186,7 @@ def validate_automation_assistant(tenant, assistant):
         ):
             raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_UNAVAILABLE")
     try:
-        model_ref = authorized_model_ref(assistant.agent_model_ref, tenant)
+        model_ref = authorized_model_ref(assistant.agent_model_ref or assistant.runtime_connection.default_model_ref, tenant)
     except ValueError:
         raise LensNodeDispatchError("AUTOMATION_MODEL_UNAVAILABLE") from None
     return model_ref, bindings
@@ -211,7 +212,7 @@ def build_automation_resources(assistant):
     return plugins, skills
 
 
-def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
+def automation_node_allowed(node, tenant_id, capability):
     """Require isolated storage, read-only execution and durable admission."""
 
     return (
@@ -222,7 +223,6 @@ def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
         and not node.token_revoked
         and (node.labels or {}).get("tenant_storage_v1") is True
         and (node.labels or {}).get("chatgpt_read_only_v1") is True
-        and (not use_acp or supports_acp_runtime(node, capability))
         and requires_protected_run_start(node.auth_token_hash)
         and capability in task_names(node)
         and nodes_available_to_tenant(tenant_id).filter(pk=node.pk).exists()
@@ -268,17 +268,12 @@ def validate_automation_run(run):
         raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
     runtime = run.execution
     snapshot = runtime.runtime_snapshot or {}
-    use_acp = snapshot.get("use_acp") is True
-    if (snapshot.get("testplanit_automation_v1") is True) != bool(testplanit_skill):
+    if ((snapshot.get(SNAPSHOT_KEY) or {}).get("runtime_id") == TESTPLANIT) != bool(testplanit_skill):
         raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
     if testplanit_skill:
-        if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
-            raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
         if runtime.loaded_skills != [testplanit_skill] or runtime.loaded_plugins or runtime.loaded_mcps:
             raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    if task.assistant.use_acp != use_acp:
-        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability, use_acp=use_acp):
+    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability):
         raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
     if not testplanit_skill:
         plugins, skills = build_automation_resources(task.assistant)
@@ -335,7 +330,10 @@ def _start(execution):
             session = create_assistant_session(
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
-            run = create_execution_run(session, task.instruction, user=principal, enqueue=True)
+            run = create_execution_run(
+                session, task.instruction, user=principal, enqueue=True,
+                internal_runtime_id=TESTPLANIT if testplanit_skill else None,
+            )
             reference_time = execution.scheduled_at or execution.created_at
             run.execution.runtime_snapshot.update(
                 automation_task_name=task.name,
@@ -343,9 +341,6 @@ def _start(execution):
             )
             fields = ["runtime_snapshot"]
             if testplanit_skill:
-                if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
-                    raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-                run.execution.runtime_snapshot["testplanit_automation_v1"] = True
                 run.execution.loaded_skills = [testplanit_skill]
                 run.execution.loaded_plugins = []
                 run.execution.loaded_mcps = []

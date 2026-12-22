@@ -44,6 +44,9 @@ from lens.models import (
     SessionCleanupOperation,
     Skill,
 )
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY
+from lens.runtime_catalog import CODEX_CONNECTION, TESTPLANIT
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.services import LensNodeDispatchError, finish_lensnode_run
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
@@ -87,7 +90,10 @@ class AutomationExecutionTests(TransactionTestCase):
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
             tasks=[{"name": "general_chat"}],
             auth_token_hash=hash_lensnode_token("slv2.test-only"),
-            labels={"chatgpt_read_only_v1": True, "tenant_storage_v1": True},
+            labels={
+                "chatgpt_read_only_v1": True, "tenant_storage_v1": True,
+                **runtime_labels("test-r1", runtime_id="deep-agents", profile="automation"),
+            },
         )
         self.assistant = Assistant.objects.create(
             tenant=self.tenant,
@@ -323,17 +329,21 @@ class AutomationExecutionTests(TransactionTestCase):
 
     def enable_acp(self, *, unattended=True):
         node = self.assistant.lensnode
-        node.labels.update(acp_general_chat_v1=True, acp_automation_v1=unattended)
+        node.labels[CAPABILITY_LABEL].extend(runtime_labels(
+            "test-r1", profile="automation" if unattended else "interactive",
+        )[CAPABILITY_LABEL])
         node.save(update_fields=["labels"])
         self.assistant.visibility = Assistant.Visibility.PRIVATE
-        self.assistant.use_acp = True
-        self.assistant.save(update_fields=["visibility", "use_acp"])
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
+        self.assistant.save(update_fields=["visibility", "runtime_connection"])
 
     def configure_testplanit(self, *, digest=TESTPLANIT_PACKAGE_HASH, tenant=None):
         """Bind the reviewed package to an encrypted environment for the scheduled task."""
 
         node = self.assistant.lensnode
-        node.labels["testplanit_automation_v1"] = True
+        node.labels[CAPABILITY_LABEL].extend(runtime_labels(
+            "test-r1", runtime_id=TESTPLANIT, profile="automation",
+        )[CAPABILITY_LABEL])
         node.save(update_fields=["labels"])
         self.task.name = "测试质量日报"
         self.task.save(update_fields=["name"])
@@ -360,7 +370,7 @@ class AutomationExecutionTests(TransactionTestCase):
         event = publish.call_args.args[2]
         self.assertEqual(event["type"], "lensnode.run_start_v2")
         command = event["payload"]
-        self.assertTrue(command["testplanit_automation_v1"])
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], TESTPLANIT)
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertEqual(command["loaded_plugins"], [])
         self.assertEqual(command["loaded_mcps"], [])
@@ -390,14 +400,11 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(occurrence.reason, "AUTOMATION_NO_OUTPUT")
         self.assertFalse(AutomationReport.objects.filter(execution=occurrence).exists())
 
-    def test_acp_automation_uses_any_acp_capable_node(self):
+    def test_automation_rejects_codex_without_automation_profile(self):
         self.enable_acp(unattended=False)
         occurrence = self.fire()
-        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
-        with patch("lens.services._publish_lensnode_message") as publish:
-            execute_answer_run(occurrence.run)
-        payload = publish.call_args.args[2]["payload"]
-        self.assertTrue(payload["use_acp"])
+        self.assertIsNone(occurrence.run_id)
+        self.assertEqual(occurrence.reason, "RUNTIME_UNAVAILABLE")
 
     def test_automation_dispatch_retains_bound_mcp(self):
         mcp = MCPServer.objects.create(
@@ -426,7 +433,7 @@ class AutomationExecutionTests(TransactionTestCase):
         with patch("lens.services._publish_lensnode_message") as publish:
             execute_answer_run(acp_occurrence.run)
         payload = publish.call_args.args[2]["payload"]
-        self.assertTrue(payload["use_acp"])
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "QA MCP")
 
     def test_acp_automation_dispatches_tenant_tools_and_publishes_html(self):
@@ -454,7 +461,7 @@ class AutomationExecutionTests(TransactionTestCase):
         event = publish.call_args.args[2]
         self.assertEqual(event["type"], "lensnode.run_start_v2")
         command = event["payload"]
-        self.assertTrue(command["use_acp"])
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertTrue(command["automation_deliverables_v1"])
         self.assertEqual(command["automation_task_name"], occurrence.task.name)
@@ -531,7 +538,7 @@ class AutomationExecutionTests(TransactionTestCase):
         event = publish.call_args.args[2]
         self.assertEqual(event["type"], "lensnode.run_start_v2")
         command = event["payload"]
-        self.assertFalse(command.get("use_acp"))
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], "deep-agents")
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertTrue(command["automation_deliverables_v1"])
         self.assertEqual(command["loaded_mcps"], [])
@@ -686,7 +693,10 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(Run.objects.count(), 1)
 
     def test_current_datasource_binding_and_scope_rechecked(self):
-        source = DataSource.objects.create(tenant=self.tenant, name="Fixture", source_type=DataSource.SourceType.UPLOAD)
+        source = DataSource.objects.create(
+            tenant=self.tenant, name="Fixture", source_type=DataSource.SourceType.UPLOAD,
+            lensnode=self.assistant.lensnode,
+        )
         binding = AssistantDataSourceBinding.objects.create(
             assistant=self.assistant,
             datasource=source,

@@ -4,29 +4,29 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
-from django.core.management.base import CommandError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIRequestFactory
 
 from accounts.models import Tenant, TenantMembership
 from lens.evaluation.engine.batch import _select_node, create_evaluation_run, ensure_case_run
-from lens.models import Assistant, EvaluationCase, EvaluationDataset, LensNode, Run, Session
+from lens.models import Assistant, EvaluationCase, EvaluationDataset, LensNode, Run, RunExecution, Session
+from lens.runtime_catalog import CODEX_CONNECTION, DEFAULT_CONNECTION
 from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, match_runtime, runtime_requirement
-from lens.services import LensNodeDispatchError, create_execution_run, dispatch_run_to_lensnode
+from lens.services import LensNodeDispatchError, create_execution_run, dispatch_run_to_lensnode, resume_awaiting_run
 from lens.views.gateway import LensNodeAIGatewayView
 
 
-def runtime_labels(revision, *, runtime_id="codex", profile="interactive"):
+def runtime_labels(revision, *, runtime_id="codex", profile="interactive", task="general_chat"):
     """Build the runtime portion of a realistic LensNode hello."""
 
     return {
         CAPABILITY_LABEL: [{
-            "id": runtime_id,
-            "api_version": 1,
+            "runtime_id": runtime_id,
+            "api_version": 2,
             "revision": revision,
             "supports": [{
-                "task": "general_chat",
+                "task": task,
                 "profile": profile,
                 "features": ["subject_documents", "input_images"],
                 "model_modes": ["platform_managed"],
@@ -42,7 +42,7 @@ class RuntimeCapabilityTests(TestCase):
         TenantMembership.objects.create(tenant=self.tenant, user=self.user, role="tenant_admin")
         self.assistant = Assistant.objects.create(
             tenant=self.tenant, name="Runtime", slug="runtime", capability=Assistant.Capability.GENERAL_CHAT,
-            use_acp=True, agent_model_ref=uuid4(),
+            runtime_connection_id=CODEX_CONNECTION, agent_model_ref=uuid4(),
         )
         self.session = Session.objects.create(tenant=self.tenant, assistant=self.assistant, user=self.user)
 
@@ -59,20 +59,25 @@ class RuntimeCapabilityTests(TestCase):
 
         return create_execution_run(self.session, "Summarize the source.", enqueue=False, **kwargs)
 
-    @patch("lens.services.async_to_sync")
-    @patch("lens.services.get_channel_layer")
-    def test_legacy_runs_still_dispatch_after_enabling_matching(self, channel, async_to_sync):
-        legacy = self.node("Legacy", {"acp_general_chat_v1": True})
-        run = self.create_run()
-        self.assertEqual(run.lensnode, legacy)
-        self.assertNotIn(SNAPSHOT_KEY, run.execution.runtime_snapshot)
-        call_command("configure_agent_runtimes", "enable")
+    def test_legacy_nodes_and_snapshots_cannot_execute(self):
+        self.node("Legacy", {"acp_general_chat_v1": True})
         with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
             self.create_run()
-        dispatch_run_to_lensnode(run, "Summarize")
-        frame = async_to_sync.return_value.call_args.args[1]["payload"]
-        self.assertEqual(frame["use_acp"], True)
-        self.assertNotIn("runtime_id", frame)
+        self.node("Current", runtime_labels("release-r1"))
+        run = self.create_run()
+        run.execution.runtime_snapshot = {"use_acp": True}
+        run.execution.save(update_fields=["runtime_snapshot"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
+            dispatch_run_to_lensnode(run, "Summarize")
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
+            self.create_run(retry_of_run=run)
+        Run.objects.filter(pk=run.pk).update(
+            status=Run.Status.RUNNING, resume_by=timezone.now() + timezone.timedelta(minutes=5),
+        )
+        RunExecution.objects.filter(run=run).update(status=RunExecution.Status.DISPATCHED)
+        with patch("lens.services._schedule_answer_run_enqueue") as enqueue:
+            self.assertFalse(resume_awaiting_run(run.pk))
+        enqueue.assert_not_called()
 
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
@@ -80,18 +85,21 @@ class RuntimeCapabilityTests(TestCase):
         self.node("Legacy", {"acp_general_chat_v1": True})
         self.node("Wrong profile", runtime_labels("release-r1", profile="evaluation"))
         node = self.node("Matching", runtime_labels("release-r1"))
-        call_command("configure_agent_runtimes", "enable")
         run = self.create_run()
         self.assertEqual(run.lensnode, node)
-        expected = runtime_requirement("general_chat", use_acp=True, profile="interactive")
-        expected["revision"] = "release-r1"
+        expected = runtime_requirement("general_chat", runtime_id="codex", profile="interactive")
+        expected.update(
+            revision="release-r1", connection_ref=str(CODEX_CONNECTION),
+            connection_version=1, target_node_uuid=str(node.uuid),
+        )
         self.assertEqual(run.execution.runtime_snapshot[SNAPSHOT_KEY], expected)
         old_model = str(self.assistant.agent_model_ref)
-        Assistant.objects.filter(pk=self.assistant.pk).update(agent_model_ref=uuid4(), use_acp=False)
+        Assistant.objects.filter(pk=self.assistant.pk).update(agent_model_ref=uuid4(), runtime_connection_id=DEFAULT_CONNECTION)
 
         dispatch_run_to_lensnode(run, "Summarize")
         frame = async_to_sync.return_value.call_args.args[1]["payload"]
-        self.assertEqual(frame["runtime_id"], "codex")
+        self.assertNotIn("runtime_id", frame)
+        self.assertNotIn("use_acp", frame)
         self.assertEqual(frame[SNAPSHOT_KEY], expected)
         self.assertEqual(frame["agent_model_ref"], old_model)
 
@@ -112,13 +120,12 @@ class RuntimeCapabilityTests(TestCase):
         support[0]["features"] = ["subject_documents"]
         support.append({**support[0], "profile": "evaluation", "features": ["input_images"]})
         requirement = runtime_requirement(
-            "general_chat", use_acp=True, profile="interactive", features=["input_images"],
+            "general_chat", runtime_id="codex", profile="interactive", features=["input_images"],
         )
         self.assertIsNone(match_runtime(self.node("Split capabilities", labels), requirement))
 
     def test_gateway_refuses_a_new_tenant_default_outside_the_frozen_snapshot(self):
         node = self.node("Versioned node", runtime_labels("release-r1"))
-        call_command("configure_agent_runtimes", "enable")
         run = self.create_run()
         new_default = uuid4()
         request = APIRequestFactory().post(
@@ -139,7 +146,6 @@ class RuntimeCapabilityTests(TestCase):
         bound = self.node("Wrong bound node", runtime_labels("release-r1", profile="evaluation"))
         self.node("Compatible unbound node", runtime_labels("release-r1"))
         Assistant.objects.filter(pk=self.assistant.pk).update(lensnode=bound)
-        call_command("configure_agent_runtimes", "enable")
         with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_UNAVAILABLE"):
             self.create_run()
 
@@ -148,13 +154,12 @@ class RuntimeCapabilityTests(TestCase):
         first = EvaluationCase.objects.create(dataset=dataset, input="First")
         second = EvaluationCase.objects.create(dataset=dataset, input="Second")
         node = self.node("Eval first revision", runtime_labels("release-r1", profile="evaluation"))
-        call_command("configure_agent_runtimes", "enable")
         batch = create_evaluation_run(dataset=dataset, requested_by=self.user)
         self.assertNotIn("revision", batch.config_snapshot[SNAPSHOT_KEY])
         initial = ensure_case_run(batch, first, node)
         self.assertEqual(initial.execution.runtime_snapshot[SNAPSHOT_KEY]["revision"], "release-r1")
 
-        Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)
+        Assistant.objects.filter(pk=self.assistant.pk).update(runtime_connection_id=DEFAULT_CONNECTION)
         LensNode.objects.filter(pk=node.pk).update(labels=runtime_labels("release-r2", profile="evaluation"))
         self.assertIsNone(_select_node(batch)[0])
         same_revision = self.node("Replica", runtime_labels("release-r1", profile="evaluation"))
@@ -162,18 +167,6 @@ class RuntimeCapabilityTests(TestCase):
         self.assertEqual(selected, same_revision)
         repeated = ensure_case_run(batch, second, selected)
         self.assertEqual(
-            repeated.execution.runtime_snapshot[SNAPSHOT_KEY], initial.execution.runtime_snapshot[SNAPSHOT_KEY]
+            repeated.execution.runtime_snapshot[SNAPSHOT_KEY],
+            {**initial.execution.runtime_snapshot[SNAPSHOT_KEY], "target_node_uuid": str(selected.uuid)},
         )
-
-    def test_rollback_requires_draining_frozen_runs_after_pause(self):
-        Assistant.objects.filter(pk=self.assistant.pk).update(use_acp=False)
-        self.node("Versioned Deep Agents", runtime_labels("release-r1", runtime_id="deep-agents"))
-        call_command("configure_agent_runtimes", "enable")
-        run = self.create_run()
-        with self.assertRaisesMessage(CommandError, "Pause versioned agent runtime matching"):
-            call_command("configure_acp", "prepare-rollback")
-        call_command("configure_agent_runtimes", "pause")
-        with self.assertRaisesMessage(CommandError, "Wait for versioned agent Runs"):
-            call_command("configure_acp", "prepare-rollback")
-        Run.objects.filter(pk=run.pk).update(status=Run.Status.DONE)
-        call_command("configure_acp", "prepare-rollback")

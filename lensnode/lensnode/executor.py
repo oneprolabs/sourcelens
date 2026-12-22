@@ -5,10 +5,7 @@ import re
 import threading
 import time
 from datetime import datetime, timezone
-from functools import partial
 
-from .acp_subscription import dedicated_subscription_node
-from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
 from .run_stop import RunStopStore
@@ -379,31 +376,26 @@ class LensNodeExecutor:
                 "detail": {"message": "The workspace is temporarily unavailable."},
             })
             return
-        if command.get("testplanit_automation_v1") is True and not dedicated_subscription_node(config):
-            answer = partial(answer_testplanit_automation, config=config)
-            runtime_name = "TestPlanIt"
-            cancel_task_on_stop = False
-        else:
-            try:
-                runtime_id, runtime = select_runtime(command, RUNTIME_REGISTRY)
-                verify_runtime_contract(command, config, runtime_id)
-            except RuntimeSelectionError as exc:
-                emit({
-                    "type": "run_done",
-                    "run_uuid": command["run_uuid"],
-                    "status": "failed",
-                    "error": "RUNTIME_UNAVAILABLE",
-                    "detail": {"message": str(exc)},
-                })
-                return
-            agent = self.agent
-            if runtime_id != DEEP_AGENTS_RUNTIME or config is not agent.config:
-                agent = runtime.factory(
-                    config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-                )
-            answer = agent.answer
-            runtime_name = runtime.label
-            cancel_task_on_stop = runtime.cancel_task_on_stop
+        try:
+            runtime_id, runtime = select_runtime(command)
+            verify_runtime_contract(command, config, runtime_id)
+        except RuntimeSelectionError as exc:
+            emit({
+                "type": "run_done",
+                "run_uuid": command["run_uuid"],
+                "status": "failed",
+                "error": "RUNTIME_UNAVAILABLE",
+                "detail": {"message": str(exc)},
+            })
+            return
+        agent = self.agent
+        if runtime_id != DEEP_AGENTS_RUNTIME or config is not agent.config:
+            agent = runtime.factory(
+                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
+            )
+        answer = agent.answer
+        runtime_name = runtime.label
+        cancel_task_on_stop = runtime.cancel_task_on_stop
         started_at = utc_now()
         run_uuid = command["run_uuid"]
         trajectory = RunTrajectory(

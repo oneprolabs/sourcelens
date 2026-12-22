@@ -102,16 +102,24 @@
         :model-value="form.runtime_connection_ref"
         :connection-name="form.runtime_connection_name"
         :model-source="form.runtime_model_mode"
+        :model-override="Boolean(form.agent_model_ref)"
         :connections="runtimeConnections"
-        :disabled="formResourcesLoading"
+        :disabled="formResourcesLoading || runtimeConnectionsError"
         @update:model-value="selectConnection"
       />
-      <details class="space-y-3">
+      <div v-if="runtimeConnectionsError" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-theme-muted">
+        {{ t('lensAdmin.assistantRuntime.connectionsFailed') }}
+        <BaseButton size="sm" variant="outline" @click="emit('retry-runtime-connections')">
+          {{ t('common.tryAgain') }}
+        </BaseButton>
+      </div>
+      <details class="space-y-3 rounded-lg border border-line p-3">
         <summary class="cursor-pointer text-sm font-medium">
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
         </summary>
         <AssistantRuntimeModelSource
           v-model="form.runtime_model_mode"
+          v-model:subscription-model-id="form.subscription_model_id"
           :connection-ref="form.runtime_connection_ref"
           :connections="runtimeConnections"
           :eligible="subscriptionEligible"
@@ -123,7 +131,7 @@
           :label="t('lensAdmin.assistantRuntime.model')"
         >
           <option value="">
-            {{ t('lensAdmin.assistantRuntime.defaultModel') }}
+            {{ t(`lensAdmin.assistantRuntime.${gatewayDefaultLabel}`) }}
           </option>
           <option
             v-for="model in chatModelOptions"
@@ -219,15 +227,7 @@
           />
         </div>
       </FormRow>
-      <div
-        class="space-y-2 rounded-lg border border-line bg-surface-sunken p-4 text-sm text-ink-600"
-      >
-        <p>
-          {{ t('lensAdmin.creation.defaultModel') }}:
-          <strong>{{ quickModelLabel }}</strong>
-        </p>
-        <p>{{ t('lensAdmin.creation.quickDefaults') }}</p>
-      </div>
+      <p class="text-xs text-theme-muted">{{ t('lensAdmin.creation.quickDefaults') }}</p>
     </fieldset>
     <fieldset v-else :disabled="saving" class="assistant-wizard-layout min-w-0">
       <aside class="assistant-wizard-sidebar">
@@ -356,10 +356,17 @@
             :connection-name="form.runtime_connection_name"
             @update:model-value="selectConnection"
             :model-source="form.runtime_model_mode"
+            :model-override="Boolean(form.agent_model_ref)"
             :connections="runtimeConnections"
-            :disabled="formResourcesLoading"
+            :disabled="formResourcesLoading || runtimeConnectionsError"
           />
-          <details class="space-y-4">
+          <div v-if="runtimeConnectionsError" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-theme-muted">
+            {{ t('lensAdmin.assistantRuntime.connectionsFailed') }}
+            <BaseButton size="sm" variant="outline" @click="emit('retry-runtime-connections')">
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </div>
+          <details class="space-y-4 rounded-lg border border-line p-3">
             <summary
               class="cursor-pointer text-sm font-medium"
             >
@@ -367,6 +374,7 @@
             </summary>
             <AssistantRuntimeModelSource
               v-model="form.runtime_model_mode"
+              v-model:subscription-model-id="form.subscription_model_id"
               :connection-ref="form.runtime_connection_ref"
               :connections="runtimeConnections"
               :eligible="subscriptionEligible"
@@ -381,7 +389,7 @@
                 :disabled="formResourcesLoading"
               >
                 <option value="">
-                  {{ t('lensAdmin.assistantRuntime.defaultModel') }}
+                  {{ t(`lensAdmin.assistantRuntime.${gatewayDefaultLabel}`) }}
                 </option>
                 <option
                   v-for="c in chatModelOptions"
@@ -2240,6 +2248,7 @@ const props = defineProps({
   mcps: { type: Array, default: () => [] },
   pluginConnections: { type: Array, default: () => [] },
   runtimeConnections: { type: Array, default: () => [] },
+  runtimeConnectionsError: Boolean,
   pluginManifests: { type: Object, default: () => ({}) },
   pluginIconUrls: { type: Object, default: () => ({}) },
   llmConfigOptions: { type: Array, default: () => [] },
@@ -2263,6 +2272,7 @@ const emit = defineEmits([
   'save',
   'create-resource',
   'refresh-resource',
+  'retry-runtime-connections',
   'model-settings-opened'
 ])
 
@@ -2656,6 +2666,7 @@ const toolSections = computed(() => {
 })
 const basicConfigurationComplete = computed(
   () =>
+    !props.runtimeConnectionsError &&
     !!props.form.name?.trim() &&
     props.form.name.trim().length <= 160 &&
     slugPattern.test(canonicalSlug.value) &&
@@ -2723,15 +2734,6 @@ const quickSkillOptions = computed(() =>
       !(skill.definition?.required_plugins || []).length
   )
 )
-const quickModelLabel = computed(() => {
-  if (personalSubscription.value) return t('lensAdmin.assistantRuntime.subscriptionSource')
-  const model = chatModelOptions.value.find(
-    (item) => item.uuid === props.form.agent_model_ref
-  )
-  return model
-    ? formatLLMConfigLabel(model)
-    : t('lensAdmin.assistantRuntime.defaultModel')
-})
 const canSaveAssistant = computed(
   () =>
     !props.saving &&
@@ -2754,7 +2756,8 @@ const canSaveAssistant = computed(
 function selectConnection(ref) {
   props.form.runtime_connection_ref = ref
   const connection = props.runtimeConnections.find((item) => item.ref === ref)
-  if (!connection?.allowed_model_modes?.includes(props.form.runtime_model_mode)) {
+  if (props.form.runtime_model_mode === 'instance_managed' &&
+    (!connection?.allowed_model_modes?.includes('instance_managed') || connection.subscription_status !== 'authorized')) {
     props.form.runtime_model_mode = 'platform_managed'
   }
 }
@@ -2978,6 +2981,11 @@ const requiresWorkspace = computed(() =>
 )
 const personalSubscription = computed(
   () => Boolean(props.form.runtime_connection_ref) && props.form.runtime_model_mode === 'instance_managed'
+)
+const gatewayDefaultLabel = computed(() =>
+  props.runtimeConnections.some(({ ref, default_model_ref }) => ref === props.form.runtime_connection_ref && default_model_ref)
+    ? 'defaultConnectionModel'
+    : 'defaultModel'
 )
 const subscriptionEligible = computed(
   () =>

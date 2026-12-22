@@ -33,6 +33,7 @@ from lens.run_diagnostics import (
     validate_diagnostic_result,
 )
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -45,7 +46,7 @@ class RunDiagnosticsTests(TestCase):
             is_staff=True,
         )
         self.client.force_authenticate(self.admin)
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Diagnostics Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

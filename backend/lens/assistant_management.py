@@ -114,8 +114,13 @@ def management_checks(assistants, tenant, *, include_usage=False):
         )
     }
     fields = ("agent_model_ref", "decision_model_ref", "multimodal_model_ref")
-    inherited_agent = default_model_ref(tenant) if any(not row.agent_model_ref for row in assistants) else None
+    gateway_refs = {
+        row.pk: row.agent_model_ref or row.runtime_connection.default_model_ref
+        for row in assistants if row.runtime_model_mode == "platform_managed"
+    }
+    inherited_agent = default_model_ref(tenant) if any(not ref for ref in gateway_refs.values()) else None
     refs = {getattr(row, field) for row in assistants for field in fields if getattr(row, field)}
+    refs.update(ref for ref in gateway_refs.values() if ref)
     models = {
         row["uuid"]: row
         for row in model_queryset(tenant)
@@ -126,7 +131,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
     for assistant in assistants:
         issues = []
         for field in fields:
-            ref = getattr(assistant, field)
+            ref = gateway_refs.get(assistant.pk) if field == "agent_model_ref" else getattr(assistant, field)
             if not ref:
                 if (
                     field == "agent_model_ref"
@@ -144,7 +149,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
             issues.append({"code": "node_unavailable", "field": "lensnode"})
         names = {}
         for field in fields:
-            ref = getattr(assistant, field)
+            ref = gateway_refs.get(assistant.pk) if field == "agent_model_ref" else getattr(assistant, field)
             model = models.get(ref)
             if model and isinstance(model["config__model"], str):
                 names[str(ref)] = model["config__model"][:160]

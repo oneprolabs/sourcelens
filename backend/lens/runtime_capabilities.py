@@ -2,36 +2,19 @@
 
 import re
 
-from .models import GlobalSetting
+from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED
 
-ROLLOUT_KEY = "deployment.agent_runtime_matching"
-CAPABILITY_LABEL = "agent_runtimes_v1"
+CAPABILITY_LABEL = "agent_runtimes_v2"
 SNAPSHOT_KEY = "agent_runtime"
-API_VERSION = 1
+API_VERSION = 2
 _REVISION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 
 
-def lock_runtime_rollout():
-    """Serialize a rollout change with creation of versioned Runs and batches."""
-
-    setting, _ = GlobalSetting.objects.select_for_update().get_or_create(
-        key=ROLLOUT_KEY, defaults={"value": False},
-    )
-    return setting
-
-
-def runtime_matching_enabled(*, lock=True):
-    """Check rollout state, locking new admission against a concurrent pause."""
-
-    queryset = GlobalSetting.objects.filter(key=ROLLOUT_KEY, value=True)
-    return (queryset.select_for_update() if lock else queryset).exists()
-
-
-def runtime_requirement(task, *, use_acp, profile, features=(), model_mode="platform_managed"):
-    """Describe the runtime and capabilities requested by a new Run."""
+def runtime_requirement(task, *, runtime_id, profile, features=(), model_mode=PLATFORM_MANAGED):
+    """Describe a runtime independently of the protocol it uses."""
 
     return {
-        "id": "codex" if use_acp else "deep-agents",
+        "runtime_id": runtime_id,
         "api_version": API_VERSION,
         "task": task,
         "profile": profile,
@@ -51,7 +34,11 @@ def match_runtime(node, requirement):
 
     if not isinstance(requirement, dict) or type(requirement.get("api_version")) is not int:
         return None
-    if requirement["api_version"] != API_VERSION or _strings(requirement.get("features")) is None:
+    if (
+        requirement["api_version"] != API_VERSION
+        or not isinstance(requirement.get("runtime_id"), str)
+        or _strings(requirement.get("features")) is None
+    ):
         return None
     labels = node.labels if node else None
     entries = labels.get(CAPABILITY_LABEL) if isinstance(labels, dict) else None
@@ -60,7 +47,7 @@ def match_runtime(node, requirement):
     for entry in entries:
         if (
             not isinstance(entry, dict)
-            or entry.get("id") != requirement.get("id")
+            or entry.get("runtime_id") != requirement.get("runtime_id")
             or type(entry.get("api_version")) is not int
             or entry["api_version"] != API_VERSION
         ):
@@ -88,3 +75,20 @@ def match_runtime(node, requirement):
             ):
                 return {**requirement, "revision": revision}
     return None
+
+
+def frozen_runtime(contract):
+    """Recognize a complete v2 Run contract before consuming it."""
+
+    return (
+        isinstance(contract, dict)
+        and type(contract.get("api_version")) is int
+        and contract["api_version"] == API_VERSION
+        and all(isinstance(contract.get(key), str) and contract[key] for key in (
+            "runtime_id", "revision", "task", "profile", "model_mode", "connection_ref", "target_node_uuid",
+        ))
+        and contract["model_mode"] in MODEL_MODES
+        and _strings(contract.get("features")) is not None
+        and type(contract.get("connection_version")) is int
+        and contract["connection_version"] >= 1
+    )

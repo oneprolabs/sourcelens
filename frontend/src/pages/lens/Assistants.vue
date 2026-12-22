@@ -656,6 +656,8 @@
       :mcps="mcps"
       :plugin-connections="pluginConnections"
       :runtime-connections="runtimeConnections"
+      :runtime-connections-error="runtimeConnectionsError"
+      @retry-runtime-connections="loadFormResources"
       :plugin-manifests="pluginManifests"
       :plugin-icon-urls="pluginIconUrls"
       :llm-config-options="llmConfigOptions"
@@ -890,6 +892,7 @@ const environmentVariableSets = ref([])
 const mcps = ref([])
 const pluginConnections = ref([])
 const runtimeConnections = ref([])
+const runtimeConnectionsError = ref(false)
 const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
@@ -954,11 +957,12 @@ function assistantModelName(row) {
   if (row.runtime_model_mode === 'instance_managed') {
     return t('lensAdmin.assistantRuntime.subscriptionSource')
   }
+  const modelRef = row.agent_model_ref || row.runtime_connection_default_model_ref
   return (
-    row.management_checks?.models?.[row.agent_model_ref] ||
-    (row.agent_model_ref
+    row.management_checks?.models?.[modelRef] ||
+    (modelRef
       ? t('lensAdmin.managementChecks.unavailableModel', {
-          ref: row.agent_model_ref.slice(0, 8)
+          ref: modelRef.slice(0, 8)
         })
       : row.runtime_connection_ref &&
           !row.management_checks?.issues?.some(
@@ -1103,11 +1107,8 @@ const listModels = computed(() => [
 const listNodes = computed(() => [
   ...new Map(
     assistants.value
-      .filter((row) => row.lensnode)
-      .map((row) => [
-        row.lensnode,
-        { uuid: row.lensnode, name: row.lensnode_name || row.lensnode }
-      ])
+      .filter((row) => assistantNodeRef(row))
+      .map((row) => [assistantNodeRef(row), { uuid: assistantNodeRef(row), name: lensNodeName(row) }])
   ).values()
 ])
 const hasFilters = computed(() =>
@@ -1141,7 +1142,7 @@ const filteredAssistants = computed(() => {
       !modelFilter.value ||
       modelFields.some((field) => row[field] === modelFilter.value)
     const matchesNode =
-      !nodeFilter.value || (row.lensnode || 'automatic') === nodeFilter.value
+      !nodeFilter.value || (assistantNodeRef(row) || 'automatic') === nodeFilter.value
     return (
       matchesQuery &&
       matchesType &&
@@ -1234,17 +1235,22 @@ function goNextPage() {
   currentPage.value += 1
 }
 
+function assistantNodeRef(row) {
+  return row?.runtime_connection_node || row?.lensnode
+}
+
 function lensNodeName(value) {
+  if (value?.runtime_model_mode === 'instance_managed') return t('lensAdmin.assistantRuntime.personalNode')
+  const uuid = typeof value === 'object' ? assistantNodeRef(value) : value
   if (!showNodeDetails.value) {
-    const uuid = typeof value === 'object' ? value?.lensnode : value
     return t(
       uuid
         ? 'lensAdmin.assistantPresentation.assignedEnvironment'
         : 'lensAdmin.assistantPresentation.automaticNode'
     )
   }
-  if (value?.lensnode_name) return value.lensnode_name
-  const uuid = typeof value === 'object' ? value?.lensnode : value
+  const name = value?.runtime_connection_node_name || value?.lensnode_name
+  if (name) return name
   const found = lensnodes.value.find((lensnode) => lensnode.uuid === uuid)
   return (
     found?.name ||
@@ -1427,15 +1433,20 @@ async function loadFormResources() {
     return
   }
   formResourcesLoading.value = true
+  runtimeConnectionsError.value = false
   const catalogs = Promise.all(
     Object.keys(resourceEditors).map((kind) => refreshResourceCatalog(kind))
   )
   const runtimeCatalog = listAssistantRuntimeConnections()
     .then((rows) => {
       runtimeConnections.value = normalizeList(rows)
+      if (mode.value === 'create' && !form.value.runtime_connection_ref) {
+        form.value.runtime_connection_ref = runtimeConnections.value.find((item) => item.default)?.ref || ''
+      }
     })
     .catch(() => {
       runtimeConnections.value = []
+      runtimeConnectionsError.value = true
     })
   const setup = formResourcesLoaded
     ? Promise.resolve()
@@ -1860,9 +1871,10 @@ function defaultForm() {
     slug: '',
     lensnode_uuid: '',
     datasource_bindings: [],
-    runtime_connection_ref: 'deep-agents-local',
+    runtime_connection_ref: runtimeConnections.value.find((item) => item.default)?.ref || '',
     runtime_connection_name: '',
     runtime_model_mode: 'platform_managed',
+    subscription_model_id: '',
     agent_model_ref: '',
     decision_model_ref: '',
     decision_auto: true,
@@ -1921,9 +1933,10 @@ function formFromRow(row) {
       ? row.datasource_bindings
       : [],
     agent_model_ref: row.agent_model_ref || '',
-    runtime_connection_ref: row.runtime_connection_ref || (row.use_acp ? 'codex-local' : 'deep-agents-local'),
+    runtime_connection_ref: row.runtime_connection_ref || '',
     runtime_connection_name: row.runtime_connection_name || '',
     runtime_model_mode: row.runtime_model_mode || 'platform_managed',
+    subscription_model_id: row.subscription_model_id || '',
     decision_model_ref: row.decision_model_ref || '',
     decision_auto: row.decision_auto !== false,
     decision_gates: structuredClone(row.decision_gates || {}),
@@ -2059,8 +2072,9 @@ function buildPayload() {
     datasource_bindings:
       form.value.mode === 'smart' ? [] : form.value.datasource_bindings || [],
     ...(!personal && { agent_model_ref: form.value.agent_model_ref || null }),
-    runtime_connection_ref: form.value.runtime_connection_ref || null,
+    ...(form.value.runtime_connection_ref && { runtime_connection_ref: form.value.runtime_connection_ref }),
     runtime_model_mode: personal ? 'instance_managed' : 'platform_managed',
+    ...(personal && { subscription_model_id: form.value.subscription_model_id || '' }),
     ...(!personal && { decision_model_ref: form.value.decision_model_ref || null }),
     decision_auto: form.value.decision_auto !== false,
     decision_gates: form.value.decision_gates || {},

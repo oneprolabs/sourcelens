@@ -43,12 +43,12 @@ case "$*" in
     'compose up -d --force-recreate --no-deps --pull never backend-worker backend-scheduler')
         test "$TEST_FAILURE" != rollback-runtime
         ;;
-    'compose --profile blue ps --status running --services sourcelens-api-blue')
-        if [ "$TEST_FAILURE" = previous-running ]; then echo sourcelens-api-blue; fi
-        ;;
     'compose --profile green run --rm --no-deps --pull never -T --entrypoint python sourcelens-api-green manage.py shell -c '*)
-        test "$APP_VERSION" = v-new
-        test "$TEST_FAILURE" != acp-blocked && test "$TEST_FAILURE" != acp-check-unavailable
+        test "$TEST_FAILURE" != runtime-upgrade-blocked
+        ;;
+    'compose --profile blue run --rm --no-deps --pull never -T --entrypoint python sourcelens-api-blue manage.py shell -c '*)
+        test "$APP_VERSION" = v-old
+        test "$TEST_FAILURE" != runtime-rollback-blocked && test "$TEST_FAILURE" != runtime-check-unavailable
         ;;
     'exec sourcelens-nginx nginx -t')
         test "$(cat "$DEPLOY_PATH/.active_color")" = "$TEST_FROM"
@@ -146,6 +146,15 @@ test ! -e "$TEST_LOCK"
 unset DEPLOY_MIN_AVAILABLE_MIB DEPLOY_MAX_PSI_FULL_AVG10 DEPLOY_MEMINFO_PATH DEPLOY_PSI_PATH
 
 reset_deploy
+export TEST_FAILURE=runtime-upgrade-blocked
+if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/runtime-upgrade.log" 2>&1; then
+    echo "Upgrade unexpectedly started with an incompatible API still running" >&2
+    exit 1
+fi
+grep -q 'Runtime schema upgrade check failed' "$TEST_DIR/runtime-upgrade.log"
+test "$(cat "$DEPLOY_PATH/.active_color")" = blue
+
+reset_deploy
 printf 'other deploy\n' > "$TEST_LOCK"
 export TEST_PERSIST_LOCK=1 TEST_FAILURE=""
 if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/lock-timeout.log" 2>&1; then
@@ -172,24 +181,13 @@ test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-old
 test ! -e "$TEST_LOCK"
 
 export TEST_FROM=green
-export TEST_FAILURE=previous-running
-if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable-blocked.log" 2>&1; then
-    echo "ACP opt-ins were allowed before the previous API retired" >&2
-    exit 1
-fi
-if grep -q 'exec .* configure_acp enable' "$TEST_LOG"; then exit 1; fi
-export TEST_FAILURE=""
-bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable.log"
-grep -q 'exec sourcelens-api-green python manage.py configure_acp enable' "$TEST_LOG"
-test ! -e "$TEST_LOCK"
-
-for failure in acp-blocked acp-check-unavailable; do
+for failure in runtime-rollback-blocked runtime-check-unavailable; do
     export TEST_FAILURE="$failure"
     if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback > "$TEST_DIR/$failure.log" 2>&1; then
         echo "Rollback unexpectedly succeeded during $failure" >&2
         exit 1
     fi
-    grep -q 'ACP rollback check failed' "$TEST_DIR/$failure.log"
+    grep -q 'Runtime schema rollback check failed' "$TEST_DIR/$failure.log"
     if grep -q '^v-old compose --profile blue up' "$TEST_LOG"; then exit 1; fi
     grep -q 'default sourcelens-ui-green:' "$upstream"
     test "$(cat "$DEPLOY_PATH/.active_color")" = green
@@ -230,7 +228,7 @@ sed 's/sourcelens-api-blue/sourcelens-api-green/; s/sourcelens-ui-blue/sourcelen
     "$SCRIPT_DIR/../docker/nginx/upstream.conf.default" > "$upstream"
 export TEST_FAILURE=""
 bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback-full > "$TEST_DIR/rollback.log"
-grep -q '^v-new compose --profile green run .*sourcelens-api-green manage.py shell -c' "$TEST_LOG"
+grep -q '^v-old compose --profile blue run .*sourcelens-api-blue manage.py shell -c' "$TEST_LOG"
 grep -q '^v-old compose --profile blue up -d --pull never sourcelens-api-blue sourcelens-ui-blue$' "$TEST_LOG"
 grep -q '^v-old compose up -d --force-recreate --no-deps --pull never backend-worker backend-scheduler$' "$TEST_LOG"
 test "$(cat "$DEPLOY_PATH/.active_color")" = blue

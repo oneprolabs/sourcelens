@@ -1,6 +1,7 @@
 """Manage tenant connections without accepting executable or credential input."""
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -9,16 +10,41 @@ from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
 
 from ..assistant_management import management_tenant
-from ..models import RuntimeConnection
+from ..model_scope import model_queryset
+from ..models import Assistant, RuntimeConnection
+from ..runtime_capabilities import match_runtime, runtime_requirement
+from ..runtime_catalog import INSTANCE_MANAGED, RUNTIME_CATALOG, runtime_catalog, runtime_descriptor
 from ..runtime_connections import connection_nodes
 from .base import BaseAuthenticatedViewSet
+
+
+def supports_interactive_runtime(node, runtime_id):
+    """Check whether a node can run at least one assistant task on this runtime."""
+
+    return any(
+        match_runtime(node, runtime_requirement(task, runtime_id=runtime_id, profile="interactive"))
+        for task in Assistant.Capability.values
+    )
+
+
+def gateway_models(tenant):
+    """Limit shared runtime connections to tenant-wide active chat models."""
+
+    return model_queryset(tenant).filter(is_active=True, model_type="llm", scope="global")
 
 
 class RuntimeConnectionSerializer(serializers.ModelSerializer):
     """Edit a named local runtime connection with an optional authorized target."""
 
+    runtime_id = serializers.CharField(max_length=32)
     lensnode_uuid = serializers.UUIDField(required=False, allow_null=True, source="lensnode.uuid")
     lensnode_name = serializers.CharField(source="lensnode.name", read_only=True, default=None)
+    runtime_label = serializers.SerializerMethodField()
+    runtime_icon = serializers.SerializerMethodField()
+    runtime_description = serializers.SerializerMethodField()
+    runtime_label_key = serializers.SerializerMethodField()
+    runtime_description_key = serializers.SerializerMethodField()
+    built_in = serializers.SerializerMethodField()
 
     class Meta:
         model = RuntimeConnection
@@ -26,13 +52,41 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
             "uuid",
             "name",
             "runtime_id",
+            "default_model_ref",
+            "runtime_label",
+            "runtime_icon",
+            "runtime_description",
+            "runtime_label_key",
+            "runtime_description_key",
             "lensnode_uuid",
             "lensnode_name",
             "allow_subscription",
             "enabled",
             "version",
+            "built_in",
         )
         read_only_fields = ("uuid", "version")
+
+    def _runtime_descriptor(self, obj):
+        return runtime_descriptor(obj.runtime_id) or {}
+
+    def get_runtime_label(self, obj):
+        return self._runtime_descriptor(obj).get("label", obj.runtime_id)
+
+    def get_runtime_icon(self, obj):
+        return self._runtime_descriptor(obj).get("icon", "blocks")
+
+    def get_runtime_description(self, obj):
+        return self._runtime_descriptor(obj).get("description", "")
+
+    def get_runtime_label_key(self, obj):
+        return self._runtime_descriptor(obj).get("label_key", obj.runtime_id)
+
+    def get_runtime_description_key(self, obj):
+        return self._runtime_descriptor(obj).get("description_key", "")
+
+    def get_built_in(self, obj):
+        return obj.tenant_id is None
 
     def validate(self, attrs):
         """Restrict engine choice and pin only an approved ordinary LensNode."""
@@ -40,15 +94,24 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
         runtime_id = attrs.get("runtime_id", getattr(self.instance, "runtime_id", None))
         if self.instance and runtime_id != self.instance.runtime_id:
             raise serializers.ValidationError({"runtime_id": "Create another connection to change its runtime."})
+        descriptor = RUNTIME_CATALOG.get(runtime_id)
+        if not descriptor:
+            raise serializers.ValidationError({"runtime_id": "Unknown runtime."})
         if attrs.get("allow_subscription", getattr(self.instance, "allow_subscription", False)) and (
-            runtime_id != RuntimeConnection.Runtime.CODEX
+            INSTANCE_MANAGED not in descriptor["model_modes"]
         ):
-            raise serializers.ValidationError({"allow_subscription": "Only Codex ACP supports personal subscriptions."})
+            raise serializers.ValidationError(
+                {"allow_subscription": "This runtime does not support personal subscriptions."}
+            )
+        if attrs.get("default_model_ref") and not gateway_models(self.context["tenant"]).filter(
+            uuid=attrs["default_model_ref"],
+        ).exists():
+            raise serializers.ValidationError({"default_model_ref": ["RUNTIME_MODEL_UNAVAILABLE"]})
         if "lensnode" in attrs:
             node_uuid = attrs["lensnode"]["uuid"]
             node = connection_nodes(self.context["tenant"].pk).filter(uuid=node_uuid).first() if node_uuid else None
-            if node_uuid and node is None:
-                raise serializers.ValidationError({"lensnode_uuid": "This LensNode is unavailable."})
+            if node_uuid and (node is None or not supports_interactive_runtime(node, runtime_id)):
+                raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_UNAVAILABLE"]})
             attrs["lensnode"] = node
         if self.instance and any(getattr(self.instance, key) != value for key, value in attrs.items()):
             attrs["version"] = self.instance.version + 1
@@ -68,7 +131,13 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
         if getattr(self, "swagger_fake_view", False):
             return RuntimeConnection.objects.none()
         tenant = management_tenant(self.request, write=self.request.method == "PATCH")
-        rows = RuntimeConnection.objects.filter(tenant=tenant).select_related("lensnode")
+        scope = Q(tenant=tenant)
+        if self.action == "list" and self.request.query_params.get("include_builtin") == "true":
+            scope |= Q(tenant__isnull=True)
+        rows = RuntimeConnection.objects.filter(scope).select_related("lensnode").order_by("name", "uuid")
+        runtime_id = self.request.query_params.get("runtime_id")
+        if runtime_id:
+            rows = rows.filter(runtime_id=runtime_id)
         return rows.select_for_update(of=("self",)) if self.request.method == "PATCH" else rows
 
     def get_serializer_context(self):
@@ -101,7 +170,7 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
             with transaction.atomic():
                 connection = serializer.save(**kwargs)
         except IntegrityError as exc:
-            raise serializers.ValidationError({"name": "A runtime connection with this name already exists."}) from exc
+            raise serializers.ValidationError({"name": ["RUNTIME_CONNECTION_NAME_EXISTS"]}) from exc
         delegation = get_active_delegation(self.request.user)
         record_audit(
             request=self.request,
@@ -113,9 +182,33 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
             resource_id=connection.uuid,
         )
 
+    @action(detail=False, methods=["get"], url_path="catalog")
+    def catalog(self, request):
+        """Expose supported runtime types without accepting node-provided code."""
+
+        management_tenant(request)
+        return Response(runtime_catalog())
+
+    @action(detail=False, methods=["get"], url_path="models")
+    def models(self, request):
+        """List active tenant gateway models without exposing provider credentials."""
+
+        tenant = management_tenant(request)
+        rows = gateway_models(tenant).order_by("provider", "uuid")
+        return Response([
+            {"uuid": uuid, "provider": provider, "model": config.get("model") if isinstance(config, dict) else ""}
+            for uuid, provider, config in rows.values_list("uuid", "provider", "config")
+        ])
+
     @action(detail=False, methods=["get"], url_path="targets")
     def targets(self, request):
         """List existing nodes the tenant may choose; personal nodes stay hidden."""
 
         tenant = management_tenant(request)
-        return Response(list(connection_nodes(tenant.pk).order_by("name", "uuid").values("uuid", "name")))
+        nodes = connection_nodes(tenant.pk).order_by("name", "uuid")
+        runtime_id = request.query_params.get("runtime_id")
+        return Response([
+            {"uuid": node.uuid, "name": node.name}
+            for node in nodes
+            if not runtime_id or supports_interactive_runtime(node, runtime_id)
+        ])

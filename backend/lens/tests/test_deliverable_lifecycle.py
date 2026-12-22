@@ -14,6 +14,7 @@ from lens.lensnode_auth import hash_lensnode_token
 from lens.models import Assistant, LensNode, Run, RunOutputFile, Session
 from lens.serializers import RunOutputFileSerializer
 from lens.services import create_execution_run, finish_lensnode_run
+from lens.tests.runtime_fixtures import runtime_node
 
 
 @override_settings(CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}})
@@ -37,7 +38,7 @@ class DeliverableLifecycleTests(TestCase):
         self.addCleanup(settings_override.disable)
         self.user = get_user_model().objects.create_user(username="deliverable-owner")
         self.node_token = "deliverable-test-node-token"
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Review node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
