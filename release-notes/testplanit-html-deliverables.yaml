@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: TestPlanIt reports in the report calendar now show only the HTML dashboard and project details.
+zh-CN: 报告日历中的 TestPlanIt 报告现在只显示 HTML 看板和项目明细。
+es: Los informes de TestPlanIt del calendario ahora solo muestran el panel y los detalles de los proyectos en HTML.

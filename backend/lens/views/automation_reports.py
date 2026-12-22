@@ -14,12 +14,22 @@ from rest_framework.response import Response
 from ..automation_reports import (
     REPORT_CSP,
     can_preview,
+    is_testplanit_run,
     month_bounds,
     report_html,
     safe_markdown,
     visible_reports,
 )
 from ..models import AutomationReport, AutomationTask
+
+
+def _report_files(report):
+    """Exclude internal artifacts from reports created by older TestPlanIt nodes."""
+
+    files = report.files.all()
+    if is_testplanit_run(report.execution.run):
+        return [file for file in files if file.filename.endswith(".html")]
+    return list(files)
 
 
 class AutomationReportSerializer(serializers.ModelSerializer):
@@ -34,7 +44,7 @@ class AutomationReportSerializer(serializers.ModelSerializer):
 
         return [
             {"uuid": file.uuid, "filename": file.filename, "can_preview": can_preview(file)}
-            for file in report.files.all()
+            for file in _report_files(report)
         ]
 
     class Meta:
@@ -54,8 +64,8 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
 
         reports, _ = visible_reports(self.request.user)
         queryset = reports.select_related("execution__task").defer("markdown", "summary")
-        if self.action == "retrieve":
-            queryset = queryset.prefetch_related("files")
+        if self.action in {"retrieve", "artifact"}:
+            queryset = queryset.select_related("execution__run__execution").prefetch_related("files")
         return queryset
 
     def list(self, request):
@@ -117,11 +127,11 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
         file_format = request.query_params.get("file_format", "html")
         if file_format not in {"html", "md", "original"}:
             raise serializers.ValidationError({"file_format": "Use html, md or original."})
-        files = report.files.all()
+        files = _report_files(report)
         file_uuid = request.query_params.get("file_uuid")
         if file_uuid is not None:
             file_uuid = serializers.UUIDField().run_validation(file_uuid)
-            files = files.filter(uuid=file_uuid)
+            files = [file for file in files if file.uuid == file_uuid]
         file = next((file for file in files if file_format == "original" or can_preview(file)), None)
         if file is None:
             raise NotFound()
