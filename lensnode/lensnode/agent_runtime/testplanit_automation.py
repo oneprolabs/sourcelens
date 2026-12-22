@@ -95,7 +95,7 @@ def _report_environment(values):
 
 
 def _report_files(directory, max_bytes, secrets):
-    """Check the report set and remove private paths from its public index."""
+    """Validate the report set and keep its manifest out of the attachments."""
 
     manifest_path = directory / MANIFEST
     paths = list(directory.iterdir())
@@ -114,15 +114,13 @@ def _report_files(directory, max_bytes, secrets):
         if file.parent != directory or file.suffix != ".html" or file.name == DASHBOARD:
             raise TestPlanItAutomationError("AUTOMATION_NO_OUTPUT")
         names.append(file.name)
-        report["file"] = file.name
     if len(set(names)) != len(names) or {path.name for path in paths} != {DASHBOARD, MANIFEST, *names}:
         raise TestPlanItAutomationError("AUTOMATION_NO_OUTPUT")
-    manifest.pop("factsDir", None)
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     if any(secret in path.read_bytes() for path in paths for secret in secrets):
         raise TestPlanItAutomationError("AUTOMATION_TESTPLANIT_FAILED")
     if all("latestRun" in report["dataGaps"] for report in reports):
         raise TestPlanItAutomationError("AUTOMATION_TESTPLANIT_FAILED")
+    manifest_path.unlink()
     return manifest
 
 

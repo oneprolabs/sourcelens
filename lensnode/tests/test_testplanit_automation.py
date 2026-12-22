@@ -2,7 +2,6 @@
 
 import hashlib
 import io
-import json
 import threading
 import zipfile
 from datetime import datetime, timezone
@@ -86,12 +85,11 @@ def run_job(job):
 
 
 def test_approved_job_runs_in_isolation_and_stages_only_public_reports(job):
-    assert run_job(job)["status"] == "done"
+    result = run_job(job)
+    assert result["status"] == "done"
+    assert "已生成 1 个项目的明细" in result["answer"]
     config, _, files = job
-    assert list(files) == [runner.DASHBOARD, runner.MANIFEST, "project.html"]
-    manifest = json.loads(files[runner.MANIFEST])
-    assert manifest["reports"][0]["file"] == "project.html"
-    assert "factsDir" not in manifest
+    assert list(files) == [runner.DASHBOARD, "project.html"]
     assert list(config.workspace_path.iterdir()) == []
 
 
