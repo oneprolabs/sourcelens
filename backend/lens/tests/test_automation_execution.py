@@ -21,7 +21,13 @@ from lens.automation_notifications import deliver_once
 from lens.automation_reports import finalize_execution
 from lens.datasource.snapshots import capture_session_datasources
 from lens.execution import execute_answer_run
-from lens.execution_profiles import ACP_REPORT, TESTPLANIT_PACKAGE, TESTPLANIT_PACKAGE_HASH, TESTPLANIT_REPORT
+from lens.execution_profiles import (
+    ACP_REPORT,
+    TESTPLANIT_PACKAGE,
+    TESTPLANIT_PACKAGE_HASH,
+    TESTPLANIT_REPORT,
+    testplanit_github_environment,
+)
 from lens.lensnode_auth import hash_lensnode_token
 from lens.models import (
     Assistant,
@@ -43,6 +49,8 @@ from lens.models import (
     ProtectedRunEnqueue,
     Run,
     RunOutputFile,
+    SecretMaterial,
+    SecretVersion,
     Session,
     SessionCleanupOperation,
     Skill,
@@ -53,6 +61,7 @@ from lens.services import (
     finish_lensnode_run,
     run_execution_question,
     validate_execution_authority,
+    validate_run_dispatch,
 )
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
@@ -682,6 +691,187 @@ class AutomationExecutionTests(TransactionTestCase):
         env.save(update_fields=["enabled"])
         with self.assertRaisesRegex(LensNodeDispatchError, "TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED"):
             validate_execution_authority(occurrence.run)
+
+    def bind_github_connection(self, repositories, *, token="connection-token", status=Connection.Status.ACTIVE):
+        """Bind one encrypted GitHub Connection to the TestPlanIt report assistant."""
+
+        material = SecretMaterial.objects.create(name="GitHub PAT")
+        version = SecretVersion(material=material, status="active")
+        version.set_value(token)
+        version.save()
+        connection = Connection.objects.create(
+            tenant=self.tenant, name="OnePro", plugin_key="github", endpoint="https://github.com",
+            allowed_scope={"repositories": repositories}, secret_version=version, status=status,
+        )
+        AssistantPluginBinding.objects.create(assistant=self.assistant, connection=connection)
+        return connection
+
+    def test_testplanit_uses_bound_github_connection_secret_within_scope(self):
+        env = self.configure_testplanit()
+        env.set_values({
+            "TESTPLANIT_TOKEN": "test-token", "GITHUB_TOKEN": "environment-token",
+            "QUALITY_PROJECT_MAP": '{"1": {"repo": "owner/project"}}',
+        })
+        env.save(update_fields=["encrypted_values"])
+        self.bind_github_connection(["owner/project"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        execution = occurrence.run.execution
+        self.assertNotIn("connection-token", str(execution.loaded_skills))
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        command = publish.call_args.args[2]["payload"]
+        self.assertEqual(command["loaded_plugins"], [])
+        environment = command["loaded_skills"][0]["environment"]
+        self.assertEqual(environment["GITHUB_TOKEN"], "connection-token")
+        self.assertEqual(environment["TESTPLANIT_TOKEN"], "test-token")
+
+    def test_testplanit_rejects_github_repository_outside_connection_scope(self):
+        env = self.configure_testplanit()
+        env.set_values({
+            "TESTPLANIT_TOKEN": "test-token",
+            "QUALITY_PROJECT_MAP": '{"1": {"repo": "owner/other"}}',
+        })
+        env.save(update_fields=["encrypted_values"])
+        self.bind_github_connection(["owner/project"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with self.assertRaisesMessage(
+            LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_REPOSITORY_OUTSIDE_SCOPE"
+        ):
+            validate_run_dispatch(occurrence.run)
+
+    def test_testplanit_rejects_organization_selector_with_scoped_github_connection(self):
+        env = self.configure_testplanit()
+        env.set_values({"TESTPLANIT_TOKEN": "test-token", "GITHUB_PROJECT": "owner"})
+        env.save(update_fields=["encrypted_values"])
+        self.bind_github_connection(["owner/project"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"):
+            validate_run_dispatch(occurrence.run)
+
+    def test_testplanit_rejects_unavailable_github_connection(self):
+        env = self.configure_testplanit()
+        env.set_values({
+            "TESTPLANIT_TOKEN": "test-token",
+            "QUALITY_PROJECT_MAP": '{"1": {"repo": "owner/project"}}',
+        })
+        env.save(update_fields=["encrypted_values"])
+        connection = self.bind_github_connection(["owner/project"])
+        connection.status = Connection.Status.DISABLED
+        connection.save(update_fields=["status"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with self.assertRaisesMessage(
+            LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"
+        ):
+            validate_run_dispatch(occurrence.run)
+
+    def test_testplanit_without_github_connection_keeps_environment_token(self):
+        env = self.configure_testplanit()
+        env.set_values({
+            "TESTPLANIT_TOKEN": "test-token", "GITHUB_TOKEN": "environment-token",
+            "QUALITY_PROJECT_MAP": '{"1": {"repo": "owner/project"}}',
+        })
+        env.save(update_fields=["encrypted_values"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        command = publish.call_args.args[2]["payload"]
+        self.assertEqual(command["loaded_plugins"], [])
+        self.assertEqual(
+            command["loaded_skills"][0]["environment"]["GITHUB_TOKEN"], "environment-token",
+        )
+
+    def test_testplanit_github_environment_falls_back_without_enabled_binding(self):
+        values = {"GITHUB_TOKEN": "environment-token"}
+        self.assertEqual(testplanit_github_environment(self.assistant, values), values)
+        connection = self.bind_github_connection(["owner/project"])
+        AssistantPluginBinding.objects.filter(assistant=self.assistant, connection=connection).update(enabled=False)
+        self.assertEqual(testplanit_github_environment(self.assistant, values), values)
+
+    def test_testplanit_github_environment_accepts_unrestricted_and_repository_scopes(self):
+        connection = self.bind_github_connection(["*"])
+        environment = testplanit_github_environment(self.assistant, {"GITHUB_PROJECT": "owner"})
+        self.assertEqual(environment["GITHUB_TOKEN"], "connection-token")
+        connection.allowed_scope = {"repositories": [" owner/project "]}
+        connection.save(update_fields=["allowed_scope"])
+        for selector in ("owner/project", "Owner/Project", "https://github.com/owner/project/"):
+            with self.subTest(selector=selector):
+                environment = testplanit_github_environment(
+                    self.assistant, {"GITHUB_PROJECT": selector},
+                )
+                self.assertEqual(environment["GITHUB_TOKEN"], "connection-token")
+
+    def test_testplanit_github_environment_rejects_invalid_scope_configuration(self):
+        connection = self.bind_github_connection(["owner/project"])
+        cases = (
+            ({"QUALITY_PROJECT_MAP": "not-json"}, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"),
+            ({"QUALITY_PROJECT_MAP": "[]"}, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"),
+            ({"QUALITY_PROJECT_MAP": '{"1": "owner/project"}'}, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"),
+            (
+                {"QUALITY_PROJECT_MAP": '{"1": {"repo": "owner/other"}}'},
+                "TESTPLANIT_REPORT_GITHUB_REPOSITORY_OUTSIDE_SCOPE",
+            ),
+            ({"GITHUB_PROJECT": "owner"}, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"),
+            (
+                {"GITHUB_PROJECT": "https://github.com/owner/other"},
+                "TESTPLANIT_REPORT_GITHUB_REPOSITORY_OUTSIDE_SCOPE",
+            ),
+            ({"GITHUB_PROJECT": "https://gitlab.com/owner/project"}, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"),
+        )
+        for values, code in cases:
+            with self.subTest(values=values), self.assertRaisesMessage(LensNodeDispatchError, code):
+                testplanit_github_environment(self.assistant, values)
+        for scope in ({}, {"repositories": []}, {"repositories": ["not a repo"]}):
+            connection.allowed_scope = scope
+            connection.save(update_fields=["allowed_scope"])
+            with self.subTest(scope=scope), self.assertRaisesMessage(
+                LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID"
+            ):
+                testplanit_github_environment(self.assistant, {})
+
+    def test_testplanit_github_environment_rejects_ambiguous_or_unavailable_connection(self):
+        connection = self.bind_github_connection(["owner/project"])
+        second = self.bind_github_connection(["owner/project"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_AMBIGUOUS"):
+            testplanit_github_environment(self.assistant, {})
+        AssistantPluginBinding.objects.filter(assistant=self.assistant, connection=second).update(enabled=False)
+        self.assertEqual(
+            testplanit_github_environment(self.assistant, {})["GITHUB_TOKEN"], "connection-token",
+        )
+        secret = connection.secret_version
+        secret.status = "disabled"
+        secret.save(update_fields=["status"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
+        secret.status = "active"
+        secret.save(update_fields=["status"])
+        secret.material.status = "disabled"
+        secret.material.save(update_fields=["status"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
+        secret.material.status = "active"
+        secret.material.save(update_fields=["status"])
+        SecretVersion.objects.filter(pk=secret.pk).update(encrypted_value="")
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
+        SecretVersion.objects.filter(pk=secret.pk).update(encrypted_value=secret.encrypted_value)
+        connection.endpoint = "https://api.github.com"
+        connection.save(update_fields=["endpoint"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
+        connection.endpoint = "https://github.com"
+        connection.tenant = self.other
+        connection.save(update_fields=["endpoint", "tenant"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
+        connection.secret_version = None
+        connection.save(update_fields=["secret_version"])
+        with self.assertRaisesMessage(LensNodeDispatchError, "TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE"):
+            testplanit_github_environment(self.assistant, {})
 
     def test_testplanit_cannot_use_a_nonapproved_package_or_foreign_environment(self):
         for overrides in ({"digest": "unreviewed"}, {"tenant": self.other}):

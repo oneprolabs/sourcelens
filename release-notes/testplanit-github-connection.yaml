@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: TestPlanIt quality reports can now reuse a bound GitHub Connection for GitHub issue collection and validate mapped repositories against its approved scope. Bind at most one enabled GitHub Connection; the environment variable token remains the fallback when none is bound.
+zh-CN: TestPlanIt 测试质量报告现可复用已绑定的 GitHub 连接采集 GitHub 问题，并按连接的授权范围校验映射仓库。每个报告助手最多绑定一个启用的 GitHub 连接；未绑定时仍回退到环境变量中的令牌。
+es: Los informes de calidad de TestPlanIt ahora pueden reutilizar una conexión de GitHub vinculada para recopilar incidencias de GitHub y validar los repositorios asignados según su ámbito aprobado. Vincula como máximo una conexión de GitHub habilitada; el token de las variables de entorno sigue siendo el respaldo cuando no hay ninguna vinculada.

@@ -51,11 +51,13 @@ from .execution_profiles import (
     ACP_REPORT,
     EXECUTION_PROFILES,
     STANDARD,
+    TESTPLANIT_PACKAGE,
     TESTPLANIT_REPORT,
     build_report_acp_resources,
     execution_profile,
     report_node_supported,
     run_uses_report_delivery,
+    testplanit_github_environment,
     testplanit_report_skill,
 )
 from .lensnode_auth import hash_lensnode_token, requires_protected_run_start, sign_protected_run_start
@@ -2528,7 +2530,7 @@ def _content_hash(value):
 _UNSCOPED_ENVIRONMENT = object()
 
 
-def resolve_loaded_skill_environment(loaded_skills, *, tenant_id=_UNSCOPED_ENVIRONMENT):
+def resolve_loaded_skill_environment(loaded_skills, *, tenant_id=_UNSCOPED_ENVIRONMENT, assistant=None):
     """Add decrypted per-Skill values to an ephemeral runtime payload."""
 
     runtime_skills = []
@@ -2551,6 +2553,12 @@ def resolve_loaded_skill_environment(loaded_skills, *, tenant_id=_UNSCOPED_ENVIR
         runtime_skill["environment"] = {
             name: str(values[name]) for name in declared_names if name in values
         }
+        if (
+            assistant is not None
+            and runtime_skill.get("skill_package_name") == TESTPLANIT_PACKAGE
+            and execution_profile(assistant) == TESTPLANIT_REPORT
+        ):
+            runtime_skill["environment"] = testplanit_github_environment(assistant, runtime_skill["environment"])
         runtime_skills.append(runtime_skill)
     return runtime_skills
 
@@ -2778,7 +2786,9 @@ def validate_run_dispatch(run):
     if execution.task not in task_names(lensnode):
         raise LensNodeDispatchError("LENSNODE_TASK_UNAVAILABLE")
 
-    runtime_skills = resolve_loaded_skill_environment(execution.loaded_skills, tenant_id=run.tenant_id)
+    runtime_skills = resolve_loaded_skill_environment(
+        execution.loaded_skills, tenant_id=run.tenant_id, assistant=run.session.assistant,
+    )
     runtime_mcps = resolve_loaded_mcp_environment(execution.loaded_mcps, tenant_id=run.tenant_id)
     if execution.task != "general_chat" or run.session.routing_mode == Session.RoutingMode.SMART:
         available = available_dir_paths(lensnode)
@@ -3910,7 +3920,7 @@ def dispatch_run_to_lensnode(
                 ),
                 "subagents": _runtime_subagents(runtime_snapshot.get("subagents", []), run.tenant_id),
                 "loaded_skills": [] if use_acp and not acp_resources else resolve_loaded_skill_environment(
-                    execution.loaded_skills, tenant_id=run.tenant_id,
+                    execution.loaded_skills, tenant_id=run.tenant_id, assistant=run.session.assistant,
                 ),
                 "loaded_mcps": [] if use_acp else resolve_loaded_mcp_environment(
                     execution.loaded_mcps, tenant_id=run.tenant_id,
