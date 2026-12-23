@@ -141,10 +141,15 @@ development database applied only part of the sequence, finish it with the
 previous checkout before switching to this one.
 
 Drain or cancel active Runs and evaluation batches, pause external submissions
-and automation, then stop the old API, worker, scheduler and LensNodes. Back up
-the database and deploy the new API, frontend, worker, scheduler and LensNodes
-together. Confirm required nodes report `agent_runtimes_v2` before reopening
-submissions. The first cutover cannot use a live blue/green switch.
+and automation, then stop nginx and the old API, worker, scheduler and
+LensNodes. Back up the database and deploy the new API, frontend, worker,
+scheduler and LensNodes together. Confirm required nodes report
+`agent_runtimes_v2` before reopening submissions. The first cutover cannot use
+a live blue/green switch.
+When no API slot is running, the installer waits for API startup and migrations
+before starting the workers and scheduler. It checks Celery health before
+starting nginx and allows time for Beat to save its first dispatch to the
+database.
 Historical Runs remain readable; start a new Run or evaluation batch instead
 of retrying or resuming work created before v2.
 

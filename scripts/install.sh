@@ -69,6 +69,8 @@ POST_SWITCH_OBSERVE_SECONDS="${POST_SWITCH_OBSERVE_SECONDS:-30}"
 # GRACE_HEALTH_RETRIES/GRACE_HEALTH_INTERVAL are declared in
 # scripts/lib/deploy-common.sh, sourced below once bootstrap_runtime_state
 # guarantees it's present.
+# On an empty database, Beat can take 180s to persist its first dispatch.
+first_install_celery_retries="${GRACE_HEALTH_RETRIES:-70}"
 
 log() { echo -e "\033[1;36m[install]\033[0m $*"; }
 die() { echo -e "\033[1;31m[install] ERROR:\033[0m $*" >&2; exit 1; }
@@ -351,8 +353,13 @@ docker compose --profile "$DEPLOY_COLOR" up -d \
     "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
 
 # --- Health-gate before touching any traffic ---------------------------
+api_health_endpoint="/health/celery"
+if [ "$FIRST_INSTALL" = "true" ]; then
+    # Fresh installs and stopped-stack cutovers have no running Celery services yet.
+    api_health_endpoint="/health"
+fi
 log "Waiting for sourcelens-api-${DEPLOY_COLOR} to report healthy..."
-if ! wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}"; then
+if ! wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}" "$api_health_endpoint"; then
     log "Health check timed out"
     docker compose --profile "$DEPLOY_COLOR" stop \
         "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
@@ -373,6 +380,15 @@ check_memory_gate before-runtime-roll
 log "Rolling backend-worker / backend-scheduler / lensnode to ${IMAGE_TAG}..."
 sync_images backend-worker backend-scheduler lensnode
 docker compose up -d backend-worker backend-scheduler lensnode
+
+if [ "$FIRST_INSTALL" = "true" ]; then
+    log "Waiting for Celery workers and scheduler to report healthy..."
+    if ! GRACE_HEALTH_RETRIES="$first_install_celery_retries" wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}"; then
+        docker compose --profile "$DEPLOY_COLOR" stop \
+            "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
+        die "Celery never became healthy; first install aborted before nginx startup."
+    fi
+fi
 check_memory_gate before-traffic-switch
 
 # Always ensure nginx is actually running before doing anything that touches it.

@@ -24,18 +24,30 @@ cat > "$TEST_DIR/bin/docker" <<'MOCK'
 set -eu
 printf '%s %s\n' "${APP_VERSION:-none}" "$*" >> "$TEST_LOG"
 case "$*" in
-    'inspect -f {{.State.Running}} '*) echo true ;;
+    'inspect -f {{.State.Running}} '*)
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ]; then echo false; else echo true; fi
+        ;;
     'compose --profile blue config --images sourcelens-api-blue sourcelens-ui-blue backend-worker backend-scheduler') echo old-image ;;
     'image inspect old-image') test "$TEST_FAILURE" != missing-image ;;
     'inspect --format='*' sourcelens-api-blue') echo v-old ;;
     'inspect --format='*' sourcelens-api-green') echo v-new ;;
     'exec sourcelens-api-'*' curl -fs '*)
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ] && [[ "$*" == */health/celery ]]; then
+            grep -q 'compose up -d backend-worker backend-scheduler lensnode' "$TEST_LOG"
+            test "$TEST_FAILURE" != first-install-celery
+            if [ "$TEST_FAILURE" = slow-beat ]; then
+                test "$(grep -c '/health/celery$' "$TEST_LOG")" -gt 60
+            fi
+        fi
         test "$TEST_FAILURE" != health
         if [ "$TEST_FAILURE" = memory-after-health ]; then
             printf 'MemAvailable: 100000 kB\n' > "$DEPLOY_MEMINFO_PATH"
         fi
         ;;
     'compose up -d backend-worker backend-scheduler lensnode')
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ]; then
+            grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health$' "$TEST_LOG"
+        fi
         if [ "$TEST_FAILURE" = memory-after-runtime ]; then
             printf 'MemAvailable: 100000 kB\n' > "$DEPLOY_MEMINFO_PATH"
         fi
@@ -236,3 +248,26 @@ test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-new
 cmp "$upstream" "$SCRIPT_DIR/../docker/nginx/upstream.conf.default"
 test ! -e "$TEST_LOCK"
 echo "Deploy lock, health gate, validation, reload failure, and versioned rollback passed"
+
+export TEST_FIRST_INSTALL=true
+reset_deploy
+rm "$DEPLOY_PATH/.active_color" "$DEPLOY_PATH/.rollback_version"
+export TEST_FAILURE=slow-beat
+env -u GRACE_HEALTH_RETRIES bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/first-install.log"
+grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health$' "$TEST_LOG"
+grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health/celery$' "$TEST_LOG"
+grep -q 'compose up -d nginx$' "$TEST_LOG"
+test "$(cat "$DEPLOY_PATH/.active_color")" = blue
+test ! -e "$DEPLOY_PATH/.rollback_version"
+
+reset_deploy
+rm "$DEPLOY_PATH/.active_color" "$DEPLOY_PATH/.rollback_version"
+export TEST_FAILURE=first-install-celery
+if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/first-install-celery.log" 2>&1; then
+    echo "First install unexpectedly succeeded without healthy Celery" >&2
+    exit 1
+fi
+grep -q 'Celery never became healthy' "$TEST_DIR/first-install-celery.log"
+if grep -q 'compose up -d nginx$' "$TEST_LOG"; then exit 1; fi
+test ! -e "$TEST_LOCK"
+echo "First install starts Celery after API readiness and gates nginx on Celery health"

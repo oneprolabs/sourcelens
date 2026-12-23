@@ -52,14 +52,15 @@ other_color() {
     [ "$1" = "green" ] && echo "blue" || echo "green"
 }
 
-# Polls a container's /health endpoint. Returns 0 once healthy, 1 on timeout —
+# Polls an API health endpoint. Returns 0 once healthy, 1 on timeout —
 # never raises, callers decide what to do on failure.
 wait_for_healthy() {
     local container="$1"
+    local endpoint="${2:-/health/celery}"
     local i
     for i in $(seq 1 "$GRACE_HEALTH_RETRIES"); do
         if docker exec "$container" \
-            curl -fs http://127.0.0.1:8000/health/celery >/dev/null 2>&1; then
+            curl -fs "http://127.0.0.1:8000${endpoint}" >/dev/null 2>&1; then
             return 0
         fi
         sleep "$GRACE_HEALTH_INTERVAL"
