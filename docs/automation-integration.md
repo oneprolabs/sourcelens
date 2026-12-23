@@ -25,7 +25,7 @@ API：`POST /api/lens/admin/automation-tasks/{uuid}/backfill/`。请求传 `{"ex
 
 后台派发和节点首次领取任务时，复查 Run 提交时使用的 Agent Token 或 ChatGPT OAuth 授权。Agent Token 被撤销、到期或删除，OAuth 授权被撤销、到期或成员授权版本变化时，Run 停在启动前。OAuth 同一授权内刷新短时访问令牌不影响已提交任务。新的 Agent Token 执行保存授权记录标识，旧 Run 没有的标识无法回填；已有 ChatGPT 执行继续使用原调用记录。
 
-需要固定交付流程的助手可通过助手 API 的 `settings.execution_profile` 配置 `acp_report` 或 [`testplanit_report`](testplanit-scheduled-report.md)。默认 `standard` 使用普通运行时。专用流程适用于该助手的所有入口，需要支持该能力和受保护启动的 LensNode；任务名称不会选择运行时。升级时会保留已有报告助手的专用配置，以及已明确保存的配置。
+需要固定交付流程的助手可通过助手 API 的 `settings.execution_profile` 配置 `acp_report` 或 [`testplanit_report`](testplanit-scheduled-report.md)。默认 `standard` 使用普通运行时。专用流程适用于该助手的所有入口，需要支持该能力和受保护启动的 LensNode；任务名称不会选择运行时。
 
 ACP 报告助手使用本次运行的参考时间计算统计区间。定时触发传入计划时区下的执行时刻；其他入口默认使用触发时刻。绑定 `engineering-report` 时，LensNode 核验固定渲染器和模板，通过 `run_skill_script` 生成并交付 `engineering-report.html`。渲染器只接收结构化报告数据，无权读取 Skill 环境密钥。升级渲染器或模板需要同步更新节点校验值。
 
@@ -46,3 +46,14 @@ ACP 报告助手使用本次运行的参考时间计算统计区间。定时触�
 ## 部署与回退
 
 生产升级使用配套版本的 API、Worker 和 LensNode。专用报告配置需要使用支持该流程的节点；普通任务使用与聊天相同的节点选择规则。回退不支持自动化的旧版本前，应暂停计划并排空正在执行的运行和待投递通知。
+
+`lens.0078_unified_task_execution` 只修改表结构。升级前可暂停依赖旧专用流程的计划；上线后，按租户和助手 UUID 明确设置报告配置，再恢复计划。以下 PostgreSQL 示例在 `psql` 中将一个尚未配置的助手设为 TestPlanIt 报告；ACP 报告使用 `acp_report`。
+
+```sql
+UPDATE lens_assistant
+SET settings = jsonb_set(settings, '{execution_profile}', '"testplanit_report"'::jsonb)
+WHERE tenant_id = :'tenant_uuid'::uuid
+  AND uuid = :'assistant_uuid'::uuid
+  AND NOT (settings ? 'execution_profile')
+RETURNING uuid, settings->>'execution_profile' AS execution_profile;
+```

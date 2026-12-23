@@ -13,8 +13,8 @@ from tests.migration_database import migration_database
 
 
 class UnifiedTaskExecutionMigrationTests(TransactionTestCase):
-    def test_upgrade_preserves_report_policy_and_existing_occurrences(self):
-        """Upgrade real legacy rows before accepting a new backfill occurrence."""
+    def test_upgrade_keeps_configuration_and_accepts_backfill_occurrences(self):
+        """Extend the execution schema without rewriting saved configuration."""
 
         with migration_database() as connection:
             executor = MigrationExecutor(connection)
@@ -27,17 +27,10 @@ class UnifiedTaskExecutionMigrationTests(TransactionTestCase):
             execution = old.get_model("lens", "AutomationExecution")
             budget = {"execution_budget": {"max_tokens": 30000}}
             quality = assistant.objects.create(tenant=tenant, name="Quality", slug="quality", settings=budget)
-            acp = assistant.objects.create(tenant=tenant, name="ACP Reports", slug="reports", use_acp=True)
-            standard = assistant.objects.create(
-                tenant=tenant, name="Standard", slug="standard", use_acp=True,
-                settings={"execution_profile": "standard"},
-            )
             schedule = {"frequency": "daily", "mode": "fixed", "time_zone": "UTC", "time": "08:15"}
             quality_task = task.objects.create(
                 tenant_id=tenant.pk, assistant_id=quality.pk, name="\t测试质量日报 ", schedule=schedule,
             )
-            task.objects.create(tenant_id=tenant.pk, assistant_id=acp.pk, name="Reports", schedule=schedule)
-            task.objects.create(tenant_id=tenant.pk, assistant_id=standard.pk, name="Standard task", schedule=schedule)
             slot = timezone.now()
             scheduled = execution.objects.create(task_id=quality_task.pk, kind="scheduled", scheduled_at=slot)
             trial = execution.objects.create(task_id=quality_task.pk, kind="trial")
@@ -45,11 +38,7 @@ class UnifiedTaskExecutionMigrationTests(TransactionTestCase):
             apps = MigrationExecutor(connection).migrate(latest).apps
             assistant = apps.get_model("lens", "Assistant")
             execution = apps.get_model("lens", "AutomationExecution")
-            self.assertEqual(
-                assistant.objects.get(pk=quality.pk).settings, {**budget, "execution_profile": "testplanit_report"},
-            )
-            self.assertEqual(assistant.objects.get(pk=acp.pk).settings["execution_profile"], "acp_report")
-            self.assertEqual(assistant.objects.get(pk=standard.pk).settings["execution_profile"], "standard")
+            self.assertEqual(assistant.objects.get(pk=quality.pk).settings, budget)
             self.assertEqual(execution.objects.get(pk=scheduled.pk).scheduled_at, slot)
             self.assertIsNone(execution.objects.get(pk=trial.pk).backfill_for)
             execution.objects.create(task_id=quality_task.pk, kind="backfill", backfill_for=slot)

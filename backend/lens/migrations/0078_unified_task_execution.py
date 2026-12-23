@@ -1,33 +1,7 @@
-"""Preserve legacy report profiles and add credential and backfill references."""
+"""Add credential and backfill references."""
 
 from django.db import migrations, models
-from django.db.models import F, Q
-
-
-def configure_existing_reports(apps, schema_editor):
-    """Move existing report behavior to Assistant settings before workers switch."""
-
-    database = schema_editor.connection.alias
-    task = apps.get_model("lens", "AutomationTask")
-    assistant = apps.get_model("lens", "Assistant")
-    assistants = assistant.objects.using(database)
-    scheduled = task.objects.using(database).filter(assistant__tenant_id=F("tenant_id"))
-
-    # Preserve the restricted profile even when its package is currently unavailable.
-    testplanit = {
-        assistant_id
-        for assistant_id, name in scheduled.values_list("assistant_id", "name").iterator()
-        if name.strip() in {"测试质量日报", "TestPlanIt Quality Report"}
-    }
-
-    for profile, queryset in (
-        ("testplanit_report", assistants.filter(pk__in=testplanit)),
-        ("acp_report", assistants.filter(pk__in=scheduled.values("assistant_id"), use_acp=True)),
-    ):
-        for row in queryset.iterator():
-            settings = row.settings if isinstance(row.settings, dict) else {}
-            if "execution_profile" not in settings:
-                assistants.filter(pk=row.pk).update(settings={**settings, "execution_profile": profile})
+from django.db.models import Q
 
 
 class Migration(migrations.Migration):
@@ -36,7 +10,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(configure_existing_reports, migrations.RunPython.noop),
         migrations.AddField(
             model_name="run",
             name="agent_token_ref",
