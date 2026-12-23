@@ -1,12 +1,11 @@
 """Schedule assistant runs and manage occurrence lifecycle."""
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 from accounts.models import TenantApiKey
 from accounts.principals import ApiKeyPrincipal
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_session
@@ -36,8 +35,8 @@ class AutomationExecutionDeletionBlocked(Exception):
     """The execution cannot safely be removed."""
 
 
-class AutomationBackfillBlocked(Exception):
-    """The supplied slot cannot be started as a formal backfill."""
+class AutomationExecutionRetryBlocked(Exception):
+    """The occurrence is unavailable for retry."""
 
 
 def execution_finished(execution):
@@ -48,10 +47,10 @@ def execution_finished(execution):
     )
 
 
-def execution_can_backfill(execution):
+def execution_can_retry(execution):
     """Only replace an unsuccessful finalized attempt without a published report."""
     return (
-        execution.publishes
+        execution.kind == AutomationExecution.Kind.SCHEDULED
         and execution_finished(execution)
         and execution.status in {AutomationExecution.Status.FAILED, AutomationExecution.Status.SKIPPED}
         and not hasattr(execution, "report")
@@ -190,7 +189,12 @@ def validate_automation_run(run, *, check_schedule=True):
     if execution is None:
         raise LensNodeDispatchError("AUTOMATION_EXECUTION_UNAVAILABLE")
     task = execution.task
-    if check_schedule and execution.kind == AutomationExecution.Kind.SCHEDULED:
+    snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
+    if (
+        check_schedule
+        and execution.kind == AutomationExecution.Kind.SCHEDULED
+        and snapshot.get("automation_retry") is not True
+    ):
         if not task.enabled:
             raise LensNodeDispatchError("AUTOMATION_PAUSED")
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
@@ -226,7 +230,7 @@ def _record_end(execution, status, reason):
         create_deliveries(execution.task, execution)
 
 
-def _start(execution):
+def _start(execution, *, retry=False):
     """Create the Run and its durable queue intent in the occurrence transaction."""
 
     task = execution.task
@@ -257,12 +261,14 @@ def _start(execution):
             session = create_assistant_session(
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
-            reference_time = execution.reference_slot or execution.created_at
+            reference_time = execution.scheduled_at or execution.created_at
             run = create_execution_run(
                 session, task.instruction, user=principal, enqueue=True,
                 reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])),
             )
             run.execution.runtime_snapshot["automation_task_name"] = task.name
+            if retry:
+                run.execution.runtime_snapshot["automation_retry"] = True
             run.execution.save(update_fields=["runtime_snapshot"])
             execution.run = run
             execution.save(update_fields=["run", "updated_at"])
@@ -290,39 +296,33 @@ def start_trial(task):
 
 
 @transaction.atomic
-def start_backfill(task, *, execution_uuid=None, date=None, clock_time=None):
-    """Queue an official attempt for a past task slot without changing its schedule."""
+def retry_automation_execution(task, execution_uuid):
+    """Restart a failed or skipped schedule occurrence while retaining its slot."""
     task = (
         AutomationTask.objects.select_for_update(of=("self",))
         .select_related("tenant", "assistant", "execution_key")
         .get(pk=task.pk)
     )
-    now = timezone.now()
-    if execution_uuid is not None:
-        original = task.executions.select_related("run", "report").filter(uuid=execution_uuid).first()
-        if original is None or not execution_can_backfill(original):
-            raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_UNAVAILABLE")
-        slot = original.reference_slot
-    else:
-        try:
-            local = datetime.combine(date, time.fromisoformat(clock_time), ZoneInfo(task.schedule["time_zone"]))
-            slot = local.astimezone(UTC)
-            if (
-                slot.astimezone(local.tzinfo).replace(tzinfo=None) != local.replace(tzinfo=None)
-                or next_occurrence(task.schedule, slot - timedelta(microseconds=1)) != slot
-            ):
-                raise ValueError
-        except (ValueError, OverflowError):
-            raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_INVALID_SLOT") from None
-    if slot > now:
-        raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_INVALID_SLOT")
-    attempts = task.executions.filter(Q(scheduled_at=slot) | Q(backfill_for=slot)).select_related("run", "report")
-    if any(not execution_can_backfill(attempt) for attempt in attempts):
-        raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_UNAVAILABLE")
+    execution = (
+        task.executions.select_for_update(of=("self",)).select_related("run", "report").filter(uuid=execution_uuid).first()
+    )
+    if execution is None or not execution_can_retry(execution):
+        raise AutomationExecutionRetryBlocked("AUTOMATION_RETRY_UNAVAILABLE")
     if task.executions.filter(run__status__in=BUSY_RUNS).exists():
-        raise AutomationBackfillBlocked("AUTOMATION_OVERLAP")
-    execution = AutomationExecution.objects.create(task=task, kind=AutomationExecution.Kind.BACKFILL, backfill_for=slot)
-    return _start(execution)
+        raise AutomationExecutionRetryBlocked("AUTOMATION_OVERLAP")
+
+    # Retire the old outcome's delivery intents so they cannot send the new outcome.
+    states = list(execution.deliveries.select_for_update().values_list("status", flat=True))
+    if AutomationDelivery.Status.SENDING in states:
+        raise AutomationExecutionRetryBlocked("AUTOMATION_RETRY_DELIVERY_ACTIVE")
+    execution.deliveries.all().delete()
+    previous_run_uuid = execution.run.uuid if execution.run else None
+    execution.run = None
+    execution.status = AutomationExecution.Status.PENDING
+    execution.reason = ""
+    execution.finished_at = None
+    execution.save(update_fields=["run", "status", "reason", "finished_at", "updated_at"])
+    return _start(execution, retry=True), previous_run_uuid
 
 
 @transaction.atomic
@@ -341,9 +341,6 @@ def dispatch_task(task_id, now):
     missed = slot < now - LATE_GRACE
     task.next_run_at = next_occurrence(task.schedule, now - LATE_GRACE - timedelta(microseconds=1) if missed else slot)
     task.save(update_fields=["next_run_at"])
-    backfill = task.executions.filter(backfill_for=slot).first()
-    if backfill is not None:
-        return backfill
     execution, created = AutomationExecution.objects.get_or_create(
         task=task,
         scheduled_at=slot,

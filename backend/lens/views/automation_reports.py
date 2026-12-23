@@ -4,7 +4,6 @@ from pathlib import PurePath
 from zoneinfo import ZoneInfo
 
 from django.http import FileResponse, HttpResponse
-from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.http import content_disposition_header
 from rest_framework import mixins, serializers, viewsets
@@ -37,7 +36,7 @@ class AutomationReportSerializer(serializers.ModelSerializer):
     """Expose report metadata and the files available for preview or download."""
 
     task_uuid = serializers.UUIDField(source="execution.task.uuid", read_only=True)
-    scheduled_at = serializers.DateTimeField(source="execution.reference_slot", read_only=True)
+    scheduled_at = serializers.DateTimeField(source="execution.scheduled_at", read_only=True)
     files = serializers.SerializerMethodField()
 
     def get_files(self, report):
@@ -89,12 +88,11 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
             .values("uuid", "name")
         )
         rows = (
-            reports.annotate(reference_slot=Coalesce("execution__backfill_for", "execution__scheduled_at"))
-            .filter(reference_slot__gte=lower, reference_slot__lt=upper)
+            reports.filter(execution__scheduled_at__gte=lower, execution__scheduled_at__lt=upper)
             .select_related("execution__task")
             .defer("markdown", "summary")
-            .order_by("reference_slot", "uuid")
-            .values("uuid", "title", "execution__task__uuid", "reference_slot")
+            .order_by("execution__scheduled_at", "uuid")
+            .values("uuid", "title", "execution__task__uuid", "execution__scheduled_at")
         )
         return Response(
             {
@@ -106,7 +104,7 @@ class AutomationReportViewSet(mixins.RetrieveModelMixin, viewsets.GenericViewSet
                         "uuid": row["uuid"],
                         "title": row["title"],
                         "task_uuid": row["execution__task__uuid"],
-                        "scheduled_at": row["reference_slot"],
+                        "scheduled_at": row["execution__scheduled_at"],
                     }
                     for row in rows
                 ],

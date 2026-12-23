@@ -253,7 +253,7 @@ def finalize_execution(execution_id):
     )
     if not trusted:
         status, reason = AutomationExecution.Status.FAILED, "AUTOMATION_SCOPE_CHANGED"
-    scheduled = execution.publishes
+    scheduled = execution.kind == AutomationExecution.Kind.SCHEDULED
     assessment = run.termination_detail.get("assessment", {}) if trusted else {}
     files = []
     if (

@@ -293,7 +293,8 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
     def test_first_claim_rejects_agent_token_revoked_after_dispatch(self):
         session = self.run.session
         token, _ = AgentToken.issue(session.user, expires_at=None)
-        Run.objects.filter(pk=self.run.pk).update(agent_token_ref=token.pk)
+        self.execution.runtime_snapshot["agent_token_ref"] = str(token.pk)
+        self.execution.save(update_fields=["runtime_snapshot"])
         AgentToken.objects.filter(pk=token.pk).update(revoked_at=timezone.now())
 
         self.assertIsNone(self.claim())

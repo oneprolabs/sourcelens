@@ -1811,7 +1811,6 @@ class Run(models.Model):
         related_name="runs",
     )
     session = models.ForeignKey(Session, on_delete=models.CASCADE)
-    agent_token_ref = models.UUIDField(null=True, editable=False)
     source = models.CharField(
         max_length=16,
         choices=Source.choices,
@@ -3050,7 +3049,6 @@ class AutomationExecution(TimestampedUUIDModel):
     class Kind(models.TextChoices):
         SCHEDULED = "scheduled", "Scheduled"
         TRIAL = "trial", "Trial"
-        BACKFILL = "backfill", "Backfill"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -3062,7 +3060,6 @@ class AutomationExecution(TimestampedUUIDModel):
     task = models.ForeignKey(AutomationTask, on_delete=models.CASCADE, related_name="executions")
     kind = models.CharField(max_length=12, choices=Kind.choices)
     scheduled_at = models.DateTimeField(null=True)
-    backfill_for = models.DateTimeField(null=True)
     run = models.OneToOneField(Run, null=True, on_delete=models.SET_NULL, related_name="automation_execution")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
     reason = models.CharField(max_length=120, blank=True, default="")
@@ -3073,25 +3070,11 @@ class AutomationExecution(TimestampedUUIDModel):
         constraints = [
             models.UniqueConstraint(fields=["task", "scheduled_at"], name="lens_automation_unique_slot"),
             models.CheckConstraint(
-                condition=(
-                    Q(kind="scheduled", scheduled_at__isnull=False, backfill_for__isnull=True)
-                    | Q(kind="trial", scheduled_at__isnull=True, backfill_for__isnull=True)
-                    | Q(kind="backfill", scheduled_at__isnull=True, backfill_for__isnull=False)
-                ),
+                condition=Q(kind="scheduled", scheduled_at__isnull=False) | Q(kind="trial", scheduled_at__isnull=True),
                 name="lens_automation_slot_kind",
             ),
         ]
         indexes = [models.Index(fields=["task", "kind", "-scheduled_at"], name="lens_automation_recent_idx")]
-
-    @property
-    def reference_slot(self):
-        """Return the calendar slot shared by the original run and its backfill."""
-        return self.backfill_for or self.scheduled_at
-
-    @property
-    def publishes(self):
-        """Apply the normal report and notification rules to formal runs."""
-        return self.kind in {self.Kind.SCHEDULED, self.Kind.BACKFILL}
 
 
 class AutomationReport(TimestampedUUIDModel):

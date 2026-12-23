@@ -15,11 +15,11 @@ from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 
 from ..automation import (
-    AutomationBackfillBlocked,
     AutomationExecutionDeletionBlocked,
+    AutomationExecutionRetryBlocked,
     configure_schedule,
     delete_automation_execution,
-    start_backfill,
+    retry_automation_execution,
     start_trial,
 )
 from ..automation_instructions import (
@@ -28,7 +28,6 @@ from ..automation_instructions import (
     optimize_automation_instruction,
 )
 from ..automation_serializers import (
-    AutomationBackfillSerializer,
     AutomationBulkSerializer,
     AutomationDeliverySerializer,
     AutomationExecutionSerializer,
@@ -168,26 +167,27 @@ class AutomationTaskViewSet(
         self.audit("automation_task.trial", task)
         return Response(AutomationExecutionSerializer(execution).data, status=status.HTTP_201_CREATED)
 
-    @action(detail=True, methods=["post"], serializer_class=AutomationBackfillSerializer, filter_backends=[])
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=f"runs/(?P<execution_uuid>{lookup_value_regex})/retry",
+        serializer_class=AutomationExecutionSerializer,
+        filter_backends=[],
+    )
     @transaction.atomic
-    def backfill(self, request, uuid=None):
-        """Start a formal run for a past slot using the saved task configuration."""
+    def retry_run(self, request, uuid=None, execution_uuid=None):
+        """Retry an existing schedule occurrence with the saved task configuration."""
         task = self.get_object()
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
         try:
-            execution = start_backfill(task, **serializer.validated_data)
-        except AutomationBackfillBlocked as exc:
-            code = str(exc)
-            http_status = (
-                status.HTTP_400_BAD_REQUEST if code == "AUTOMATION_BACKFILL_INVALID_SLOT" else status.HTTP_409_CONFLICT
-            )
-            return Response({"code": code}, status=http_status)
-        self.audit("automation_task.backfill", task, metadata={
+            execution, previous_run_uuid = retry_automation_execution(task, execution_uuid)
+        except AutomationExecutionRetryBlocked as exc:
+            return Response({"code": str(exc)}, status=status.HTTP_409_CONFLICT)
+        self.audit("automation_task.retry_run", task, metadata={
             "execution_uuid": str(execution.uuid),
-            "scheduled_at": execution.reference_slot.isoformat(),
+            "scheduled_at": execution.scheduled_at.isoformat(),
+            "previous_run_uuid": str(previous_run_uuid) if previous_run_uuid is not None else None,
         })
-        return Response(AutomationExecutionSerializer(execution).data, status=status.HTTP_201_CREATED)
+        return Response(self.get_serializer(execution).data, status=status.HTTP_202_ACCEPTED)
 
     @action(
         detail=True,

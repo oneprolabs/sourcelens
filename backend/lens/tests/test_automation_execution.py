@@ -142,7 +142,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(second.status_code, 201, second.data)
         run = Run.objects.get(uuid=first.data["uuid"])
         other_run = Run.objects.get(uuid=second.data["uuid"])
-        self.assertEqual(run.agent_token_ref, token.pk)
+        self.assertEqual(run.execution.runtime_snapshot["agent_token_ref"], str(token.pk))
         token.revoked_at = timezone.now()
         token.save(update_fields=["revoked_at"])
         with patch("lens.execution._build_execution_graph") as graph:
@@ -153,39 +153,39 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(run.status, Run.Status.FAILED)
         validate_execution_authority(other_run)
 
-    def test_backfill_keeps_the_missed_slot_and_publishes_once(self):
-        """A separate backfill uses the original time and normal audience and delivery rules."""
+    def test_retry_keeps_the_missed_record_and_publishes_once(self):
+        """Retry updates the existing record and publishes under its original time."""
         past = self.now - timedelta(days=1)
         self.task.next_run_at = past
         self.task.save(update_fields=["next_run_at"])
-        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Backfill channel")
+        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports")
         self.task.channels.add(channel)
         missed = self.fire()
         self.assertEqual(missed.reason, "AUTOMATION_MISSED")
         self.task.refresh_from_db()
         cursor = self.task.next_run_at
-        endpoint = f"{ROOT}{self.task.uuid}/backfill/"
-        payload = {"execution_uuid": str(missed.uuid)}
+        endpoint = f"{self.run_url(missed)}retry/"
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
-            response = self.client.post(endpoint, payload, format="json")
-            self.assertEqual(response.status_code, 201, response.data)
-            self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 409)
-        occurrence = self.task.executions.get(uuid=response.data["uuid"])
-        self.assertEqual(occurrence.kind, AutomationExecution.Kind.BACKFILL)
-        self.assertEqual(occurrence.reference_slot, past)
+            response = self.client.post(endpoint)
+            self.assertEqual(response.status_code, 202, response.data)
+            self.assertFalse(response.data["can_retry"])
+            self.assertEqual(self.client.post(endpoint).status_code, 409)
+        self.assertEqual(str(response.data["uuid"]), str(missed.uuid))
+        occurrence = self.task.executions.get()
+        self.assertEqual(occurrence.kind, AutomationExecution.Kind.SCHEDULED)
+        self.assertEqual(occurrence.scheduled_at, past)
         self.assertIn(past.isoformat(), run_execution_question(occurrence.run))
         validate_automation_run(occurrence.run)
-        file = self.upload(occurrence, "backfill.md", b"Backfilled report")
+        file = self.upload(occurrence, "report.md", b"Completed report")
         self.finish(occurrence, files=[file])
         self.assertTrue(occurrence.deliveries.filter(channel_uuid=channel.uuid).exists())
         self.assertTrue(occurrence.report.files.filter(pk=file.pk).exists())
         self.assertFalse(finalize_execution(occurrence.pk))
-        self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 409)
+        self.assertEqual(self.client.post(endpoint).status_code, 409)
         self.task.refresh_from_db()
-        missed.refresh_from_db()
         self.assertEqual(self.task.next_run_at, cursor)
-        self.assertEqual(missed.reason, "AUTOMATION_MISSED")
-        self.assertTrue(AuditLog.objects.filter(action="automation_task.backfill", actor_user=self.admin).exists())
+        self.assertEqual(occurrence.reason, "")
+        self.assertTrue(AuditLog.objects.filter(action="automation_task.retry_run", actor_user=self.admin).exists())
 
         self.client.force_authenticate(self.member)
         calendar = self.client.get("/api/lens/reports/", {"month": past.strftime("%Y-%m")})
@@ -193,34 +193,41 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(str(calendar.data["reports"][0]["uuid"]), str(occurrence.report.uuid))
         self.assertEqual(calendar.data["reports"][0]["scheduled_at"], past)
 
-    def test_backfill_without_history_validates_schedule_and_tenant(self):
-        """Only this task's past local schedule can create an unrecorded backfill."""
-        slot = self.now - timedelta(days=2)
-        payload = {"date": slot.date().isoformat(), "clock_time": slot.strftime("%H:%M")}
-        endpoint = f"{ROOT}{self.task.uuid}/backfill/"
+    def test_retry_failed_record_preserves_run_and_replaces_delivery_intent(self):
+        """An authorized retry can run while paused, once the old notification stops sending."""
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.notify_rule = AutomationTask.NotificationRule.FAILURE
+        self.task.save(update_fields=["notify_rule"])
+        occurrence = self.fire()
+        self.finish(occurrence, status=Run.Status.FAILED)
+        previous_run_uuid = occurrence.run.uuid
+        delivery = occurrence.deliveries.get()
+        endpoint = f"{self.run_url(occurrence)}retry/"
         self.client.force_authenticate(self.outsider)
-        self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 404)
+        self.assertEqual(self.client.post(endpoint).status_code, 404)
         self.client.force_authenticate(self.admin)
-        future = self.now + timedelta(days=1)
-        self.assertEqual(
-            self.client.post(endpoint, {**payload, "date": future.date().isoformat()}, format="json").status_code, 400
-        )
-        self.assertEqual(
-            self.client.post(
-                endpoint, {**payload, "clock_time": (slot + timedelta(minutes=1)).strftime("%H:%M")}, format="json",
-            ).status_code, 400,
-        )
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENDING)
+        blocked = self.client.post(endpoint)
+        self.assertEqual(blocked.status_code, 409)
+        self.assertEqual(blocked.data["code"], "AUTOMATION_RETRY_DELIVERY_ACTIVE")
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENT)
         self.task.enabled = False
         self.task.save(update_fields=["enabled"])
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
-            response = self.client.post(endpoint, payload, format="json")
-        self.assertEqual(response.status_code, 201, response.data)
-        occurrence = self.task.executions.get(uuid=response.data["uuid"])
-        self.assertEqual(occurrence.reference_slot, slot)
+            response = self.client.post(endpoint)
+        self.assertEqual(response.status_code, 202, response.data)
+        occurrence.refresh_from_db()
+        self.assertNotEqual(occurrence.run.uuid, previous_run_uuid)
+        self.assertEqual(Run.objects.get(uuid=previous_run_uuid).status, Run.Status.FAILED)
+        audit = AuditLog.objects.get(action="automation_task.retry_run", actor_user=self.admin)
+        self.assertEqual(audit.metadata["previous_run_uuid"], str(previous_run_uuid))
+        self.assertFalse(occurrence.deliveries.exists())
         validate_automation_run(occurrence.run)
+        self.finish(occurrence, status=Run.Status.FAILED)
+        self.assertNotEqual(occurrence.deliveries.get().uuid, delivery.uuid)
         self.task.refresh_from_db()
         self.assertFalse(self.task.enabled)
-        self.assertEqual(self.task.next_run_at, self.now)
+        self.assertEqual(self.task.next_run_at, self.now + timedelta(days=1))
 
     def upload(self, occurrence, filename, body, *, staged=True):
         response = APIClient().post(

@@ -4938,9 +4938,8 @@
     "pause": "暂停",
     "enable": "启用",
     "trial": "试运行",
-    "backfill": "正式补跑",
-    "backfillSlot": "原计划时间",
-    "backfillHint": "补跑使用已保存的任务配置。生成的报告将归入原计划日期，并按任务设置发送通知。",
+    "retryRun": "重试运行",
+    "retryRunHint": "按已保存的任务配置重试这条记录，生成的报告仍归入原计划日期。",
     "refresh": "刷新",
     "runProblem": "运行未能完成。",
     "runStates": {
@@ -4952,7 +4951,6 @@
     },
     "runKinds": {
       "scheduled": "定时执行",
-      "backfill": "正式补跑",
       "trial": "试运行"
     },
     "deliveryStates": {
@@ -4985,8 +4983,8 @@
       "AUTOMATION_SCHEDULE_CHANGED": "计划在执行前已变更。",
       "AUTOMATION_PAUSED": "计划已暂停。",
       "AUTOMATION_MISSED": "已超过计划执行时间。",
-      "AUTOMATION_BACKFILL_INVALID_SLOT": "请选择计划中已经过去的执行时间。",
-      "AUTOMATION_BACKFILL_UNAVAILABLE": "该时段已有执行在处理、已成功或已有报告，无法重复补跑。",
+      "AUTOMATION_RETRY_UNAVAILABLE": "仅可重试失败或跳过且未发布报告的定时执行。",
+      "AUTOMATION_RETRY_DELIVERY_ACTIVE": "该记录的通知正在发送，请等发送结束后再重试。",
       "AUTOMATION_OVERLAP": "前一次运行尚未结束。",
       "AUTOMATION_REQUIRES_INPUT": "助手需要补充信息。",
       "AUTOMATION_SCOPE_CHANGED": "任务的授权范围已变更。",
