@@ -57,6 +57,7 @@ from .environment_variables import (
     validate_skill_api_policy,
 )
 from .model_checks import check_assistant_model_refs
+from .execution_profiles import EXECUTION_PROFILES, STANDARD
 from .models import (
     Assistant,
     AssistantAccess,
@@ -1456,6 +1457,10 @@ class AssistantSerializer(serializers.ModelSerializer):
         )
         if isinstance(settings, dict):
             settings = dict(settings)
+            if settings.get("execution_profile", STANDARD) not in EXECUTION_PROFILES:
+                raise serializers.ValidationError({
+                    "settings": f"execution_profile must be one of {', '.join(EXECUTION_PROFILES)}."
+                })
             if "execution_budget" in settings:
                 budget = settings["execution_budget"]
                 if (
@@ -5685,6 +5690,7 @@ class RunCreateSerializer(serializers.Serializer):
     def create(self, validated_data):
         session = self.context["session"]
         request = self.context.get("request")
+        auth = getattr(request, "auth", None)
         run_inline = validated_data.get("run_inline", False)
         try:
             run = create_execution_run(
@@ -5702,6 +5708,8 @@ class RunCreateSerializer(serializers.Serializer):
                 agent_rounds=validated_data.get("agent_rounds"),
                 deep_thinking=validated_data.get("deep_thinking"),
                 request_source=_validated_request_source(validated_data),
+                agent_token_ref=auth.get("token_id") if isinstance(auth, dict)
+                and auth.get(AGENT_SCOPE_CLAIM) == AGENT_TOKEN_SCOPE else None,
             )
         except AssistantNotRunnableError:
             raise PermissionDenied("You do not have access to this assistant.")

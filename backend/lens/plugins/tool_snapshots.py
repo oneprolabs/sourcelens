@@ -6,7 +6,7 @@ from copy import deepcopy
 from django.db import transaction
 
 from lens.models import Assistant, Connection, ExecutionSnapshot, Run
-from lens.services import _content_hash
+from lens.services import _content_hash, build_loaded_plugins
 
 from .audit import create_invocation_audit
 from .registry import READ_ONLY_TOOL_CAPABILITIES
@@ -47,22 +47,23 @@ class ToolSnapshotError(ValueError):
         self.reason = reason
 
 
-def automation_connection_allowed(run, connection, scope_hash):
-    """Do not use a tenant connection after its frozen automation grant has changed."""
+def run_connection_allowed(run, connection, tool_key, scope_hash):
+    """Check that the Run's Assistant still grants this connection and tool."""
 
-    if run is None or run.source != Run.Source.AUTOMATION:
+    if run is None:
         return True
-    return (
-        connection.tenant_id == run.tenant_id == run.session.tenant_id
-        and _content_hash(connection.allowed_scope) == scope_hash
-        and connection.assistant_bindings.filter(
-            assistant_id=run.session.assistant_id,
-            assistant__tenant_id=run.tenant_id,
-            assistant__is_enabled=True,
-            assistant__status=Assistant.Status.ACTIVE,
-            enabled=True,
-        ).exists()
-    )
+    assistant = run.session.assistant
+    if (
+        connection.tenant_id != run.tenant_id
+        or run.tenant_id != run.session.tenant_id
+        or assistant.tenant_id != run.tenant_id
+        or assistant.status != Assistant.Status.ACTIVE
+        or not assistant.is_enabled
+        or (scope_hash and _content_hash(connection.allowed_scope) != scope_hash)
+    ):
+        return False
+    _, tool = _frozen_tool(build_loaded_plugins(assistant), connection.uuid, tool_key)
+    return tool is not None
 
 
 @transaction.atomic
@@ -113,8 +114,6 @@ def create_tool_execution_snapshot(
         raise ToolSnapshotError("CONNECTION_UNAVAILABLE", 409)
     if connection.plugin_key != frozen_plugin.get("plugin_key"):
         raise ToolSnapshotError("TOOL_NOT_AUTHORIZED", 403)
-    if not automation_connection_allowed(run, connection, frozen_plugin.get("allowed_scope_hash")):
-        raise ToolSnapshotError("TOOL_NOT_AUTHORIZED", 403)
     if connection.status != Connection.Status.ACTIVE:
         raise ToolSnapshotError("CONNECTION_DISABLED", 409)
     secret_version = connection.secret_version
@@ -125,6 +124,9 @@ def create_tool_execution_snapshot(
         and secret_version.material.status != "active"
     ):
         raise ToolSnapshotError("SECRET_MATERIAL_DISABLED", 409)
+
+    if not run_connection_allowed(run, connection, tool_key, frozen_plugin.get("allowed_scope_hash")):
+        raise ToolSnapshotError("TOOL_NOT_AUTHORIZED", 403)
 
     _validate_frozen_tool(frozen_tool, arguments)
     try:
@@ -179,8 +181,7 @@ def create_tool_execution_snapshot(
     }
     if source != "model_tool":
         resolved_config["source"] = source
-    if run.source == Run.Source.AUTOMATION:
-        resolved_config["allowed_scope_hash"] = frozen_plugin["allowed_scope_hash"]
+    resolved_config["allowed_scope_hash"] = _content_hash(connection.allowed_scope)
     existing = ExecutionSnapshot.objects.filter(
         run=run,
         invocation_id=call_id,
@@ -281,6 +282,8 @@ def _validate_idempotent_snapshot(
 ):
     """Reject reuse of one Tool call identity for different work."""
 
+    if "allowed_scope_hash" not in snapshot.resolved_config:
+        resolved_config = {key: value for key, value in resolved_config.items() if key != "allowed_scope_hash"}
     if (
         snapshot.kind != ExecutionSnapshot.Kind.TOOL_INVOKE
         or snapshot.connection_id != connection.pk

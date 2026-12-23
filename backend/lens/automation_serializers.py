@@ -6,7 +6,7 @@ from accounts.models import TenantApiKey, TenantGroup
 from django.db import transaction
 from rest_framework import serializers
 
-from .automation import configure_schedule, execution_finished, project_execution
+from .automation import configure_schedule, execution_can_retry, execution_finished, project_execution
 from .automation_instructions import MAX_INSTRUCTION_LENGTH
 from .models import Assistant, AutomationDelivery, AutomationExecution, AutomationTask, Run
 from .notification_scope import channel_queryset
@@ -92,6 +92,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
     started_at = serializers.DateTimeField(source="run.started_at", read_only=True, default=None)
     completed_at = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    can_retry = serializers.SerializerMethodField()
     summary = serializers.SerializerMethodField()
     deliveries = AutomationDeliverySerializer(many=True, read_only=True)
 
@@ -107,6 +108,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
             "started_at",
             "completed_at",
             "can_delete",
+            "can_retry",
             "summary",
             "deliveries",
         ]
@@ -138,6 +140,12 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
         """Offer deletion only after finalization and delivery handoff."""
 
         return execution_finished(execution) and not any(
+            delivery.status == AutomationDelivery.Status.SENDING for delivery in execution.deliveries.all()
+        )
+
+    def get_can_retry(self, execution):
+        """Allow retries after the previous attempt and its sends have stopped."""
+        return execution_can_retry(execution) and not any(
             delivery.status == AutomationDelivery.Status.SENDING for delivery in execution.deliveries.all()
         )
 

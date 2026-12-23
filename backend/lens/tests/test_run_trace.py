@@ -34,6 +34,7 @@ class RunTraceFixtureMixin:
         assistant = Assistant.objects.create(
             name=f"Trace assistant {uuid.uuid4()}",
             slug=f"trace-{uuid.uuid4()}",
+            owner_user=self.user,
             lensnode=self.node,
             selected_task="general_chat",
         )

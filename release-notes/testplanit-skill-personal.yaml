@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: TestPlanIt quality reports now support the Personal version, separate Enterprise and Personal snapshots for HyperFileLens, and exclude skipped results from pass-rate calculations. The approved package keeps the HTML dashboard, user-impact fields, and direct read-only HTTP collection.
+zh-CN: TestPlanIt 测试质量报告现已支持 Personal 版本，HyperFileLens 可分别展示 Enterprise 与 Personal 快照，通过率计算排除跳过项。已批准包继续保留 HTML 看板、用户影响字段和直接只读 HTTP 采集。
+es: Los informes de calidad de TestPlanIt ahora admiten la versión Personal, muestran instantáneas separadas de Enterprise y Personal para HyperFileLens y excluyen los resultados omitidos del cálculo de la tasa de éxito. El paquete aprobado conserva el panel HTML, los campos de impacto para el usuario y la recopilación HTTP directa de solo lectura.

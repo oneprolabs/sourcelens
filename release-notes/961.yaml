@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Chat, external API, delegation, trial runs, and scheduled tasks now share the same assistant runtime, tools, and permissions. Tenant administrators can retry failed or skipped scheduled runs in place using the saved task settings, keeping the original schedule time and report date.
+zh-CN: 聊天、外部 API、委派、试运行和定时任务现在共用同一套助手运行时、工具与权限。租户管理员可按已保存的任务配置就地重试失败或跳过的定时执行，保留原计划时刻和报告日期。
+es: El chat, la API externa, la delegación, las ejecuciones de prueba y las tareas programadas ahora comparten el mismo entorno de ejecución, herramientas y permisos del asistente. Los administradores de inquilino pueden reintentar en el mismo registro las ejecuciones programadas fallidas u omitidas con la configuración guardada, conservando la hora programada original y la fecha del informe.

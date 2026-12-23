@@ -20,7 +20,7 @@ from django.db import IntegrityError, close_old_connections, connection, transac
 from django.test import TransactionTestCase
 from django.utils import timezone
 
-from accounts.models import Tenant
+from accounts.models import AgentToken, Tenant
 from lens.consumers import LensNodeConsumer
 from lens.execution import (
     RunAdmissionSuperseded,
@@ -79,8 +79,8 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
             name="Protected node", enrollment_status=LensNode.EnrollmentStatus.APPROVED,
             auth_token_hash=hash_lensnode_token(self.token), connection_id="current",
         )
-        assistant = Assistant.objects.create(name="Protected", slug="protected", lensnode=self.node)
         user = get_user_model().objects.create_user(username="protected-user")
+        assistant = Assistant.objects.create(name="Protected", slug="protected", lensnode=self.node, owner_user=user)
         session = Session.objects.create(assistant=assistant, user=user)
         message = Message.objects.create(session=session, role=Message.Role.USER, content="Question", sequence=1)
         self.run = Run.objects.create(
@@ -300,6 +300,21 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         self.assertIsNone(self.claim())
         Run.objects.filter(pk=self.run.pk).update(admission_id=self.run.admission_id)
         self.assertTrue(self.claim())
+
+    def test_first_claim_rejects_agent_token_revoked_after_dispatch(self):
+        session = self.run.session
+        token, _ = AgentToken.issue(session.user, expires_at=None)
+        self.execution.runtime_snapshot["agent_token_ref"] = str(token.pk)
+        self.execution.save(update_fields=["runtime_snapshot"])
+        AgentToken.objects.filter(pk=token.pk).update(revoked_at=timezone.now())
+
+        self.assertIsNone(self.claim())
+
+        self.run.refresh_from_db()
+        self.attempt.refresh_from_db()
+        self.assertEqual(self.run.status, Run.Status.FAILED)
+        self.assertEqual(self.run.error, "EXECUTION_IDENTITY_UNAVAILABLE")
+        self.assertEqual(self.attempt.delivery_connection_id, "")
 
     def test_rolled_back_dispatch_is_not_published(self):
         self.attempt.delete()

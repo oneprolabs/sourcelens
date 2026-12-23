@@ -293,10 +293,10 @@ def publish_protected_run_start(intent_id):
             resume=intent.resume, dispatch_id=attempt.dispatch_id, _replay_protected_start=True,
         )
     except LensNodeDispatchError as exc:
-        if str(exc).startswith("ACP_SUBSCRIPTION_") or (
-            run.source == Run.Source.AUTOMATION and str(exc).startswith("AUTOMATION_")
-        ):
-            from .services import _is_unclaimed_protected_dispatch, fail_unclaimed_run_start
+        if str(exc).startswith((
+            "ACP_SUBSCRIPTION_", "AUTOMATION_", "EXECUTION_", "TESTPLANIT_REPORT_", "REPORT_NODE_",
+        )):
+            from .services import _is_unclaimed_protected_dispatch, fail_unclaimed_run
 
             with transaction.atomic():
                 locked = Run.objects.select_for_update().get(pk=run.pk)
@@ -306,7 +306,7 @@ def publish_protected_run_start(intent_id):
                     and locked.admission_id == current.protected_admission_id
                     and _is_unclaimed_protected_dispatch(current)
                 ):
-                    fail_unclaimed_run_start(locked, locked.execution, exc)
+                    fail_unclaimed_run(locked, locked.execution, exc)
                     ProtectedRunStart.objects.filter(pk=intent_id).delete()
         else:
             logger.warning("Unable to publish protected Run start %s", attempt.dispatch_id, exc_info=True)

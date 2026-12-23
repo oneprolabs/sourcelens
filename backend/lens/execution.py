@@ -31,6 +31,7 @@ from .protected_run_delivery import (
     keep_preprocessing_lease,
     lock_live_preprocessing_lease,
 )
+from .execution_profiles import run_uses_report_delivery
 from .runtime_capabilities import SNAPSHOT_KEY, frozen_runtime
 from .runtime_catalog import TESTPLANIT
 from .runtime_connections import is_subscription_snapshot
@@ -49,6 +50,7 @@ from .services import (
     rewrite_query,
     run_execution_question,
     validate_assistant_dispatch,
+    validate_execution_authority,
     validate_run_dispatch,
 )
 
@@ -320,7 +322,11 @@ def _lensnode_dispatch(state):
     if not frozen_runtime(contract):
         raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     subscription = is_subscription_snapshot(snapshot)
-    testplanit_automation = contract["runtime_id"] == TESTPLANIT
+    report_delivery = run_uses_report_delivery(run, snapshot)
+    testplanit_automation = (
+        contract["runtime_id"] == TESTPLANIT
+        or snapshot.get("testplanit_automation_v1") is True
+    )
     preprocess_model = snapshot.get("model_refs", {}).get("preprocess")
     selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
@@ -393,19 +399,20 @@ def _lensnode_dispatch(state):
                 lease = lock_live_preprocessing_lease(locked)
                 if lease is None:
                     raise RunAdmissionSuperseded
-            chatgpt_read_only = locked.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
+            chatgpt_read_only = locked.session.source == Session.Source.CHATGPT
             execution = RunExecution.objects.select_for_update().filter(run=locked).first()
-            if not execution or not frozen_runtime((execution.runtime_snapshot or {}).get(SNAPSHOT_KEY)):
+            locked_snapshot = (execution.runtime_snapshot or {}) if execution else {}
+            if not execution or not frozen_runtime(locked_snapshot.get(SNAPSHOT_KEY)):
                 raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+            locked_report_delivery = run_uses_report_delivery(locked, locked_snapshot)
             if chatgpt_read_only:
-                if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
+                if locked_snapshot.get("chatgpt_read_only_v1") is not True:
                     raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-                if locked.source != Run.Source.AUTOMATION:
-                    execution.loaded_plugins = []
-                    execution.loaded_skills = []
-                    execution.loaded_mcps = []
-                    execution.save(update_fields=["loaded_skills", "loaded_plugins", "loaded_mcps"])
-            elif not subscription:
+                execution.loaded_plugins = []
+                execution.loaded_skills = []
+                execution.loaded_mcps = []
+                execution.save(update_fields=["loaded_skills", "loaded_plugins", "loaded_mcps"])
+            elif not subscription and not locked_report_delivery:
                 execution.loaded_plugins = build_loaded_plugins(assistant)
                 execution.loaded_skills = build_loaded_skills(assistant)
                 execution.loaded_skills.extend(
@@ -549,6 +556,7 @@ def execute_answer_run(
             from .automation import validate_automation_run
 
             validate_automation_run(run)
+        validate_execution_authority(run)
         prepare_options = {"delivery_id": delivery_id} if delivery_id is not None else {}
         if not prepare_run_datasources(run, **prepare_options):
             run.refresh_from_db(fields=["status"])

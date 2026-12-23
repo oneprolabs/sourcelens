@@ -20,8 +20,8 @@ from ..tenant_storage import TenantPaths
 from .deliverable import MAX_DELIVERABLE_FILES, AutomaticDeliverables
 
 PACKAGE = "testplanit-quality-dashboard"
-PACKAGE_HASH = "c16d79433f048ae3727b4e215af5e1d7f617417af026dd2bf563ea93bb23470e"
-PACKAGE_TREE_HASH = "9d2913e89aab6014b6b2235e5afd09c6a686be3aa37ecdd0cbceec25bac03b05"
+PACKAGE_HASH = "989e5918aa49c373972fdd67b6bbd5fcab8a6b84aff06c626e308be94ae72f32"
+PACKAGE_TREE_HASH = "ad24dca0f589ea1109df8a71fdd7f774148ef36b2f367f8a8d4358fdec90a0e8"
 DASHBOARD = "00-testplanit-dashboard.html"
 MANIFEST = "daily-report-manifest.json"
 ORIGINS = {"TESTPLANIT_URL": "LENS_TESTPLANIT_AUTOMATION_ORIGIN", "JIRA_URL": "LENS_TESTPLANIT_JIRA_ORIGIN"}
@@ -68,7 +68,7 @@ def _package_tree_hash(data):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries = archive.infolist()
         if len(entries) > 64 or sum(entry.file_size for entry in entries) > 2 * 1024 * 1024:
-            raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+            raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
         files = sorted(
             (entry.filename, hashlib.sha256(archive.read(entry)).hexdigest())
             for entry in entries if not entry.is_dir()
@@ -82,12 +82,12 @@ def _report_environment(values):
 
     env = {key: values[key] for key in ENV_NAMES if isinstance(values.get(key), str) and values[key]}
     if not env.get("TESTPLANIT_URL") or not env.get("TESTPLANIT_TOKEN"):
-        raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+        raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
     for name, setting in ORIGINS.items():
         if name in env:
             origin = _origin(env[name])
             if not origin or origin != _origin(os.environ.get(setting)):
-                raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+                raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
     if proxy := os.environ.get("LENS_TESTPLANIT_GITHUB_PROXY"):
         env["https_proxy"] = proxy
         env["no_proxy"] = ",".join(urlsplit(env[name]).hostname for name in ORIGINS if name in env)
@@ -134,7 +134,7 @@ def _collect_report(config, command, cancel_event, on_activity, emit_progress):
         or command.get("loaded_plugins") or command.get("loaded_mcps") or len(skills) != 1
         or skills[0].get("skill_package_name") != PACKAGE or skills[0].get("package_hash") != PACKAGE_HASH
     ):
-        raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+        raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
     try:
         env = _report_environment(skills[0].get("environment") or {})
         scheduled = datetime.fromisoformat(command["automation_reference_time"])
@@ -146,7 +146,7 @@ def _collect_report(config, command, cancel_event, on_activity, emit_progress):
         if cancel_event.is_set():
             raise TestPlanItAutomationError("AUTOMATION_TESTPLANIT_FAILED")
         if _package_tree_hash(data) != PACKAGE_TREE_HASH:
-            raise TestPlanItAutomationError("AUTOMATION_TOOL_GRANT_REQUIRED")
+            raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
         root_dir = TenantPaths.for_config(config).runtime
         root_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="testplanit-automation-", dir=root_dir) as temp:

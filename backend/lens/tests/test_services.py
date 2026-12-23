@@ -175,9 +175,14 @@ class LensServiceTests(TransactionTestCase):
         tenant = Tenant.objects.create(name="Storage tenant", slug="storage-tenant")
         self.session.tenant = tenant
         self.session.save(update_fields=["tenant"])
-        self.lensnode.labels = {"tenant_storage_v1": True}
+        self.lensnode.labels = {
+            **runtime_labels("fixture-r1", runtime_id="deep-agents", task="knowledge_qa"),
+            "tenant_storage_v1": True,
+        }
         self.lensnode.save(update_fields=["labels"])
-        available_nodes.return_value = LensNode.objects.all()
+        available_nodes.side_effect = lambda tenant_id, queryset=None: (
+            queryset if queryset is not None else LensNode.objects.all()
+        )
 
         scoped = create_execution_run(session=self.session, question="Analyze", enqueue=False)
         dispatch_run_to_lensnode(scoped, "Analyze")
@@ -305,6 +310,7 @@ class LensServiceTests(TransactionTestCase):
             lensnode=self.lensnode,
             selected_task="knowledge_qa",
             selected_dirs=[{"path": "/workspace/repo"}],
+            visibility=Assistant.Visibility.PUBLIC,
         )
         self.datasource = DataSource.objects.create(
             name="Repo Cache",
@@ -684,6 +690,8 @@ class LensServiceTests(TransactionTestCase):
     @patch("lens.services.get_channel_layer")
     def test_acp_general_chat_keeps_bound_mcp(self, get_channel_layer, mock_async_to_sync):
         """ACP dispatch retains authorized MCP servers for every assistant."""
+        from lens.models import AssistantAccess, AssistantMCP, MCPServer
+
         self.lensnode.tasks = [{"name": "general_chat"}]
         self.lensnode.labels = runtime_labels("fixture-r1")
         self.lensnode.save(update_fields=["tasks", "labels"])
@@ -692,9 +700,12 @@ class LensServiceTests(TransactionTestCase):
         self.assistant.runtime_connection_id = CODEX_CONNECTION
         self.assistant.agent_model_ref = uuid4()
         self.assistant.save(update_fields=["visibility", "capability", "runtime_connection", "agent_model_ref"])
+        AssistantAccess.objects.create(assistant=self.assistant, user=self.user)
+        mcp = MCPServer.objects.create(
+            name="bound", transport=MCPServer.Transport.URL, endpoint="https://mcp.example.test/rpc",
+        )
+        AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
         run = create_execution_run(session=self.session, question="Summarize", enqueue=False)
-        run.execution.loaded_mcps = [{"mcp_name": "bound"}]
-        run.execution.save(update_fields=["loaded_mcps"])
 
         dispatch_run_to_lensnode(run, "Summarize")
         payload = mock_async_to_sync.return_value.call_args.args[1]["payload"]
@@ -2011,7 +2022,8 @@ class LensServiceTests(TransactionTestCase):
         self.assistant.visibility = Assistant.Visibility.PUBLIC
         self.assistant.save(update_fields=["capability", "visibility"])
         self.lensnode.tasks = [{"name": "general_chat", "description": "Delegate work"}]
-        self.lensnode.save(update_fields=["tasks"])
+        self.lensnode.labels = runtime_labels("fixture-r1", runtime_id="deep-agents")
+        self.lensnode.save(update_fields=["tasks", "labels"])
         run = create_execution_run(
             session=self.session,
             question="Delegate this work",
@@ -2020,7 +2032,7 @@ class LensServiceTests(TransactionTestCase):
 
         validate_run_dispatch(run)
 
-    def test_dispatch_refreshes_skill_package_snapshot(self):
+    def test_skill_package_change_requires_a_new_run(self):
         skill = Skill.objects.create(
             name="Packaged Skill",
             package_name="packaged-skill",
@@ -2042,13 +2054,14 @@ class LensServiceTests(TransactionTestCase):
         skill.package_hash = "sha256:new"
         skill.save(update_fields=["package_hash"])
 
-        execute_answer_run(run, dispatch=False)
+        with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_RESOURCE_REVOKED"):
+            execute_answer_run(run, dispatch=False)
         run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        self.assertEqual(run.execution.loaded_skills[0]["package_hash"], "sha256:old")
 
-        self.assertEqual(
-            run.execution.loaded_skills[0]["package_hash"],
-            "sha256:new",
-        )
+        updated = create_execution_run(self.session, "Use the new Skill", enqueue=False)
+        self.assertEqual(updated.execution.loaded_skills[0]["package_hash"], "sha256:new")
 
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")
@@ -2072,6 +2085,9 @@ class LensServiceTests(TransactionTestCase):
         sender = mock_async_to_sync.return_value
         self.assistant.selected_task = "general_chat"
         self.assistant.save(update_fields=["selected_task"])
+        self.lensnode.tasks = [{"name": "general_chat"}]
+        self.lensnode.labels = runtime_labels("fixture-r1", runtime_id="deep-agents")
+        self.lensnode.save(update_fields=["tasks", "labels"])
         run = create_execution_run(
             session=self.session,
             question="Translate the previous file",
@@ -2646,13 +2662,14 @@ class LensServiceTests(TransactionTestCase):
         self.assertEqual(payload["answer_language"], "zh-CN")
 
     def test_execute_answer_run_fails_when_lensnode_offline(self):
-        self.lensnode.status = LensNode.Status.OFFLINE
-        self.lensnode.save(update_fields=["status"])
         run = create_execution_run(
             session=self.session,
             question="How does SSE work?",
             enqueue=False,
         )
+        self.lensnode.status = LensNode.Status.OFFLINE
+        self.lensnode.save(update_fields=["status"])
+        run.refresh_from_db()
 
         with self.assertRaises(Exception):
             execute_answer_run(run, dispatch=False)
@@ -3903,7 +3920,10 @@ class LensServiceTests(TransactionTestCase):
                 "workspace_path": "/workspace",
                 "available_dirs": [{"path": "/workspace/repo"}],
                 "tasks": [{"name": "knowledge_qa"}],
-                "labels": {"region": "local"},
+                "labels": {
+                    "region": "local",
+                    **runtime_labels("fixture-r1", runtime_id="deep-agents", task="knowledge_qa"),
+                },
                 "metrics": {
                     "cpu_percent": 12.5,
                     "memory_percent": 34.0,

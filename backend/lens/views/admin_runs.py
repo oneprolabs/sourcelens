@@ -66,6 +66,7 @@ from lens.services import (
     create_execution_run,
     release_undispatched_run_reservations,
     resume_awaiting_run,
+    run_agent_token_ref,
     supports_run_admission_checkpoint,
     supports_run_checkpoint_resume,
 )
@@ -1716,6 +1717,7 @@ class AdminRunRetryView(APIView):
                     enqueue=True,
                     attachment_uuids=attachment_uuids,
                     user=run.session.execution_principal,
+                    agent_token_ref=run_agent_token_ref(run),
                 )
             except SessionStateError:
                 return Response(

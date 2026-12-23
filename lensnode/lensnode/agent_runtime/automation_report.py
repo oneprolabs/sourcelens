@@ -1,4 +1,4 @@
-"""Run the verified Engineering Report renderer for unattended ACP tasks."""
+"""Run the verified Engineering Report renderer for the ACP report profile."""
 
 import hashlib
 import re
@@ -37,8 +37,10 @@ def bound_report_skill(resources):
 
 
 def requires_engineering_report(command, skill_dir):
-    """Identify a scheduled Engineering Report by its task name or instruction."""
+    """Use the explicit report profile, or interpret a command sent by an older server."""
 
+    if "engineering_report_required" in command:
+        return command["engineering_report_required"] is True
     name = (command.get("automation_task_name") or "").strip()
     return bool(_REPORT_NAME.fullmatch(name) or (skill_dir and _REPORT_NAME.search(command.get("question") or "")))
 

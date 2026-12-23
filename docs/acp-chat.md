@@ -27,9 +27,12 @@ docker build --target acp -f lensnode/Dockerfile -t sourcelens-lensnode:acp .
 ```
 
 The ACP image includes Codex and its adapter. A node with the trusted adapter
-executable at `LENSNODE_ACP_AGENT_PATH` advertises one or more of
-`acp_code_qa_v1`, `acp_general_chat_v1`, and `acp_automation_v1`. Any
-advertised ACP capability runs ACP for every assistant task.
+executable at `LENSNODE_ACP_AGENT_PATH` advertises the `codex` runtime through
+`agent_runtimes_v2` with its supported tasks and profiles. ACP Runs require a
+node whose `codex` runtime matches the assistant task and Run profile. The
+[ACP report profile](automation-integration.md#执行入口与报告配置) also requires
+the `automation` profile and protected dispatch, regardless of how the Run is
+triggered.
 
 The ACP client starts a fresh stdio session per Run with the Run workspace as
 its working directory and trusted additional directories exposed through the
