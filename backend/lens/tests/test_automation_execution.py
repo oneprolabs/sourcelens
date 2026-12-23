@@ -2,19 +2,17 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from importlib import import_module
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from accounts.models import AuditLog, Tenant, TenantApiKey
+from accounts.models import AgentToken, AuditLog, Tenant, TenantApiKey
 from accounts.principals import ApiKeyPrincipal
 from agentcore_metering.adapters.django.models import LLMConfig
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
-from django.db.migrations.loader import MigrationLoader
 from django.test import TransactionTestCase
 from django.utils import timezone
 from lens.automation import dispatch_task, start_trial, validate_automation_run
@@ -53,12 +51,14 @@ from lens.services import (
     LensNodeDispatchError,
     create_execution_run,
     finish_lensnode_run,
+    run_execution_question,
     validate_execution_authority,
 )
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
 
-from .test_automation_tasks import ROOT, AutomationTaskTests
+from . import test_automation_tasks as task_tests
+from .test_automation_tasks import ROOT
 
 
 COVERAGE_ONLY = {
@@ -85,9 +85,9 @@ class AutomationExecutionTests(TransactionTestCase):
         ))
         self.tenant = Tenant.objects.create(name="Scheduled QA", slug="scheduled")
         self.other = Tenant.objects.create(name="Another tenant", slug="another")
-        self.admin = AutomationTaskTests.user(self.tenant, "admin", "tenant_admin")
-        self.member = AutomationTaskTests.user(self.tenant, "member", "member")
-        self.outsider = AutomationTaskTests.user(self.other, "outsider", "tenant_admin")
+        self.admin = task_tests.AutomationTaskTests.user(self.tenant, "admin", "tenant_admin")
+        self.member = task_tests.AutomationTaskTests.user(self.tenant, "member", "member")
+        self.outsider = task_tests.AutomationTaskTests.user(self.other, "outsider", "tenant_admin")
         model = LLMConfig.objects.create(scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "fixture"})
         LLMConfigScope.objects.create(config=model, tenant=self.tenant)
         node = LensNode.objects.create(
@@ -125,6 +125,103 @@ class AutomationExecutionTests(TransactionTestCase):
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
             return dispatch_task(self.task.pk, self.now)
 
+    def test_revoking_the_submitting_agent_token_blocks_only_its_queued_run(self):
+        """The worker rechecks the request credential independently of the owner."""
+        token, raw = AgentToken.issue(self.member, None)
+        _, other_raw = AgentToken.issue(self.member, None)
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+        session = api.post("/api/lens/sessions/", {"assistant_uuid": str(self.assistant.uuid)}, format="json")
+        self.assertEqual(session.status_code, 201, session.data)
+        url = f"/api/lens/sessions/{session.data['uuid']}/runs/"
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            first = api.post(url, {"question": "First"}, format="json")
+            api.credentials(HTTP_AUTHORIZATION=f"Bearer {other_raw}")
+            second = api.post(url, {"question": "Second"}, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        run = Run.objects.get(uuid=first.data["uuid"])
+        other_run = Run.objects.get(uuid=second.data["uuid"])
+        self.assertEqual(run.agent_token_ref, token.pk)
+        token.revoked_at = timezone.now()
+        token.save(update_fields=["revoked_at"])
+        with patch("lens.execution._build_execution_graph") as graph:
+            with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"):
+                execute_answer_run(run)
+            graph.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        validate_execution_authority(other_run)
+
+    def test_backfill_keeps_the_missed_slot_and_publishes_once(self):
+        """A separate backfill uses the original time and normal audience and delivery rules."""
+        past = self.now - timedelta(days=1)
+        self.task.next_run_at = past
+        self.task.save(update_fields=["next_run_at"])
+        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Backfill channel")
+        self.task.channels.add(channel)
+        missed = self.fire()
+        self.assertEqual(missed.reason, "AUTOMATION_MISSED")
+        self.task.refresh_from_db()
+        cursor = self.task.next_run_at
+        endpoint = f"{ROOT}{self.task.uuid}/backfill/"
+        payload = {"execution_uuid": str(missed.uuid)}
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            response = self.client.post(endpoint, payload, format="json")
+            self.assertEqual(response.status_code, 201, response.data)
+            self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 409)
+        occurrence = self.task.executions.get(uuid=response.data["uuid"])
+        self.assertEqual(occurrence.kind, AutomationExecution.Kind.BACKFILL)
+        self.assertEqual(occurrence.reference_slot, past)
+        self.assertIn(past.isoformat(), run_execution_question(occurrence.run))
+        validate_automation_run(occurrence.run)
+        file = self.upload(occurrence, "backfill.md", b"Backfilled report")
+        self.finish(occurrence, files=[file])
+        self.assertTrue(occurrence.deliveries.filter(channel_uuid=channel.uuid).exists())
+        self.assertTrue(occurrence.report.files.filter(pk=file.pk).exists())
+        self.assertFalse(finalize_execution(occurrence.pk))
+        self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 409)
+        self.task.refresh_from_db()
+        missed.refresh_from_db()
+        self.assertEqual(self.task.next_run_at, cursor)
+        self.assertEqual(missed.reason, "AUTOMATION_MISSED")
+        self.assertTrue(AuditLog.objects.filter(action="automation_task.backfill", actor_user=self.admin).exists())
+
+        self.client.force_authenticate(self.member)
+        calendar = self.client.get("/api/lens/reports/", {"month": past.strftime("%Y-%m")})
+        self.assertEqual(calendar.status_code, 200, calendar.data)
+        self.assertEqual(str(calendar.data["reports"][0]["uuid"]), str(occurrence.report.uuid))
+        self.assertEqual(calendar.data["reports"][0]["scheduled_at"], past)
+
+    def test_backfill_without_history_validates_schedule_and_tenant(self):
+        """Only this task's past local schedule can create an unrecorded backfill."""
+        slot = self.now - timedelta(days=2)
+        payload = {"date": slot.date().isoformat(), "clock_time": slot.strftime("%H:%M")}
+        endpoint = f"{ROOT}{self.task.uuid}/backfill/"
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.post(endpoint, payload, format="json").status_code, 404)
+        self.client.force_authenticate(self.admin)
+        future = self.now + timedelta(days=1)
+        self.assertEqual(
+            self.client.post(endpoint, {**payload, "date": future.date().isoformat()}, format="json").status_code, 400
+        )
+        self.assertEqual(
+            self.client.post(
+                endpoint, {**payload, "clock_time": (slot + timedelta(minutes=1)).strftime("%H:%M")}, format="json",
+            ).status_code, 400,
+        )
+        self.task.enabled = False
+        self.task.save(update_fields=["enabled"])
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            response = self.client.post(endpoint, payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        occurrence = self.task.executions.get(uuid=response.data["uuid"])
+        self.assertEqual(occurrence.reference_slot, slot)
+        validate_automation_run(occurrence.run)
+        self.task.refresh_from_db()
+        self.assertFalse(self.task.enabled)
+        self.assertEqual(self.task.next_run_at, self.now)
+
     def upload(self, occurrence, filename, body, *, staged=True):
         response = APIClient().post(
             "/api/lens/lensnode/deliverables/",
@@ -160,7 +257,7 @@ class AutomationExecutionTests(TransactionTestCase):
         return f"{ROOT}{self.task.uuid}/runs/{execution.uuid}/"
 
     def test_delete_execution_removes_report_calendar_entry_and_all_output_bytes(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
         older = self.fire()
         older_file = self.upload(older, "previous.md", b"Previous report")
         self.finish(older, files=[older_file])
@@ -218,7 +315,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(self.task.next_run_at, next_run)
 
     def test_delete_execution_is_scoped_and_refuses_active_work(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
         occurrence = self.fire()
         response = self.client.delete(self.run_url(occurrence))
         self.assertEqual(response.status_code, 409)
@@ -538,42 +635,6 @@ class AutomationExecutionTests(TransactionTestCase):
         AssistantSkill.objects.create(assistant=self.assistant, skill=skill, environment_variable_set=env)
         return env
 
-    def test_existing_report_migration_preserves_explicit_configuration(self):
-        """Upgrade the real legacy report settings without making task names a runtime gate."""
-
-        self.configure_testplanit()
-        self.assistant.settings = {"execution_budget": {"max_tokens": 30000}}
-        self.assistant.save(update_fields=["settings"])
-        self.task.name = "测试质量日报"
-        self.task.save(update_fields=["name"])
-        acp = Assistant.objects.create(
-            tenant=self.tenant, name="ACP Reports", slug="acp-reports",
-            visibility=Assistant.Visibility.PRIVATE, use_acp=True,
-        )
-        AutomationTask.objects.create(
-            tenant=self.tenant, assistant=acp, name="ACP Task", schedule=self.task.schedule,
-        )
-        manual = Assistant.objects.create(
-            tenant=self.tenant, name="Ordinary ACP", slug="standard-acp", visibility=Assistant.Visibility.PRIVATE,
-            use_acp=True, settings={"execution_profile": "standard"},
-        )
-        AutomationTask.objects.create(
-            tenant=self.tenant, assistant=manual, name="Another task", schedule=self.task.schedule,
-        )
-
-        loader = MigrationLoader(connection)
-        previous = loader.project_state([("lens", "0077_tenant_setting")])
-        migration = import_module("lens.migrations.0078_assistant_execution_profiles")
-        with connection.schema_editor() as schema_editor:
-            migration.configure_existing_reports(previous.apps, schema_editor)
-        for assistant in (self.assistant, acp, manual):
-            assistant.refresh_from_db()
-        self.assertEqual(self.assistant.settings, {
-            "execution_budget": {"max_tokens": 30000}, "execution_profile": TESTPLANIT_REPORT,
-        })
-        self.assertEqual(acp.settings["execution_profile"], ACP_REPORT)
-        self.assertEqual(manual.settings["execution_profile"], "standard")
-
     def test_testplanit_dispatches_only_the_approved_skill_on_the_protected_node(self):
         env = self.configure_testplanit()
         other = Skill.objects.create(tenant=self.tenant, name="Unrelated skill")
@@ -854,7 +915,7 @@ class AutomationExecutionTests(TransactionTestCase):
             validate_execution_authority(occurrence.run)
 
     def test_reports_share_one_live_and_publication_time_authorization(self):
-        group = AutomationTaskTests.group_for(self.tenant, "Operations")
+        group = task_tests.AutomationTaskTests.group_for(self.tenant, "Operations")
         self.member.groups.add(group.auth_group)
         self.task.groups.add(group)
         self.task.audience = AutomationTask.Audience.GROUP
@@ -932,7 +993,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(report.summary, "Daily checks\nAll deliveries succeeded.")
 
     def test_summary_failure_still_publishes_report_and_queues_notification(self):
-        channel = AutomationTaskTests.channel_for(self.tenant, "Webhook")
+        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook")
         self.task.channels.add(channel)
         self.task.notify_rule = AutomationTask.NotificationRule.SUCCESS
         self.task.save(update_fields=["notify_rule"])
@@ -1020,7 +1081,7 @@ class AutomationExecutionTests(TransactionTestCase):
         file = self.upload(scheduled, "report.md", b"Completed report")
         self.finish(scheduled, files=[file])
         report = AutomationReport.objects.get()
-        group = AutomationTaskTests.group_for(self.tenant, "All staff")
+        group = task_tests.AutomationTaskTests.group_for(self.tenant, "All staff")
         self.member.groups.add(group.auth_group)
         self.task.groups.add(group)
         self.task.audience = AutomationTask.Audience.GROUP
@@ -1031,8 +1092,8 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(self.client.get(f"/api/lens/reports/{report.uuid}/").status_code, 404)
 
     def test_trial_isolated_and_only_failed_channel_retried(self):
-        email = AutomationTaskTests.channel_for(self.tenant, "Email", kind="email")
-        webhook = AutomationTaskTests.channel_for(self.tenant, "Webhook")
+        email = task_tests.AutomationTaskTests.channel_for(self.tenant, "Email", kind="email")
+        webhook = task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook")
         self.task.channels.add(email, webhook)
         scheduled = self.fire()
         file = self.upload(scheduled, "report.md", b"Completed report")
@@ -1073,7 +1134,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(Run.objects.count(), 2)
 
     def test_failed_scheduled_notification_never_publishes_report(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Webhook"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook"))
         self.task.notify_rule = AutomationTask.NotificationRule.FAILURE
         self.task.save(update_fields=["notify_rule"])
         execution = self.fire()

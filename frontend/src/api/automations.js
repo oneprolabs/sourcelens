@@ -51,6 +51,10 @@ export async function trialAutomation(uuid) {
   return unwrap(await api.post(`${root}${uuid}/trial/`))
 }
 
+export async function backfillAutomation(uuid, slot) {
+  return unwrap(await api.post(`${root}${uuid}/backfill/`, slot))
+}
+
 export async function retryAutomationDelivery(taskUuid, deliveryUuid) {
   return unwrap(
     await api.post(`${root}${taskUuid}/deliveries/${deliveryUuid}/retry/`)

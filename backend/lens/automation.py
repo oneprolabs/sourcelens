@@ -1,11 +1,12 @@
 """Schedule assistant runs and manage occurrence lifecycle."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from accounts.models import TenantApiKey
 from accounts.principals import ApiKeyPrincipal
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_session
@@ -35,11 +36,25 @@ class AutomationExecutionDeletionBlocked(Exception):
     """The execution cannot safely be removed."""
 
 
+class AutomationBackfillBlocked(Exception):
+    """The supplied slot cannot be started as a formal backfill."""
+
+
 def execution_finished(execution):
     """Require a finalized occurrence and no active underlying Run."""
 
     return execution.finished_at is not None and (
         execution.run is None or execution.run.status not in BUSY_RUNS
+    )
+
+
+def execution_can_backfill(execution):
+    """Only replace an unsuccessful finalized attempt without a published report."""
+    return (
+        execution.publishes
+        and execution_finished(execution)
+        and execution.status in {AutomationExecution.Status.FAILED, AutomationExecution.Status.SKIPPED}
+        and not hasattr(execution, "report")
     )
 
 
@@ -242,7 +257,7 @@ def _start(execution):
             session = create_assistant_session(
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
-            reference_time = execution.scheduled_at or execution.created_at
+            reference_time = execution.reference_slot or execution.created_at
             run = create_execution_run(
                 session, task.instruction, user=principal, enqueue=True,
                 reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])),
@@ -275,6 +290,42 @@ def start_trial(task):
 
 
 @transaction.atomic
+def start_backfill(task, *, execution_uuid=None, date=None, clock_time=None):
+    """Queue an official attempt for a past task slot without changing its schedule."""
+    task = (
+        AutomationTask.objects.select_for_update(of=("self",))
+        .select_related("tenant", "assistant", "execution_key")
+        .get(pk=task.pk)
+    )
+    now = timezone.now()
+    if execution_uuid is not None:
+        original = task.executions.select_related("run", "report").filter(uuid=execution_uuid).first()
+        if original is None or not execution_can_backfill(original):
+            raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_UNAVAILABLE")
+        slot = original.reference_slot
+    else:
+        try:
+            local = datetime.combine(date, time.fromisoformat(clock_time), ZoneInfo(task.schedule["time_zone"]))
+            slot = local.astimezone(UTC)
+            if (
+                slot.astimezone(local.tzinfo).replace(tzinfo=None) != local.replace(tzinfo=None)
+                or next_occurrence(task.schedule, slot - timedelta(microseconds=1)) != slot
+            ):
+                raise ValueError
+        except (ValueError, OverflowError):
+            raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_INVALID_SLOT") from None
+    if slot > now:
+        raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_INVALID_SLOT")
+    attempts = task.executions.filter(Q(scheduled_at=slot) | Q(backfill_for=slot)).select_related("run", "report")
+    if any(not execution_can_backfill(attempt) for attempt in attempts):
+        raise AutomationBackfillBlocked("AUTOMATION_BACKFILL_UNAVAILABLE")
+    if task.executions.filter(run__status__in=BUSY_RUNS).exists():
+        raise AutomationBackfillBlocked("AUTOMATION_OVERLAP")
+    execution = AutomationExecution.objects.create(task=task, kind=AutomationExecution.Kind.BACKFILL, backfill_for=slot)
+    return _start(execution)
+
+
+@transaction.atomic
 def dispatch_task(task_id, now):
     """Materialize a due occurrence while holding the task lock across queue intent creation."""
 
@@ -290,6 +341,9 @@ def dispatch_task(task_id, now):
     missed = slot < now - LATE_GRACE
     task.next_run_at = next_occurrence(task.schedule, now - LATE_GRACE - timedelta(microseconds=1) if missed else slot)
     task.save(update_fields=["next_run_at"])
+    backfill = task.executions.filter(backfill_for=slot).first()
+    if backfill is not None:
+        return backfill
     execution, created = AutomationExecution.objects.get_or_create(
         task=task,
         scheduled_at=slot,

@@ -14,13 +14,14 @@ from time import sleep
 from asgiref.sync import async_to_sync, sync_to_async
 from channels.layers import get_channel_layer
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef, Q, prefetch_related_objects
 from django.utils import timezone
 
-from accounts.models import TenantApiKey, normalize_answer_language
+from accounts.models import AgentToken, TenantApiKey, TenantMembership, normalize_answer_language
 from accounts.principals import ApiKeyPrincipal
 
 from .assistant_lifecycle import (
@@ -66,6 +67,7 @@ from .llm import (
 )
 from .models import (
     Assistant,
+    ChatGPTInvocation,
     DataSourceDeployment,
     EnvironmentVariableSet,
     GlobalSetting,
@@ -1277,6 +1279,7 @@ def create_execution_run(
     evaluation_lensnode=None,
     evaluation_use_acp=False,
     reference_time=None,
+    agent_token_ref=None,
 ):
     """Create a queued run for LensNode execution."""
 
@@ -1435,7 +1438,12 @@ def create_execution_run(
         idempotency_key=idempotency_key,
         parent_run=parent_run,
         source=run_source,
+        agent_token_ref=parent_run.agent_token_ref if parent_run else agent_token_ref,
     )
+    if chatgpt_read_only and retry_of_run:
+        grant_id = ChatGPTInvocation.objects.filter(run=retry_of_run).values_list("grant_id", flat=True).first()
+        if grant_id is not None:
+            ChatGPTInvocation.objects.create(run=run, grant_id=grant_id)
     input_message.run = run
     input_message.save(update_fields=["run"])
     if not session.datasource_snapshots.exists():
@@ -1573,9 +1581,13 @@ def run_execution_question(run):
     """Return this Run's prompt for agent execution, not chat display."""
 
     snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {})
-    if isinstance(snapshot, dict) and "routing_question" in snapshot:
-        return str(snapshot["routing_question"] or "")
-    return str(run.input_message.content or "")
+    if not isinstance(snapshot, dict):
+        snapshot = {}
+    question = str(snapshot.get("routing_question", run.input_message.content) or "")
+    reference_time = snapshot.get("automation_reference_time")
+    if reference_time and snapshot.get("execution_profile") == STANDARD:
+        return f"Task reference time: {reference_time}. Use this time for relative dates in the task.\n\n{question}"
+    return question
 
 
 def select_execution_lensnode(
@@ -2627,7 +2639,7 @@ def available_dir_paths(lensnode):
 def validate_assistant_dispatch(assistant):
     """Check current availability before preparation and dispatch of queued work."""
 
-    assistant.refresh_from_db(fields=["status", "is_enabled"])
+    assistant.refresh_from_db(fields=["status", "is_enabled", "is_system", "tenant_id"])
     if assistant.status != Assistant.Status.ACTIVE:
         raise LensNodeDispatchError("ASSISTANT_ARCHIVED")
     if not assistant.is_enabled:
@@ -2644,8 +2656,46 @@ def validate_execution_authority(run):
     validate_assistant_dispatch(assistant)
     if run.tenant_id != session.tenant_id or (run.tenant_id and run.tenant.status != "active"):
         raise LensNodeDispatchError("EXECUTION_TENANT_UNAVAILABLE")
-    if session.user_id and not session.user.is_active:
+    now = timezone.now()
+    if run.agent_token_ref and not AgentToken.objects.filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=now),
+        pk=run.agent_token_ref, user_id=session.user_id, revoked_at__isnull=True,
+    ).exists():
         raise LensNodeDispatchError("EXECUTION_IDENTITY_UNAVAILABLE")
+    if session.source == Session.Source.CHATGPT:
+        if not ChatGPTInvocation.objects.filter(
+            run=run,
+            grant__revoked_at__isnull=True,
+            grant__expires_at__gt=now,
+            grant__membership__user_id=session.user_id,
+            grant__membership__tenant_id=session.tenant_id,
+            grant__membership__status=TenantMembership.Status.ACTIVE,
+            grant__membership__auth_version=F("grant__membership_version"),
+        ).exists():
+            raise LensNodeDispatchError("EXECUTION_IDENTITY_UNAVAILABLE")
+    if session.user_id:
+        personal_user = (
+            get_user_model().objects.filter(
+                pk=session.user_id,
+                is_active=True,
+            ).first()
+        )
+        if personal_user is None:
+            raise LensNodeDispatchError("EXECUTION_IDENTITY_UNAVAILABLE")
+        if assistant.is_system:
+            personally_authorized = (
+                session.routing_mode == Session.RoutingMode.SMART
+                and assistant.tenant_id == session.tenant_id
+                and (
+                    session.tenant_id is None or TenantMembership.objects.filter(
+                        user_id=personal_user.pk, tenant_id=session.tenant_id, status=TenantMembership.Status.ACTIVE,
+                    ).exists()
+                )
+            )
+        else:
+            personally_authorized = assistant.is_runnable_by(personal_user)
+        if not personally_authorized:
+            raise LensNodeDispatchError("EXECUTION_IDENTITY_UNAVAILABLE")
     if session.api_key_id:
         key = TenantApiKey.objects.select_related("tenant").filter(pk=session.api_key_id).first()
         if key is None or key.tenant_id != run.tenant_id or not assistant.is_runnable_by(ApiKeyPrincipal(key)):
@@ -2908,7 +2958,7 @@ def create_run_execution_snapshot(
         )
     if use_acp:
         runtime_snapshot["use_acp"] = True
-    if profile != STANDARD:
+    if profile != STANDARD or reference_time is not None:
         runtime_snapshot["automation_reference_time"] = (
             reference_time or timezone.localtime()
         ).isoformat()
@@ -4472,7 +4522,12 @@ def claim_run_dispatch_delivery(
             if run.source == Run.Source.AUTOMATION:
                 resuming = ProtectedRunStart.objects.filter(attempt=attempt, resume=True).exists()
                 validate_automation_run(run, check_schedule=not resuming)
-            if (execution.runtime_snapshot or {}).get("execution_profile") or run.source == Run.Source.AUTOMATION:
+            if (
+                (execution.runtime_snapshot or {}).get("execution_profile")
+                or run.source == Run.Source.AUTOMATION
+                or run.agent_token_ref
+                or run.session.source == Session.Source.CHATGPT
+            ):
                 validate_execution_authority(run)
         except LensNodeDispatchError as exc:
             fail_unclaimed_run(run, execution, exc)

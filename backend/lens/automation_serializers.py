@@ -6,7 +6,7 @@ from accounts.models import TenantApiKey, TenantGroup
 from django.db import transaction
 from rest_framework import serializers
 
-from .automation import configure_schedule, execution_finished, project_execution
+from .automation import configure_schedule, execution_can_backfill, execution_finished, project_execution
 from .automation_instructions import MAX_INSTRUCTION_LENGTH
 from .models import Assistant, AutomationDelivery, AutomationExecution, AutomationTask, Run
 from .notification_scope import channel_queryset
@@ -92,6 +92,8 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
     started_at = serializers.DateTimeField(source="run.started_at", read_only=True, default=None)
     completed_at = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    can_backfill = serializers.SerializerMethodField()
+    scheduled_at = serializers.DateTimeField(source="reference_slot", read_only=True)
     summary = serializers.SerializerMethodField()
     deliveries = AutomationDeliverySerializer(many=True, read_only=True)
 
@@ -107,6 +109,7 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
             "started_at",
             "completed_at",
             "can_delete",
+            "can_backfill",
             "summary",
             "deliveries",
         ]
@@ -140,6 +143,25 @@ class AutomationExecutionSerializer(serializers.ModelSerializer):
         return execution_finished(execution) and not any(
             delivery.status == AutomationDelivery.Status.SENDING for delivery in execution.deliveries.all()
         )
+
+
+    def get_can_backfill(self, execution):
+        """Allow an administrator to select this execution's original time."""
+        return execution_can_backfill(execution)
+
+
+class AutomationBackfillSerializer(serializers.Serializer):
+    """Accept a recorded occurrence or a local date and time in the task's schedule."""
+
+    execution_uuid = serializers.UUIDField(required=False)
+    date = serializers.DateField(required=False)
+    clock_time = serializers.RegexField(CLOCK_TIME_PATTERN, required=False)
+
+    def validate(self, attrs):
+        """Require exactly one slot selector."""
+        if set(attrs) not in ({"execution_uuid"}, {"date", "clock_time"}):
+            raise serializers.ValidationError("Specify an execution or a local date and time.")
+        return attrs
 
 
 class AutomationBulkSerializer(serializers.Serializer):

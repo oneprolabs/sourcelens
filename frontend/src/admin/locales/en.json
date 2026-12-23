@@ -4938,6 +4938,9 @@
     "pause": "Pause",
     "enable": "Enable",
     "trial": "Trial run",
+    "backfill": "Run backfill",
+    "backfillSlot": "Original scheduled time",
+    "backfillHint": "Uses the saved task configuration. Reports appear on the original date and notifications follow the task settings.",
     "refresh": "Refresh",
     "runProblem": "Run could not finish.",
     "runStates": {
@@ -4949,6 +4952,7 @@
     },
     "runKinds": {
       "scheduled": "Scheduled",
+      "backfill": "Run backfill",
       "trial": "Trial"
     },
     "deliveryStates": {
@@ -4981,6 +4985,8 @@
       "AUTOMATION_SCHEDULE_CHANGED": "Schedule changed before execution.",
       "AUTOMATION_PAUSED": "The schedule is paused.",
       "AUTOMATION_MISSED": "The scheduled time was missed.",
+      "AUTOMATION_BACKFILL_INVALID_SLOT": "Choose a past time that matches the task schedule.",
+      "AUTOMATION_BACKFILL_UNAVAILABLE": "This slot cannot be backfilled. It may already be running, successful, or have a published report.",
       "AUTOMATION_OVERLAP": "Another run is still active.",
       "AUTOMATION_REQUIRES_INPUT": "The assistant requested input.",
       "AUTOMATION_SCOPE_CHANGED": "The task scope changed.",

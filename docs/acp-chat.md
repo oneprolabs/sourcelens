@@ -25,8 +25,9 @@ The ACP image includes Codex and its adapter. A node with the trusted adapter
 executable at
 `LENSNODE_ACP_AGENT_PATH` advertises `acp_code_qa_v1` and
 `acp_general_chat_v1`. ACP Runs require a node with the capability matching the
-assistant type. [Scheduled automations](automation-integration.md) also require
-`acp_automation_v1` and a node that supports protected dispatch.
+assistant type. The [ACP report profile](automation-integration.md#执行入口与报告配置)
+also requires `acp_automation_v1` and protected dispatch, regardless of how the
+Run is triggered.
 
 The ACP client starts a fresh stdio session per Run. The Codex adapter uses an
 empty working directory and temporary home. Its loopback Responses bridge uses

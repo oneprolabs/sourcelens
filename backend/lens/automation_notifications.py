@@ -31,7 +31,7 @@ def create_deliveries(task, execution):
         AutomationExecution.Status.FAILED,
         {AutomationTask.NotificationRule.FAILURE, AutomationTask.NotificationRule.ALWAYS},
     )
-    if execution.kind != AutomationExecution.Kind.SCHEDULED or task.tenant.status != "active":
+    if not execution.publishes or task.tenant.status != "active":
         return
     if not any(execution.status == state and task.notify_rule in rules for state, rules in (successes, failures)):
         return
@@ -130,7 +130,7 @@ def _send(delivery):
 
     execution = delivery.execution
     task = execution.task
-    if execution.kind != AutomationExecution.Kind.SCHEDULED or task.tenant.status != "active":
+    if not execution.publishes or task.tenant.status != "active":
         return {"skipped": True, "reason": "tenant_inactive"}
     if execution.status not in {AutomationExecution.Status.COMPLETED, AutomationExecution.Status.FAILED}:
         return {"skipped": True, "reason": "outcome_changed"}

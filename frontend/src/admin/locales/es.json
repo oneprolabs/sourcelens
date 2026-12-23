@@ -4938,6 +4938,9 @@
     "pause": "Pausar",
     "enable": "Activar",
     "trial": "Probar",
+    "backfill": "Ejecutar recuperación",
+    "backfillSlot": "Hora programada original",
+    "backfillHint": "Usa la configuración guardada. Los informes se muestran en la fecha original y las notificaciones siguen la configuración de la tarea.",
     "refresh": "Actualizar",
     "runProblem": "La ejecución no pudo terminar.",
     "runStates": {
@@ -4949,6 +4952,7 @@
     },
     "runKinds": {
       "scheduled": "Programada",
+      "backfill": "Ejecutar recuperación",
       "trial": "Prueba"
     },
     "deliveryStates": {
@@ -4981,6 +4985,8 @@
       "AUTOMATION_SCHEDULE_CHANGED": "La programación cambió antes de la ejecución.",
       "AUTOMATION_PAUSED": "La programación está en pausa.",
       "AUTOMATION_MISSED": "Pasó el momento programado.",
+      "AUTOMATION_BACKFILL_INVALID_SLOT": "Elige una hora pasada que coincida con la programación.",
+      "AUTOMATION_BACKFILL_UNAVAILABLE": "No se puede recuperar este turno. Puede estar en curso, haber finalizado correctamente o tener un informe publicado.",
       "AUTOMATION_OVERLAP": "Hay otra ejecución activa.",
       "AUTOMATION_REQUIRES_INPUT": "El asistente necesita información.",
       "AUTOMATION_SCOPE_CHANGED": "Cambió el ámbito de la tarea.",

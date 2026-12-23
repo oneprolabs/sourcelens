@@ -1,4 +1,4 @@
-"""Verify template output from an unattended ACP Run before attachment publication."""
+"""Verify template output from an ACP report Run before attachment publication."""
 
 import asyncio
 import json
@@ -136,7 +136,7 @@ def tool_reply(name, arguments):
 
 
 @pytest.mark.parametrize("asset", ["scripts/render_report.py", "templates/report.html", "templates/person.html"])
-def test_unattended_report_will_not_execute_a_changed_bundle(resources, asset):
+def test_acp_report_rejects_a_changed_bundle(resources, asset):
     """Reject changed files despite the trusted name, and reject unapproved script calls."""
 
     tools, _, _ = acp_runtime.prepare_acp_tools(

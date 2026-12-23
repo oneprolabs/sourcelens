@@ -4,10 +4,57 @@ from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from django.db import IntegrityError, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TransactionTestCase
+from django.utils import timezone
 
 from tests.migration_database import migration_database
+
+
+class UnifiedTaskExecutionMigrationTests(TransactionTestCase):
+    def test_upgrade_preserves_report_policy_and_existing_occurrences(self):
+        """Upgrade real legacy rows before accepting a new backfill occurrence."""
+
+        with migration_database() as connection:
+            executor = MigrationExecutor(connection)
+            latest = executor.loader.graph.leaf_nodes()
+            before = [("lens", "0077_tenant_setting"), *(key for key in latest if key[0] != "lens")]
+            old = executor.migrate(before).apps
+            tenant = old.get_model("accounts", "Tenant").objects.create(name="Legacy", slug="legacy")
+            assistant = old.get_model("lens", "Assistant")
+            task = old.get_model("lens", "AutomationTask")
+            execution = old.get_model("lens", "AutomationExecution")
+            budget = {"execution_budget": {"max_tokens": 30000}}
+            quality = assistant.objects.create(tenant=tenant, name="Quality", slug="quality", settings=budget)
+            acp = assistant.objects.create(tenant=tenant, name="ACP Reports", slug="reports", use_acp=True)
+            standard = assistant.objects.create(
+                tenant=tenant, name="Standard", slug="standard", use_acp=True,
+                settings={"execution_profile": "standard"},
+            )
+            schedule = {"frequency": "daily", "mode": "fixed", "time_zone": "UTC", "time": "08:15"}
+            quality_task = task.objects.create(
+                tenant_id=tenant.pk, assistant_id=quality.pk, name="\t测试质量日报 ", schedule=schedule,
+            )
+            task.objects.create(tenant_id=tenant.pk, assistant_id=acp.pk, name="Reports", schedule=schedule)
+            task.objects.create(tenant_id=tenant.pk, assistant_id=standard.pk, name="Standard task", schedule=schedule)
+            slot = timezone.now()
+            scheduled = execution.objects.create(task_id=quality_task.pk, kind="scheduled", scheduled_at=slot)
+            trial = execution.objects.create(task_id=quality_task.pk, kind="trial")
+
+            apps = MigrationExecutor(connection).migrate(latest).apps
+            assistant = apps.get_model("lens", "Assistant")
+            execution = apps.get_model("lens", "AutomationExecution")
+            self.assertEqual(
+                assistant.objects.get(pk=quality.pk).settings, {**budget, "execution_profile": "testplanit_report"},
+            )
+            self.assertEqual(assistant.objects.get(pk=acp.pk).settings["execution_profile"], "acp_report")
+            self.assertEqual(assistant.objects.get(pk=standard.pk).settings["execution_profile"], "standard")
+            self.assertEqual(execution.objects.get(pk=scheduled.pk).scheduled_at, slot)
+            self.assertIsNone(execution.objects.get(pk=trial.pk).backfill_for)
+            execution.objects.create(task_id=quality_task.pk, kind="backfill", backfill_for=slot)
+            with self.assertRaisesMessage(IntegrityError, "lens_automation_slot_kind"), transaction.atomic():
+                execution.objects.create(task_id=quality_task.pk, kind="backfill")
 
 
 class TaskExecutionDatasourceIndexMigrationTests(TransactionTestCase):

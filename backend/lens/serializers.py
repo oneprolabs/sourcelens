@@ -5602,6 +5602,7 @@ class RunCreateSerializer(serializers.Serializer):
     def create(self, validated_data):
         session = self.context["session"]
         request = self.context.get("request")
+        auth = request.auth if request else None
         run_inline = validated_data.get("run_inline", False)
         try:
             run = create_execution_run(
@@ -5619,6 +5620,8 @@ class RunCreateSerializer(serializers.Serializer):
                 agent_rounds=validated_data.get("agent_rounds"),
                 deep_thinking=validated_data.get("deep_thinking"),
                 request_source=_validated_request_source(validated_data),
+                agent_token_ref=auth.get("token_id") if isinstance(auth, dict)
+                and auth.get(AGENT_SCOPE_CLAIM) == AGENT_TOKEN_SCOPE else None,
             )
         except AssistantNotRunnableError:
             raise PermissionDenied("You do not have access to this assistant.")

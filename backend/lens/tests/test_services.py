@@ -301,6 +301,7 @@ class LensServiceTests(TransactionTestCase):
             lensnode=self.lensnode,
             selected_task="knowledge_qa",
             selected_dirs=[{"path": "/workspace/repo"}],
+            visibility=Assistant.Visibility.PUBLIC,
         )
         self.datasource = DataSource.objects.create(
             name="Repo Cache",

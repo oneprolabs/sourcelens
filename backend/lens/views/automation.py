@@ -15,9 +15,11 @@ from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 
 from ..automation import (
+    AutomationBackfillBlocked,
     AutomationExecutionDeletionBlocked,
     configure_schedule,
     delete_automation_execution,
+    start_backfill,
     start_trial,
 )
 from ..automation_instructions import (
@@ -26,6 +28,7 @@ from ..automation_instructions import (
     optimize_automation_instruction,
 )
 from ..automation_serializers import (
+    AutomationBackfillSerializer,
     AutomationBulkSerializer,
     AutomationDeliverySerializer,
     AutomationExecutionSerializer,
@@ -165,6 +168,27 @@ class AutomationTaskViewSet(
         self.audit("automation_task.trial", task)
         return Response(AutomationExecutionSerializer(execution).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=True, methods=["post"], serializer_class=AutomationBackfillSerializer, filter_backends=[])
+    @transaction.atomic
+    def backfill(self, request, uuid=None):
+        """Start a formal run for a past slot using the saved task configuration."""
+        task = self.get_object()
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            execution = start_backfill(task, **serializer.validated_data)
+        except AutomationBackfillBlocked as exc:
+            code = str(exc)
+            http_status = (
+                status.HTTP_400_BAD_REQUEST if code == "AUTOMATION_BACKFILL_INVALID_SLOT" else status.HTTP_409_CONFLICT
+            )
+            return Response({"code": code}, status=http_status)
+        self.audit("automation_task.backfill", task, metadata={
+            "execution_uuid": str(execution.uuid),
+            "scheduled_at": execution.reference_slot.isoformat(),
+        })
+        return Response(AutomationExecutionSerializer(execution).data, status=status.HTTP_201_CREATED)
+
     @action(
         detail=True,
         methods=["post"],
@@ -212,7 +236,7 @@ class AutomationTaskViewSet(
         task = serializer.save()
         self.audit("automation_task.update", task)
 
-    def audit(self, action_name, task):
+    def audit(self, action_name, task, *, metadata=None):
         """Record the actor and task identifier without configuration contents."""
 
         record_audit(
@@ -223,6 +247,7 @@ class AutomationTaskViewSet(
             delegation=get_active_delegation(self.request.user),
             resource_type="automation_task",
             resource_id=str(task.uuid),
+            metadata=metadata,
         )
 
     @action(detail=False, methods=["get"], filter_backends=[])

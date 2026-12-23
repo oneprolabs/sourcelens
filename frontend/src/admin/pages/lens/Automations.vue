@@ -396,14 +396,64 @@
           </p>
         </section>
         <section v-else class="space-y-3 text-sm">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="historyLoading"
-            @click="loadHistory()"
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="historyLoading"
+              @click="loadHistory()"
+            >
+              {{ t('automation.refresh') }}
+            </BaseButton>
+            <BaseButton
+              v-if="canWrite"
+              size="sm"
+              :disabled="busy"
+              @click="openBackfill()"
+            >
+              {{ t('automation.backfill') }}
+            </BaseButton>
+          </div>
+          <form
+            v-if="canWrite && backfillOpen"
+            class="space-y-3 rounded-lg border border-line p-3"
+            @submit.prevent="submitBackfill"
           >
-            {{ t('automation.refresh') }}
-          </BaseButton>
+            <p v-if="backfillEntry">
+              {{ t('automation.backfillSlot') }}:
+              {{ taskTime(selected, backfillEntry.scheduled_at) }}
+            </p>
+            <label v-else class="flex flex-wrap items-center gap-2">
+              <span
+                >{{ t('automation.backfillSlot') }} ({{
+                  selected.schedule.time_zone
+                }})</span
+              >
+              <input
+                v-model="backfillTime"
+                type="datetime-local"
+                required
+                class="rounded-md border border-line bg-panel px-2 py-1"
+              />
+            </label>
+            <p class="text-theme-muted">{{ t('automation.backfillHint') }}</p>
+            <p v-if="backfillError" class="text-danger-600" role="alert">
+              {{ backfillError }}
+            </p>
+            <div class="flex gap-2">
+              <BaseButton size="sm" type="submit" :disabled="busy">
+                {{ t('automation.backfill') }}
+              </BaseButton>
+              <BaseButton
+                size="sm"
+                variant="outline"
+                :disabled="busy"
+                @click="backfillOpen = false"
+              >
+                {{ t('common.cancel') }}
+              </BaseButton>
+            </div>
+          </form>
           <p v-if="historyLoading" role="status">{{ t('common.loading') }}</p>
           <p v-else-if="historyError || actionError" role="alert">
             {{ t('automation.actionError') }}
@@ -427,6 +477,15 @@
                 <span class="text-theme-muted">{{
                   taskTime(selected, entry.scheduled_at || entry.created_at)
                 }}</span>
+                <BaseButton
+                  v-if="canWrite && entry.can_backfill"
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="openBackfill(entry)"
+                >
+                  {{ t('automation.backfill') }}
+                </BaseButton>
                 <BaseButton
                   v-if="canWrite && entry.can_delete"
                   class="ml-auto"
@@ -565,6 +624,7 @@ import { useI18n } from 'vue-i18n'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import {
+  backfillAutomation,
   deleteAutomationRun,
   getAutomationTask,
   listAutomationRuns,
@@ -600,6 +660,10 @@ const picked = ref([])
 const stateFilter = ref('')
 const busy = ref(false)
 const actionError = ref(false)
+const backfillOpen = ref(false)
+const backfillEntry = ref(null)
+const backfillTime = ref('')
+const backfillError = ref('')
 const deleteRunTarget = ref(null)
 const deletingRun = ref(false)
 const deleteRunError = ref('')
@@ -733,6 +797,7 @@ function resize(size) {
 
 function open(next, task = null, section = 'overview') {
   clearDeleteRun()
+  backfillOpen.value = false
   selected.value = task
   history.value = []
   historyTotal.value = 0
@@ -823,6 +888,41 @@ function trial() {
     await trialAutomation(uuid)
     if (selected.value?.uuid === uuid) setTab('runs')
   })
+}
+
+function openBackfill(entry = null) {
+  backfillEntry.value = entry
+  backfillTime.value = ''
+  backfillError.value = ''
+  backfillOpen.value = true
+}
+
+async function submitBackfill() {
+  if (!canWrite.value || busy.value) return
+  const uuid = selected.value.uuid
+  const [date, clockTime] = backfillTime.value.split('T')
+  const slot = backfillEntry.value
+    ? { execution_uuid: backfillEntry.value.uuid }
+    : { date, clock_time: clockTime }
+  busy.value = true
+  actionError.value = false
+  backfillError.value = ''
+  try {
+    await backfillAutomation(uuid, slot)
+    if (selected.value?.uuid === uuid) {
+      backfillOpen.value = false
+      await loadHistory(1)
+    }
+  } catch (error) {
+    if (selected.value?.uuid !== uuid) return
+    const code = error.response?.data?.code
+    backfillError.value = t(
+      `automation.reasons.${code}`,
+      t('automation.actionError')
+    )
+  } finally {
+    busy.value = false
+  }
 }
 
 function retryDelivery(uuid) {

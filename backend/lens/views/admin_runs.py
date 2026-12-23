@@ -1718,6 +1718,7 @@ class AdminRunRetryView(APIView):
                     enqueue=True,
                     attachment_uuids=attachment_uuids,
                     user=run.session.execution_principal,
+                    agent_token_ref=run.agent_token_ref,
                 )
             except SessionStateError:
                 return Response(
