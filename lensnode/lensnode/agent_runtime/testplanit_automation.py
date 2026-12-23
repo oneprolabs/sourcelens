@@ -20,8 +20,8 @@ from ..tenant_storage import TenantPaths
 from .deliverable import MAX_DELIVERABLE_FILES, AutomaticDeliverables
 
 PACKAGE = "testplanit-quality-dashboard"
-PACKAGE_HASH = "c16d79433f048ae3727b4e215af5e1d7f617417af026dd2bf563ea93bb23470e"
-PACKAGE_TREE_HASH = "9d2913e89aab6014b6b2235e5afd09c6a686be3aa37ecdd0cbceec25bac03b05"
+PACKAGE_HASH = "989e5918aa49c373972fdd67b6bbd5fcab8a6b84aff06c626e308be94ae72f32"
+PACKAGE_TREE_HASH = "ad24dca0f589ea1109df8a71fdd7f774148ef36b2f367f8a8d4358fdec90a0e8"
 DASHBOARD = "00-testplanit-dashboard.html"
 MANIFEST = "daily-report-manifest.json"
 ORIGINS = {"TESTPLANIT_URL": "LENS_TESTPLANIT_AUTOMATION_ORIGIN", "JIRA_URL": "LENS_TESTPLANIT_JIRA_ORIGIN"}
