@@ -1240,7 +1240,7 @@ function assistantNodeRef(row) {
 }
 
 function lensNodeName(value) {
-  if (value?.runtime_model_mode === 'instance_managed') return t('lensAdmin.assistantRuntime.personalNode')
+  if (value?.runtime_model_mode === 'instance_managed') return t('lensAdmin.assistantRuntime.subscriptionNode')
   const uuid = typeof value === 'object' ? assistantNodeRef(value) : value
   if (!showNodeDetails.value) {
     return t(
@@ -2073,7 +2073,6 @@ function buildPayload() {
       form.value.mode === 'smart' ? [] : form.value.datasource_bindings || [],
     ...(!personal && { agent_model_ref: form.value.agent_model_ref || null }),
     ...(form.value.runtime_connection_ref && { runtime_connection_ref: form.value.runtime_connection_ref }),
-    runtime_model_mode: personal ? 'instance_managed' : 'platform_managed',
     ...(personal && { subscription_model_id: form.value.subscription_model_id || '' }),
     ...(!personal && { decision_model_ref: form.value.decision_model_ref || null }),
     decision_auto: form.value.decision_auto !== false,

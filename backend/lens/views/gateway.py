@@ -175,7 +175,7 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
             )
 
         if is_subscription_node(lensnode):
-            return Response({"detail": "Personal subscription nodes cannot use the platform gateway."}, status=403)
+            return Response({"detail": "Tenant subscription nodes cannot use the platform gateway."}, status=403)
         model_ref = request.data.get("model_ref")
         messages = request.data.get("messages")
         if not model_ref or not isinstance(messages, list):
@@ -237,7 +237,7 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
             if is_subscription_snapshot(snapshot):
-                return Response({"detail": "Personal subscription Runs cannot use the platform gateway."}, status=403)
+                return Response({"detail": "Tenant subscription Runs cannot use the platform gateway."}, status=403)
             if not frozen_runtime(snapshot.get(SNAPSHOT_KEY)):
                 return Response({"detail": "The Run's runtime is unavailable."}, status=403)
             refs = snapshot.get("model_refs") or {}

@@ -20,6 +20,15 @@
         ],
         "createdAt": "2026-12-15T12:16:48.079Z",
         "reason": "Agent: docs/automation-integration.md specifies calendar colors by task. The narrow stripe matches the task filter color in both calendar entries and the daily list; it encodes task identity."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "docs/demos/connection-plugin-management.html"
+        ],
+        "createdAt": "2026-12-23T02:22:38.565Z",
+        "reason": "The user requires this HTML prototype to match the current SourceLens admin UI. Inter is the first font in the existing admin stack in frontend/src/assets/css/admin-prototype.css."
       }
     ]
   }

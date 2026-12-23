@@ -8,11 +8,10 @@ from accounts.delegation import get_active_delegation
 from lens.assistant_management import StaleAssistantBatch
 from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
-from lens.runtime_catalog import MODEL_MODES
 from lens.runtime_connections import (
     RuntimeConnectionField,
     validate_connection_change,
-    validate_model_mode,
+    validate_model_source,
 )
 
 
@@ -24,7 +23,6 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
     subscription_model_id = serializers.CharField(max_length=120, required=False, allow_blank=True)
     deep_thinking = serializers.BooleanField(required=False)
     runtime_connection_ref = RuntimeConnectionField()
-    runtime_model_mode = serializers.ChoiceField(choices=MODEL_MODES, required=False)
     max_agent_turns = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
     max_tokens = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
 
@@ -34,7 +32,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
         if assistant.updated_at != validated_data.pop("updated_at"):
             raise StaleAssistantBatch()
         validate_connection_change(validated_data, assistant=assistant)
-        validate_model_mode(validated_data, request=self.context["request"], assistant=assistant)
+        validate_model_source(validated_data, assistant=assistant)
 
         settings = assistant.settings.copy() if isinstance(assistant.settings, dict) else {}
         current_budget = settings.get("execution_budget")

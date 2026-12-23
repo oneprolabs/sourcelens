@@ -70,6 +70,7 @@ from .models import (
     RunTenantReservation,
     RunStep,
     RunTraceExport,
+    RuntimeConnection,
     Session,
 )
 from .node_access import nodes_available_to_tenant
@@ -92,11 +93,9 @@ from .runtime_connections import (
     connection_allows_run,
     is_subscription_node,
     is_subscription_snapshot,
-    personal_authorization,
-    personal_default_model,
-    personal_model_options,
-    personal_nodes,
-    subscription_scope,
+    subscription_authorization,
+    subscription_default_model,
+    subscription_model_options,
 )
 from .runtime_events import public_step_detail, sanitize_termination_detail
 from .session_lifecycle import lock_active_session
@@ -1368,35 +1367,40 @@ def create_execution_run(
     authorization = None
     subscription_node = None
     if subscription:
-        principal = user or session.execution_principal
         selected_model = agent_runtime.get("subscription_model_id")
         if (
             run_source != Run.Source.USER or read_only or parent_run or evaluation_lensnode
             or explicit_routing_assistant_uuids or selected_context or requested_attachment_uuids
-            or is_delegated_request() or not subscription_scope(assistant, session, getattr(principal, "pk", None))
+            or assistant.routing_mode != Assistant.Mode.DIRECT or task != "general_chat"
         ):
             raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
-        nodes = personal_nodes(session.tenant_id, session.user_id).select_for_update().order_by("pk")
-        model_missing = False
-        for candidate in nodes:
-            if connection_node_uuid and str(candidate.uuid) != connection_node_uuid:
-                continue
-            authorization = personal_authorization(candidate)
-            if (
-                authorization and (not retry_of_run or authorization == agent_runtime.get("subscription_authorization"))
-                and match_runtime(candidate, agent_runtime)
-            ):
-                if selected_model and selected_model not in personal_model_options(candidate):
-                    model_missing = True
-                    continue
-                subscription_node = candidate
-                break
-        else:
-            raise LensNodeDispatchError(SUBSCRIPTION_MODEL_UNAVAILABLE if model_missing else SUBSCRIPTION_UNAVAILABLE)
+        connection = (
+            RuntimeConnection.objects
+            .select_for_update(of=("self",))
+            .filter(
+                uuid=agent_runtime.get("connection_ref"),
+                tenant_id=session.tenant_id,
+                enabled=True,
+                model_source=INSTANCE_MANAGED,
+            )
+            .first()
+        )
+        candidate = connection.lensnode if connection and connection.lensnode_id else None
+        if candidate and candidate.owner_tenant_id == session.tenant_id:
+            authorization = subscription_authorization(candidate)
+        if not authorization or (retry_of_run and authorization != agent_runtime.get("subscription_authorization")):
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        if connection_node_uuid and (not candidate or str(candidate.uuid) != connection_node_uuid):
+            raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
+        if selected_model and selected_model not in subscription_model_options(candidate):
+            raise LensNodeDispatchError(SUBSCRIPTION_MODEL_UNAVAILABLE)
+        if not match_runtime(candidate, agent_runtime):
+            raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
+        subscription_node = candidate
         if not retry_of_run and not selected_model:
-            default_personal = personal_default_model(subscription_node)
-            if default_personal:
-                agent_runtime = {**agent_runtime, "subscription_model_id": default_personal}
+            default_subscription = subscription_default_model(subscription_node)
+            if default_subscription:
+                agent_runtime = {**agent_runtime, "subscription_model_id": default_subscription}
     agent_runtime = {**agent_runtime, "features": sorted(set(agent_runtime["features"]) | attachment_features)}
     requires_document_attachments = any(
         item["kind"] == "document" for item in selected_context
@@ -3567,7 +3571,7 @@ def supports_chatgpt_read_only(lensnode):
 
 
 def validate_runtime_dispatch(run, node, snapshot, *, resume=False):
-    """Recheck the frozen node and runtime, including personal authorization."""
+    """Recheck the frozen node and runtime, including tenant subscription authorization."""
 
     contract = snapshot.get(SNAPSHOT_KEY)
     if (
@@ -3579,20 +3583,15 @@ def validate_runtime_dispatch(run, node, snapshot, *, resume=False):
         if is_subscription_node(node):
             raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
         return
-    if (
-        resume or run.parent_run_id or run.source != Run.Source.USER or run.tenant_id != run.session.tenant_id
-        or not subscription_scope(run.session.assistant, run.session, run.session.user_id)
-    ):
+    if resume or run.parent_run_id or run.source != Run.Source.USER or run.tenant_id != run.session.tenant_id:
         raise LensNodeDispatchError(SUBSCRIPTION_SCOPE)
     if (
-        not node.acp_subscription_only
-        or node.token_revoked or node.owner_tenant_id != run.tenant_id
-        or node.enrollment_status != LensNode.EnrollmentStatus.PRIVATE_APPROVED
-        or node.acp_subscription_user_id != run.session.user_id or not node.acp_subscription_authorization
-        or personal_authorization(node) != contract.get("subscription_authorization")
+        not contract.get("subscription_authorization")
+        or node.owner_tenant_id != run.tenant_id
+        or subscription_authorization(node) != contract["subscription_authorization"]
     ):
         raise LensNodeDispatchError(SUBSCRIPTION_UNAVAILABLE)
-    if contract.get("subscription_model_id") and contract["subscription_model_id"] not in personal_model_options(node):
+    if contract.get("subscription_model_id") and contract["subscription_model_id"] not in subscription_model_options(node):
         raise LensNodeDispatchError(SUBSCRIPTION_MODEL_UNAVAILABLE)
 
 

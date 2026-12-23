@@ -113,9 +113,9 @@ export async function listRuntimeCatalog() {
   return unwrapList(unwrapResponse(await api.get(`${runtimeConnectionsPath}catalog/`)))
 }
 
-export async function listRuntimeConnectionTargets(runtimeId) {
+export async function listRuntimeConnectionTargets(runtimeId, modelSource = 'platform_managed') {
   return unwrapResponse(await api.get(`${runtimeConnectionsPath}targets/`, {
-    params: { runtime_id: runtimeId }
+    params: { runtime_id: runtimeId, model_source: modelSource }
   }))
 }
 

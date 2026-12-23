@@ -13,8 +13,15 @@ from ..assistant_management import management_tenant
 from ..model_scope import model_queryset
 from ..models import Assistant, RuntimeConnection
 from ..runtime_capabilities import match_runtime, runtime_requirement
-from ..runtime_catalog import INSTANCE_MANAGED, RUNTIME_CATALOG, runtime_catalog, runtime_descriptor
-from ..runtime_connections import connection_nodes
+from ..runtime_catalog import (
+    INSTANCE_MANAGED,
+    MODEL_MODES,
+    PLATFORM_MANAGED,
+    RUNTIME_CATALOG,
+    runtime_catalog,
+    runtime_descriptor,
+)
+from ..runtime_connections import connection_nodes, subscription_catalog, subscription_catalog_for_node, subscription_nodes
 from .base import BaseAuthenticatedViewSet
 
 
@@ -37,8 +44,11 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
     """Edit a named local runtime connection with an optional authorized target."""
 
     runtime_id = serializers.CharField(max_length=32)
+    model_source = serializers.ChoiceField(choices=MODEL_MODES, required=False)
     lensnode_uuid = serializers.UUIDField(required=False, allow_null=True, source="lensnode.uuid")
     lensnode_name = serializers.CharField(source="lensnode.name", read_only=True, default=None)
+    subscription_status = serializers.SerializerMethodField()
+    subscription_models = serializers.SerializerMethodField()
     runtime_label = serializers.SerializerMethodField()
     runtime_icon = serializers.SerializerMethodField()
     runtime_description = serializers.SerializerMethodField()
@@ -52,7 +62,9 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
             "uuid",
             "name",
             "runtime_id",
+            "model_source",
             "default_model_ref",
+            "subscription_model_id",
             "runtime_label",
             "runtime_icon",
             "runtime_description",
@@ -60,7 +72,8 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
             "runtime_description_key",
             "lensnode_uuid",
             "lensnode_name",
-            "allow_subscription",
+            "subscription_status",
+            "subscription_models",
             "enabled",
             "version",
             "built_in",
@@ -88,6 +101,17 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
     def get_built_in(self, obj):
         return obj.tenant_id is None
 
+    def get_subscription_status(self, obj):
+        if obj.model_source != INSTANCE_MANAGED:
+            return "unavailable"
+        return subscription_catalog(obj.tenant_id, obj)[0]
+
+    def get_subscription_models(self, obj):
+        if obj.model_source != INSTANCE_MANAGED:
+            return []
+        _, models = subscription_catalog(obj.tenant_id, obj)
+        return [{"id": key, "name": value} for key, value in models.items()]
+
     def validate(self, attrs):
         """Restrict engine choice and pin only an approved ordinary LensNode."""
 
@@ -97,26 +121,50 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
         descriptor = RUNTIME_CATALOG.get(runtime_id)
         if not descriptor:
             raise serializers.ValidationError({"runtime_id": "Unknown runtime."})
-        if attrs.get("allow_subscription", getattr(self.instance, "allow_subscription", False)) and (
-            INSTANCE_MANAGED not in descriptor["model_modes"]
-        ):
-            raise serializers.ValidationError(
-                {"allow_subscription": "This runtime does not support personal subscriptions."}
-            )
-        if attrs.get("default_model_ref") and not gateway_models(self.context["tenant"]).filter(
+        model_source = attrs.get("model_source", getattr(self.instance, "model_source", "platform_managed"))
+        source_changed = bool(self.instance and "model_source" in attrs and model_source != self.instance.model_source)
+        if model_source not in descriptor["model_modes"]:
+            raise serializers.ValidationError({"model_source": "This runtime does not support this model source."})
+        if model_source == INSTANCE_MANAGED and attrs.get("default_model_ref"):
+            raise serializers.ValidationError({"default_model_ref": ["RUNTIME_MODEL_UNAVAILABLE"]})
+        if model_source == PLATFORM_MANAGED and attrs.get("subscription_model_id"):
+            raise serializers.ValidationError({"subscription_model_id": ["RUNTIME_MODEL_UNAVAILABLE"]})
+        if model_source == INSTANCE_MANAGED and source_changed:
+            attrs["default_model_ref"] = None
+        if model_source == PLATFORM_MANAGED and source_changed:
+            attrs["subscription_model_id"] = ""
+            attrs.setdefault("lensnode", None)
+        if model_source == PLATFORM_MANAGED and attrs.get("default_model_ref") and not gateway_models(self.context["tenant"]).filter(
             uuid=attrs["default_model_ref"],
         ).exists():
             raise serializers.ValidationError({"default_model_ref": ["RUNTIME_MODEL_UNAVAILABLE"]})
         if "lensnode" in attrs:
-            node_uuid = attrs["lensnode"]["uuid"]
-            node = connection_nodes(self.context["tenant"].pk).filter(uuid=node_uuid).first() if node_uuid else None
+            node_uuid = attrs["lensnode"]["uuid"] if attrs["lensnode"] else None
+            nodes = subscription_nodes(self.context["tenant"].pk) if model_source == INSTANCE_MANAGED else connection_nodes(
+                self.context["tenant"].pk
+            )
+            node = nodes.filter(uuid=node_uuid).first() if node_uuid else None
             if node_uuid and (node is None or not supports_interactive_runtime(node, runtime_id)):
                 raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_UNAVAILABLE"]})
+            if model_source == INSTANCE_MANAGED and node is None:
+                raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_REQUIRED"]})
             attrs["lensnode"] = node
+        elif model_source == INSTANCE_MANAGED:
+            node = getattr(self.instance, "lensnode", None)
+            if node is None or node not in subscription_nodes(self.context["tenant"].pk):
+                raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_REQUIRED"]})
+        if model_source == INSTANCE_MANAGED:
+            node = attrs.get("lensnode", getattr(self.instance, "lensnode", None))
+            if not node or subscription_catalog_for_node(self.context["tenant"].pk, node)[0] != "authorized":
+                raise serializers.ValidationError({"model_source": "The tenant subscription node is not authorized."})
+            model = attrs.get("subscription_model_id", getattr(self.instance, "subscription_model_id", ""))
+            if model:
+                _, models = subscription_catalog_for_node(self.context["tenant"].pk, node)
+                if model not in models:
+                    raise serializers.ValidationError({"subscription_model_id": ["RUNTIME_MODEL_UNAVAILABLE"]})
         if self.instance and any(getattr(self.instance, key) != value for key, value in attrs.items()):
             attrs["version"] = self.instance.version + 1
         return attrs
-
 
 class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
     """Manage runtime connections in the current tenant."""
@@ -202,13 +250,25 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
 
     @action(detail=False, methods=["get"], url_path="targets")
     def targets(self, request):
-        """List existing nodes the tenant may choose; personal nodes stay hidden."""
+        """List ordinary or tenant subscription nodes for a connection source."""
 
         tenant = management_tenant(request)
-        nodes = connection_nodes(tenant.pk).order_by("name", "uuid")
+        source = request.query_params.get("model_source", "platform_managed")
+        nodes = (subscription_nodes(tenant.pk) if source == INSTANCE_MANAGED else connection_nodes(tenant.pk)).order_by(
+            "name", "uuid"
+        )
         runtime_id = request.query_params.get("runtime_id")
-        return Response([
-            {"uuid": node.uuid, "name": node.name}
-            for node in nodes
-            if not runtime_id or supports_interactive_runtime(node, runtime_id)
-        ])
+        rows = []
+        for node in nodes:
+            if runtime_id and not supports_interactive_runtime(node, runtime_id):
+                continue
+            status, models = subscription_catalog_for_node(tenant.pk, node) if source == INSTANCE_MANAGED else (
+                "unavailable", {}
+            )
+            rows.append({
+                "uuid": node.uuid,
+                "name": node.name,
+                "subscription_status": status,
+                "subscription_models": [{"id": key, "name": value} for key, value in models.items()],
+            })
+        return Response(rows)

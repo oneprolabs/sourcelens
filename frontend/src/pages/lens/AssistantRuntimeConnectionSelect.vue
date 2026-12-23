@@ -60,7 +60,7 @@ const { connectionLabel, runtimeLabel } = useRuntimeLabels()
 const connectionByRef = computed(() => new Map(props.connections.map((item) => [item.ref, item])))
 const selectedRuntime = computed(() => connectionByRef.value.get(props.modelValue))
 const modelSourceHint = computed(() => {
-  if (props.modelSource === 'instance_managed') return 'personalSubscriptionHint'
+  if (props.modelSource === 'instance_managed') return 'tenantSubscriptionHint'
   if (props.modelOverride) return 'platformOverride'
   return selectedRuntime.value?.default_model_ref ? 'platformConnectionDefault' : 'platformGateway'
 })

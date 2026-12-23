@@ -1,0 +1,5 @@
+type: feature
+audience: admin
+en: Tenant admins can choose either the platform gateway or a tenant-managed Codex subscription for a runtime connection. Members with access to a shared assistant can use its configured connection without signing in to Codex themselves.
+zh-CN: 租户管理员可以为执行环境选择平台网关或由租户统一授权的 Codex 订阅。拥有共享助手访问权限的成员可以直接使用该连接，无需自行登录 Codex。
+es: Los administradores pueden elegir entre la pasarela de la plataforma y una suscripción de Codex gestionada por el espacio de trabajo. Quienes tengan acceso a un asistente compartido pueden usar su conexión sin iniciar sesión en Codex.

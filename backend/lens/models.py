@@ -92,10 +92,7 @@ class LensNode(TimestampedUUIDModel):
     token_issued_at = models.DateTimeField(null=True, blank=True)
     token_revoked = models.BooleanField(default=False)
     acp_subscription_only = models.BooleanField(default=False, db_default=False)
-    acp_subscription_user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
-    )
-    acp_subscription_authorization = models.UUIDField(null=True, blank=True, unique=True)
+    tenant_acp_subscription_authorization = models.UUIDField(null=True, blank=True, unique=True)
     last_authenticated_at = models.DateTimeField(null=True, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True, blank=True)
     last_health_probe_at = models.DateTimeField(null=True, blank=True)
@@ -274,9 +271,10 @@ class RuntimeConnection(TimestampedUUIDModel):
     )
     name = models.CharField(max_length=120)
     runtime_id = models.CharField(max_length=32)
+    model_source = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
     default_model_ref = models.UUIDField(null=True, blank=True)
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT, null=True, blank=True)
-    allow_subscription = models.BooleanField(default=False)
     enabled = models.BooleanField(default=True)
     version = models.PositiveIntegerField(default=1)
 
@@ -388,7 +386,6 @@ class Assistant(TimestampedUUIDModel):
     runtime_connection = models.ForeignKey(
         RuntimeConnection, to_field="uuid", on_delete=models.RESTRICT, default=DEFAULT_CONNECTION, related_name="assistants",
     )
-    runtime_model_mode = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
     subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     agent_rounds = models.CharField(
         max_length=16,
@@ -428,6 +425,12 @@ class Assistant(TimestampedUUIDModel):
         """Get the engine from the selected connection."""
 
         return self.runtime_connection.runtime_id
+
+    @property
+    def runtime_model_mode(self):
+        """Get the model source from the selected connection."""
+
+        return self.runtime_connection.model_source
 
     def __str__(self):
         return self.name

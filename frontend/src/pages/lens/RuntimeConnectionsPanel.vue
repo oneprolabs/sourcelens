@@ -48,9 +48,12 @@
           <div class="min-w-0 text-sm">
             <p class="break-words text-theme">{{ row.lensnode_name || label('automatic') }}</p>
             <p class="text-xs text-theme-muted">
-              {{ label(row.allow_subscription ? 'gatewayOrSubscription' : 'gatewayOnly') }}
+              {{ label(row.model_source === 'instance_managed' ? 'subscriptionSource' : 'platformSource') }}
             </p>
-            <p v-if="row.default_model_ref" class="break-words text-xs text-theme-muted">
+            <p v-if="row.model_source === 'instance_managed' && row.subscription_model_id" class="break-words text-xs text-theme-muted">
+              {{ row.subscription_model_id }}
+            </p>
+            <p v-else-if="row.default_model_ref" class="break-words text-xs text-theme-muted">
               {{ modelNames.get(row.default_model_ref) || label('configuredModel') }}
             </p>
           </div>
@@ -105,6 +108,19 @@
           />
 
           <BaseSelect
+            v-if="selectedRuntime.model_modes?.includes('instance_managed')"
+            v-model="draft.model_source"
+            :label="label('modelSource')"
+            :help="label('modelSourceHint')"
+            :disabled="saving"
+            @update:model-value="changeSource"
+          >
+            <option value="platform_managed">{{ label('platformSource') }}</option>
+            <option value="instance_managed">{{ label('subscriptionSource') }}</option>
+          </BaseSelect>
+
+          <BaseSelect
+            v-if="draft.model_source !== 'instance_managed'"
             v-model="draft.default_model_ref"
             :label="label('defaultModel')"
             :help="label('defaultModelHint')"
@@ -115,6 +131,18 @@
               {{ label('modelUnavailable') }}
             </option>
             <option v-for="[uuid, name] in modelNames" :key="uuid" :value="uuid">{{ name }}</option>
+          </BaseSelect>
+          <BaseSelect
+            v-else
+            v-model="draft.subscription_model_id"
+            :label="label('subscriptionModel')"
+            :help="label('subscriptionModelHint')"
+            :disabled="saving || !draft.subscription_models?.length"
+          >
+            <option value="">{{ label('subscriptionDefaultModel') }}</option>
+            <option v-for="model in draft.subscription_models || []" :key="model.id" :value="model.id">
+              {{ model.name }}
+            </option>
           </BaseSelect>
           <div v-if="modelsError" class="flex flex-wrap items-center gap-2 text-sm" role="alert">
             {{ t('lensAdmin.assistantRuntime.modelsFailed') }}
@@ -131,6 +159,7 @@
                 v-model="draft.lensnode_uuid" :label="label('target')"
                 :help="label(loadingTargets ? 'loadingTargets' : targets.length ? 'targetHint' : 'noTargets')"
                 :disabled="saving || loadingTargets || targetError"
+                @update:model-value="selectTarget"
               >
                 <option value="">{{ label('automatic') }}</option>
                 <option v-if="missingTarget" :value="draft.lensnode_uuid" disabled>
@@ -142,13 +171,6 @@
                 {{ label('targetsFailed') }}
                 <BaseButton size="sm" variant="outline" @click="loadTargets">{{ t('common.tryAgain') }}</BaseButton>
               </div>
-              <label v-if="allowsSubscription" class="flex cursor-pointer items-start gap-2 text-sm text-theme">
-                <BaseCheckbox v-model="draft.allow_subscription" :disabled="saving" />
-                <span>
-                  {{ label('allowSubscription') }}
-                  <span class="mt-1 block text-xs text-theme-muted">{{ label('subscriptionHint') }}</span>
-                </span>
-              </label>
               <label v-if="draft.uuid" class="flex cursor-pointer items-start gap-2 text-sm text-theme">
                 <BaseCheckbox v-model="draft.enabled" :disabled="saving" />
                 <span>
@@ -216,7 +238,6 @@ const saveError = ref('')
 let targetRequest = 0
 
 const selectedRuntime = computed(() => runtimes.value.find(({ runtime_id }) => runtime_id === draft.value?.runtime_id))
-const allowsSubscription = computed(() => selectedRuntime.value?.model_modes?.includes('instance_managed'))
 const filteredRows = computed(() => rows.value.filter((row) => !runtimeFilter.value || row.runtime_id === runtimeFilter.value))
 const missingTarget = computed(() => !loadingTargets.value && draft.value?.lensnode_uuid &&
   !targets.value.some(({ uuid }) => uuid === draft.value.lensnode_uuid))
@@ -244,8 +265,14 @@ async function loadTargets() {
   loadingTargets.value = Boolean(id)
   if (!id) return
   try {
-    const result = await listRuntimeConnectionTargets(id)
-    if (request === targetRequest) targets.value = result
+    const result = await listRuntimeConnectionTargets(id, draft.value?.model_source)
+    if (request === targetRequest) {
+      targets.value = result
+      if (draft.value?.model_source === 'instance_managed') {
+        const selected = result.find(({ uuid }) => uuid === draft.value.lensnode_uuid)
+        draft.value.subscription_models = selected?.subscription_models || []
+      }
+    }
   } catch {
     if (request === targetRequest) targetError.value = true
   } finally {
@@ -268,16 +295,49 @@ async function loadModels() {
 
 function changeRuntime() {
   draft.value.lensnode_uuid = ''
-  draft.value.allow_subscription = false
+  draft.value.model_source = 'platform_managed'
+  draft.value.subscription_model_id = ''
+  draft.value.subscription_models = []
   saveError.value = ''
   loadTargets()
+}
+
+function changeSource() {
+  draft.value.lensnode_uuid = ''
+  draft.value.default_model_ref = ''
+  draft.value.subscription_model_id = ''
+  draft.value.subscription_models = []
+  saveError.value = ''
+  loadTargets()
+}
+
+function selectTarget(uuid) {
+  draft.value.lensnode_uuid = uuid
+  const target = targets.value.find((item) => item.uuid === uuid)
+  draft.value.subscription_models = target?.subscription_models || []
+  if (
+    draft.value.model_source === 'instance_managed' &&
+    !draft.value.subscription_models.some(({ id }) => id === draft.value.subscription_model_id)
+  ) {
+    draft.value.subscription_model_id = ''
+  }
 }
 
 function open(row) {
   if (props.readonly) return
   draft.value = row
-    ? { ...row, lensnode_uuid: row.lensnode_uuid || '', default_model_ref: row.default_model_ref || '' }
-    : { name: '', runtime_id: runtimeFilter.value, lensnode_uuid: '', default_model_ref: '', enabled: true, allow_subscription: false }
+    ? {
+        ...row,
+        model_source: row.model_source || 'platform_managed',
+        lensnode_uuid: row.lensnode_uuid || '',
+        default_model_ref: row.default_model_ref || '',
+        subscription_model_id: row.subscription_model_id || '',
+        subscription_models: row.subscription_models || []
+      }
+    : {
+        name: '', runtime_id: runtimeFilter.value, model_source: 'platform_managed', lensnode_uuid: '',
+        default_model_ref: '', subscription_model_id: '', subscription_models: [], enabled: true
+      }
   saveError.value = ''
   loadTargets()
 }
@@ -291,7 +351,7 @@ function close() {
 
 async function save() {
   if (!canSave.value) return
-  const { uuid, name, runtime_id, enabled, allow_subscription, lensnode_uuid, default_model_ref } = draft.value
+  const { uuid, name, runtime_id, model_source, enabled, lensnode_uuid, default_model_ref, subscription_model_id } = draft.value
   const original = rows.value.find((row) => row.uuid === uuid)
   saving.value = true
   saveError.value = ''
@@ -299,9 +359,11 @@ async function save() {
     const saved = await saveRuntimeConnection(uuid, {
       name: name.trim(),
       ...(!uuid && { runtime_id }),
+      model_source,
       enabled,
-      allow_subscription: Boolean(allowsSubscription.value && allow_subscription),
-      ...((original?.default_model_ref || '') !== default_model_ref && { default_model_ref: default_model_ref || null }),
+      ...(model_source === 'instance_managed'
+        ? { subscription_model_id: subscription_model_id || '', default_model_ref: null }
+        : { default_model_ref: default_model_ref || null, subscription_model_id: '' }),
       ...((original?.lensnode_uuid || '') !== lensnode_uuid && { lensnode_uuid: lensnode_uuid || null })
     })
     if (runtimeFilter.value && runtimeFilter.value !== saved.runtime_id) runtimeFilter.value = saved.runtime_id

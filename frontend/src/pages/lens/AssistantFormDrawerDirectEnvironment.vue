@@ -118,11 +118,10 @@
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
         </summary>
         <AssistantRuntimeModelSource
-          v-model="form.runtime_model_mode"
+          :model-value="form.runtime_model_mode"
           v-model:subscription-model-id="form.subscription_model_id"
           :connection-ref="form.runtime_connection_ref"
           :connections="runtimeConnections"
-          :eligible="subscriptionEligible"
           :disabled="formResourcesLoading"
         />
         <BaseSelect
@@ -373,11 +372,10 @@
               {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
             </summary>
             <AssistantRuntimeModelSource
-              v-model="form.runtime_model_mode"
+              :model-value="form.runtime_model_mode"
               v-model:subscription-model-id="form.subscription_model_id"
               :connection-ref="form.runtime_connection_ref"
               :connections="runtimeConnections"
-              :eligible="subscriptionEligible"
               :disabled="formResourcesLoading"
             />
             <FormRow
@@ -2678,6 +2676,11 @@ const basicConfigurationComplete = computed(
       ))
 )
 const executionConfigurationComplete = computed(() => {
+  if (personalSubscription.value) {
+    return !isSmartMode.value && props.form.capability === 'general_chat' &&
+      props.runtimeConnections.find((item) => item.ref === props.form.runtime_connection_ref)
+        ?.subscription_status === 'authorized'
+  }
   if (isSmartMode.value) {
     const members = props.form.collaboration_member_uuids || []
     return (
@@ -2739,7 +2742,6 @@ const canSaveAssistant = computed(
     !props.saving &&
     !props.formResourcesLoading &&
     !typePickerOpen.value &&
-    (!personalSubscription.value || subscriptionEligible.value) &&
     basicConfigurationComplete.value &&
     executionConfigurationComplete.value &&
     toolsConfigurationComplete.value &&
@@ -2754,12 +2756,17 @@ const canSaveAssistant = computed(
 )
 
 function selectConnection(ref) {
-  props.form.runtime_connection_ref = ref
   const connection = props.runtimeConnections.find((item) => item.ref === ref)
-  if (props.form.runtime_model_mode === 'instance_managed' &&
-    (!connection?.allowed_model_modes?.includes('instance_managed') || connection.subscription_status !== 'authorized')) {
-    props.form.runtime_model_mode = 'platform_managed'
+  const source = connection?.model_source || 'platform_managed'
+  if (
+    props.form.runtime_connection_ref !== ref &&
+    props.form.runtime_model_mode === 'instance_managed' &&
+    source === 'instance_managed'
+  ) {
+    props.form.subscription_model_id = ''
   }
+  props.form.runtime_connection_ref = ref
+  props.form.runtime_model_mode = source
 }
 
 function selectAssistantType(type, quick = false) {
@@ -2986,14 +2993,6 @@ const gatewayDefaultLabel = computed(() =>
   props.runtimeConnections.some(({ ref, default_model_ref }) => ref === props.form.runtime_connection_ref && default_model_ref)
     ? 'defaultConnectionModel'
     : 'defaultModel'
-)
-const subscriptionEligible = computed(
-  () =>
-    props.form.capability === 'general_chat' &&
-    props.form.mode !== 'smart' &&
-    props.form.visibility === 'private' &&
-    !props.form.access_user_ids?.length &&
-    !props.form.access_group_ids?.length
 )
 
 watch(

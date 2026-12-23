@@ -1,4 +1,4 @@
-"""Exercise personal ACP source switching and its authorization fences."""
+"""Exercise tenant ACP subscription source switching and authorization fences."""
 
 from unittest.mock import patch
 from uuid import uuid4
@@ -12,7 +12,6 @@ from rest_framework.test import APIClient, APIRequestFactory
 from accounts.models import Tenant, TenantMembership
 from lens.models import (
     Assistant,
-    EvaluationDataset,
     LensNode,
     LLMConfigScope,
     Run,
@@ -60,22 +59,30 @@ class ACPSubscriptionTests(TestCase):
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED, auth_token_hash="v2$test",
             tasks=[{"name": "general_chat"}],
         )
-        call_command("configure_acp_subscription", str(self.personal.uuid), user=self.owner.pk, verbosity=0)
+        call_command("configure_acp_subscription", str(self.personal.uuid), verbosity=0)
         self.personal.refresh_from_db()
-        self.authorization = self.personal.acp_subscription_authorization
+        self.authorization = self.personal.tenant_acp_subscription_authorization
         self.personal.labels = {
             **personal_reports, "tenant_storage_v1": True,
             SUBSCRIPTION_LABEL: {"authorization_id": str(self.authorization), "status": "authorized"},
         }
         self.personal.save(update_fields=["labels"])
+        self.subscription_connection = RuntimeConnection.objects.create(
+            tenant=self.tenant, name="Tenant Codex subscription", runtime_id="codex",
+            model_source="instance_managed", lensnode=self.personal,
+        )
         self.client = APIClient()
         self.client.force_authenticate(self.owner)
 
     def switch(self, mode, **changes):
         self.assistant.refresh_from_db()
+        changes.setdefault(
+            "runtime_connection_ref",
+            str(self.subscription_connection.uuid) if mode == "instance_managed" else str(CODEX_CONNECTION),
+        )
         return self.client.patch(
             f"/api/lens/assistants/{self.assistant.uuid}/runtime/",
-            {"updated_at": self.assistant.updated_at.isoformat(), "runtime_model_mode": mode, **changes}, format="json",
+            {"updated_at": self.assistant.updated_at.isoformat(), **changes}, format="json",
         )
 
     def run_question(self, **kwargs):
@@ -131,9 +138,8 @@ class ACPSubscriptionTests(TestCase):
             default_model_ref=models["connection-default"],
         )
         self.assistant.runtime_connection = connection
-        self.assistant.runtime_model_mode = "platform_managed"
         self.assistant.agent_model_ref = None
-        self.assistant.save(update_fields=["runtime_connection", "runtime_model_mode", "agent_model_ref"])
+        self.assistant.save(update_fields=["runtime_connection", "agent_model_ref"])
         selected = self.client.patch(
             f"/api/lens/sessions/{self.session.uuid}/",
             {"model_ref": models["conversation-choice"]},
@@ -152,17 +158,24 @@ class ACPSubscriptionTests(TestCase):
         self.assertEqual(snapshot["agent_runtime"]["platform_session_model_ref"], models["conversation-choice"])
         self.assertEqual(snapshot["model_refs"]["agent"], models["conversation-choice"])
 
-    def test_personal_catalog_is_owner_scoped_and_selection_survives_gateway_switch(self):
+    def test_tenant_subscription_catalog_is_shared_and_selection_survives_gateway_switch(self):
         self.personal.labels[SUBSCRIPTION_LABEL].update(
             models=[{"id": "default-model", "name": "Default"}, {"id": "other-model", "name": "Other"}],
             default_model_id="default-model",
         )
         self.personal.save(update_fields=["labels"])
         url = "/api/lens/assistants/runtime-connections/"
-        choices = next(row["subscription_models"] for row in self.client.get(url).data if row["runtime_id"] == "codex")
+        choices = next(
+            row["subscription_models"] for row in self.client.get(url).data
+            if row["ref"] == str(self.subscription_connection.uuid)
+        )
         self.assertEqual([model["id"] for model in choices], ["default-model", "other-model"])
         self.client.force_authenticate(self.other)
-        self.assertTrue(all(not row["subscription_models"] for row in self.client.get(url).data))
+        choices = next(
+            row["subscription_models"] for row in self.client.get(url).data
+            if row["ref"] == str(self.subscription_connection.uuid)
+        )
+        self.assertEqual([model["id"] for model in choices], ["default-model", "other-model"])
         self.client.force_authenticate(self.owner)
 
         self.assertEqual(self.switch("instance_managed", subscription_model_id="not-listed").status_code, 400)
@@ -228,6 +241,32 @@ class ACPSubscriptionTests(TestCase):
         fallback = self.run_question()
         self.assertEqual(fallback.execution.runtime_snapshot[SNAPSHOT_KEY]["subscription_model_id"], "default-model")
 
+    def test_connection_source_switch_clears_incompatible_model_reference(self):
+        self.personal.labels[SUBSCRIPTION_LABEL].update(
+            models=[{"id": "default-model", "name": "Default"}],
+            default_model_id="default-model",
+        )
+        self.personal.save(update_fields=["labels"])
+        self.subscription_connection.subscription_model_id = "default-model"
+        self.subscription_connection.save(update_fields=["subscription_model_id"])
+        self.assertEqual(self.switch("instance_managed").status_code, 200)
+        old_run = self.run_question()
+        response = self.client.patch(
+            f"/api/lens/admin/runtime-connections/{self.subscription_connection.uuid}/",
+            {"model_source": "platform_managed", "lensnode_uuid": str(self.platform.uuid)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.subscription_connection.refresh_from_db()
+        self.assertEqual(self.subscription_connection.model_source, "platform_managed")
+        self.assertEqual(self.subscription_connection.subscription_model_id, "")
+        self.assertEqual(self.subscription_connection.lensnode_id, self.platform.pk)
+        assistant = self.client.get(f"/api/lens/assistants/{self.assistant.uuid}/")
+        self.assertEqual(assistant.data["runtime_model_mode"], "platform_managed")
+        self.assertEqual(self.run_question().lensnode, self.platform)
+        with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
+            self.run_question(retry_of_run=old_run)
+
     def test_switching_preserves_platform_model_and_retries_keep_original_source(self):
         workspace = "/api/lens/assistants/?view=workspace"
         self.assertTrue(self.client.get(workspace).data["results"][0]["supports_deep_thinking"])
@@ -240,7 +279,7 @@ class ACPSubscriptionTests(TestCase):
         personal = self.run_question()
         self.assertEqual(personal.lensnode, self.personal)
         snapshot = personal.execution.runtime_snapshot
-        self.assertEqual(snapshot[SNAPSHOT_KEY]["connection_ref"], str(CODEX_CONNECTION))
+        self.assertEqual(snapshot[SNAPSHOT_KEY]["connection_ref"], str(self.subscription_connection.uuid))
         self.assertEqual(snapshot[SNAPSHOT_KEY]["revision"], "release-r1")
         self.assertEqual(snapshot["model_refs"], {})
         self.assertEqual(snapshot[SNAPSHOT_KEY]["subscription_authorization"], {
@@ -263,60 +302,68 @@ class ACPSubscriptionTests(TestCase):
         LensNode.objects.filter(pk=self.personal.pk).update(labels={
             key: value for key, value in labels.items() if key != CAPABILITY_LABEL
         })
-        self.assertEqual(next(item for item in self.client.get(catalog).data if item["runtime_id"] == "codex")["subscription_status"], "not_ready")
+        self.assertEqual(
+            next(item for item in self.client.get(catalog).data if item["ref"] == str(self.subscription_connection.uuid))[
+                "subscription_status"
+            ],
+            "not_ready",
+        )
         self.assertEqual(self.switch("instance_managed").status_code, 400)
         LensNode.objects.filter(pk=self.personal.pk).update(labels=labels)
         self.assertEqual(self.switch("instance_managed").status_code, 200)
 
-    def test_managed_subscription_policy_does_not_grant_access_to_the_platform_target(self):
+    def test_tenant_subscription_connection_uses_its_bound_node(self):
         connection = self.tenant.runtime_connections.create(
-            name="Tenant Codex", runtime_id="codex", lensnode=self.platform,
+            name="Tenant Codex", runtime_id="codex", model_source="instance_managed", lensnode=self.personal,
         )
         self.assistant.runtime_connection = connection
         self.assistant.save(update_fields=["runtime_connection"])
-        self.assertEqual(self.switch("instance_managed").status_code, 400)
-        connection.allow_subscription = True
-        connection.save(update_fields=["allow_subscription"])
-        self.assertEqual(self.switch("instance_managed").status_code, 200)
+        self.assertEqual(self.switch("instance_managed", runtime_connection_ref=str(connection.uuid)).status_code, 200)
         run = self.run_question()
         self.assertEqual(run.lensnode, self.personal)
         snapshot = run.execution.runtime_snapshot[SNAPSHOT_KEY]
         self.assertEqual(snapshot["connection_ref"], str(connection.uuid))
         self.assertEqual(snapshot["target_node_uuid"], str(self.personal.uuid))
-        connection.allow_subscription = False
-        connection.save(update_fields=["allow_subscription"])
+        connection.enabled = False
+        connection.save(update_fields=["enabled"])
         with self.assertRaisesMessage(LensNodeDispatchError, "RUNTIME_CONNECTION_UNAVAILABLE"):
             self.run_question(retry_of_run=run)
         self.assertEqual(self.switch("platform_managed").status_code, 200)
         self.assertEqual(self.run_question().lensnode, self.platform)
 
-    def test_authorization_is_owner_scoped_and_shared_work_is_rejected(self):
+    def test_authorization_is_tenant_scoped_and_shared_work_is_allowed(self):
         catalog = "/api/lens/assistants/runtime-connections/"
-        self.assertEqual(next(item for item in self.client.get(catalog).data if item["runtime_id"] == "codex")["subscription_status"], "authorized")
+        self.assertEqual(
+            next(item for item in self.client.get(catalog).data if item["ref"] == str(self.subscription_connection.uuid))[
+                "subscription_status"
+            ],
+            "authorized",
+        )
+        self.assistant.visibility = Assistant.Visibility.TENANT
+        self.assistant.runtime_connection = self.subscription_connection
+        self.assistant.save(update_fields=["visibility", "runtime_connection"])
+        other_session = Session.objects.create(tenant=self.tenant, assistant=self.assistant, user=self.other)
         self.client.force_authenticate(self.other)
-        self.assertEqual(next(item for item in self.client.get(catalog).data if item["runtime_id"] == "codex")["subscription_status"], "not_configured")
-        self.assertEqual(self.switch("instance_managed").status_code, 400)
-        self.client.force_authenticate(self.owner)
-        self.assertEqual(self.switch("instance_managed").status_code, 200)
-        from lens.evaluation.engine.batch import create_evaluation_run
+        self.assertEqual(
+            next(item for item in self.client.get(catalog).data if item["ref"] == str(self.subscription_connection.uuid))[
+                "subscription_status"
+            ],
+            "authorized",
+        )
+        run = create_execution_run(other_session, "Hello", enqueue=False)
+        self.assertEqual(run.lensnode, self.personal)
 
-        dataset = EvaluationDataset.objects.create(assistant=self.assistant, name="Private subscription")
-        with self.assertRaisesMessage(ValueError, "ACP_SUBSCRIPTION_SCOPE"):
-            create_evaluation_run(dataset=dataset, requested_by=self.owner)
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_SUBSCRIPTION_SCOPE"):
-            self.run_question(run_source=Run.Source.AUTOMATION)
-        self.assertFalse(Run.objects.exists())
-
-    def test_creates_private_subscription_assistant_without_platform_models_or_tools(self):
+    def test_creates_shared_subscription_assistant_without_platform_models_or_tools(self):
         response = self.client.post(
             "/api/lens/assistants/",
             {
-                "name": "Text only", "slug": "text-only", "visibility": "private",
-                "runtime_connection_ref": str(CODEX_CONNECTION), "runtime_model_mode": "instance_managed",
+                "name": "Text only", "slug": "text-only", "visibility": "tenant",
+                "runtime_connection_ref": str(self.subscription_connection.uuid),
             },
             format="json",
         )
         self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["runtime_model_mode"], "instance_managed")
         self.assertIsNone(response.data["agent_model_ref"])
         self.assertFalse(response.data["supports_document_attachments"])
         self.assertFalse(response.data["can_process_images"])
@@ -393,9 +440,9 @@ class ACPSubscriptionTests(TestCase):
         with self.assertRaisesMessage(LensNodeDispatchError, "ACP_SUBSCRIPTION_UNAVAILABLE"):
             self.run_question(retry_of_run=run)
         publish.assert_not_called()
-        call_command("configure_acp_subscription", str(self.personal.uuid), user=self.owner.pk, verbosity=0)
+        call_command("configure_acp_subscription", str(self.personal.uuid), verbosity=0)
         self.personal.refresh_from_db()
-        new_authorization = self.personal.acp_subscription_authorization
+        new_authorization = self.personal.tenant_acp_subscription_authorization
         self.personal.labels[SUBSCRIPTION_LABEL]["authorization_id"] = str(new_authorization)
         self.personal.save(update_fields=["labels"])
         self.assertEqual(self.run_question().lensnode, self.personal)

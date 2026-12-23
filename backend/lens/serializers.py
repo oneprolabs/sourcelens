@@ -117,12 +117,12 @@ from .routing_descriptions import (
     build_routing_description,
     refresh_routing_description,
 )
-from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED
+from .runtime_catalog import PLATFORM_MANAGED
 from .runtime_connections import (
     INSTANCE_MANAGED,
     RuntimeConnectionField,
     validate_connection_change,
-    validate_model_mode,
+    validate_model_source,
 )
 from .runtime_events import (
     public_step_detail,
@@ -1077,7 +1077,7 @@ class AssistantSerializer(serializers.ModelSerializer):
     runtime_connection_node_name = serializers.CharField(
         source="runtime_connection.lensnode.name", read_only=True, default=None,
     )
-    runtime_model_mode = serializers.ChoiceField(choices=MODEL_MODES, required=False)
+    runtime_model_mode = serializers.CharField(read_only=True)
 
     class Meta:
         model = Assistant
@@ -1390,7 +1390,8 @@ class AssistantSerializer(serializers.ModelSerializer):
             )
 
         if not requires_workspace:
-            model_mode = attrs.get("runtime_model_mode", getattr(self.instance, "runtime_model_mode", None))
+            connection = attrs.get("runtime_connection") or getattr(self.instance, "runtime_connection", None)
+            model_mode = getattr(connection, "model_source", PLATFORM_MANAGED)
             if mode_behavior.requires_skill and model_mode != INSTANCE_MANAGED:
                 skill_bindings = attrs.get("skill_bindings")
                 if (
@@ -2012,7 +2013,7 @@ class AssistantSerializer(serializers.ModelSerializer):
             require_member_authority(request, tenant)
             validated_data["owner_user"] = request.user
         validate_connection_change(validated_data, tenant=tenant)
-        validate_model_mode(validated_data, request=request, tenant=tenant, access_grants=access_grants)
+        validate_model_source(validated_data, tenant=tenant)
         assistant = Assistant.objects.create(**validated_data)
         replace_datasource_bindings(assistant, datasource_bindings)
         self._sync_bindings(
@@ -2040,10 +2041,7 @@ class AssistantSerializer(serializers.ModelSerializer):
 
         instance = Assistant.objects.select_for_update().get(pk=instance.pk)
         validate_connection_change(validated_data, assistant=instance)
-        validate_model_mode(
-            validated_data, request=self.context.get("request"), assistant=instance,
-            access_grants=validated_data.get("access_grants"),
-        )
+        validate_model_source(validated_data, assistant=instance)
         datasource_bindings = validated_data.pop("datasource_bindings", None)
         replace_datasource_bindings(instance, datasource_bindings)
         was_smart = instance.mode_handler.supports_members
@@ -5355,7 +5353,7 @@ class SessionSerializer(serializers.ModelSerializer):
         return value
 
     def validate_subscription_model_id(self, value):
-        """Allow only models reported by the authorized personal runtime."""
+        """Allow only models reported by the authorized tenant subscription runtime."""
 
         instance = self.instance
         if not value:
@@ -5364,13 +5362,13 @@ class SessionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE")
         from .runtime_connections import subscription_catalog
 
-        status, models = subscription_catalog(instance.tenant_id, instance.user_id)
+        status, models = subscription_catalog(instance.tenant_id, instance.assistant.runtime_connection)
         if status != "authorized" or value not in models:
             raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE")
         return value
 
     def validate(self, attrs):
-        """Keep platform and personal model selections mutually exclusive."""
+        """Keep platform and tenant subscription model selections mutually exclusive."""
 
         attrs = super().validate(attrs)
         instance = self.instance

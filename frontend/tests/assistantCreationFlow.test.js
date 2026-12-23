@@ -469,7 +469,7 @@ test('quick creation submits a connection and only uses a model when explicitly 
         ref: CODEX_RUNTIME_CONNECTION_REF,
         name: 'Codex ACP',
         default_model_ref: 'connection-model',
-        allowed_model_modes: ['platform_managed', 'instance_managed'],
+        model_source: 'platform_managed',
         subscription_status: 'authorized',
         subscription_models: [{ id: 'codex-model', name: 'Codex model' }]
       },
@@ -490,12 +490,23 @@ test('quick creation submits a connection and only uses a model when explicitly 
   )
 
   props.form.agent_model_ref = 'model'
-  props.form.runtime_model_mode = 'instance_managed'
+  props.form.visibility = 'tenant'
+  props.form.skill_uuids = []
+  props.runtimeConnections.push({
+    ref: 'tenant-subscription',
+    name: 'Tenant subscription',
+    model_source: 'instance_managed',
+    subscription_status: 'authorized',
+    subscription_models: [{ id: 'codex-model', name: 'Codex model' }]
+  })
+  run("selectConnection('tenant-subscription')")
+  assert.equal(run('canSaveAssistant.value'), true)
+  assert.equal(payload().runtime_connection_ref, 'tenant-subscription')
   props.form.subscription_model_id = 'codex-model'
   assert.equal(payload().subscription_model_id, 'codex-model')
   assert.equal('agent_model_ref' in payload(), false)
   run(`selectConnection('${DEFAULT_RUNTIME_CONNECTION_REF}')`)
-  assert.equal(payload().runtime_model_mode, 'platform_managed')
+  assert.equal(props.form.runtime_model_mode, 'platform_managed')
   assert.equal(payload().runtime_connection_ref, DEFAULT_RUNTIME_CONNECTION_REF)
   assert.equal(payload().agent_model_ref, 'model')
   assert.equal('subscription_model_id' in payload(), false)

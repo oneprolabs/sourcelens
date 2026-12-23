@@ -67,71 +67,31 @@ launched. Cases use a node in the configured evaluation pool that matches the
 frozen runtime and any fixed target. If none is available, pending cases wait.
 They keep their runtime and target constraints on retry.
 
-## Personal Codex subscriptions
+## Tenant-managed Codex subscriptions
 
-**Codex ACP** defaults to the platform gateway. When its runtime connection
-allows personal subscriptions, the assistant's owner can select **Personal
-subscription** under **Advanced settings → Model source** once their personal
-LensNode reports a ChatGPT login. The connection's platform LensNode applies
-only to gateway Runs. The **Codex subscription model** picker contains only
-options reported by the authorized Codex adapter. Select a model or follow
-Codex's default; the Run freezes the resolved model when Codex reports it.
-Switching back restores the platform configuration and retains the separate
-subscription selection. The
-personal option is for private, unshared text chat owned by
-the signed-in tenant member. Attachments, bound tools, evaluation, automation,
-and answer sharing are unavailable in that mode. Codex manages reasoning and
-model limits; the platform's thinking and execution budget settings remain
-saved for use when the assistant switches back to the gateway.
+**Codex ACP** defaults to the platform gateway. A tenant administrator can create a runtime connection whose model source is **Tenant subscription** and bind one approved, dedicated subscription LensNode to it. The subscription belongs to the tenant connection; end users do not log in, bind a node, or provide credentials. Any user who can use the assistant and the connection can run through that configured subscription.
 
-To provision a pilot:
+The connection exposes only the models reported by its authorized subscription node. The assistant or conversation may choose one of those models, or follow the subscription default. The Run freezes the connection version, subscription authorization reference, target node, and resolved model. It does not store provider credentials. A node status change, revoked authorization, or unavailable model blocks new Runs and retries according to the current connection policy.
 
-1. Complete the [runtime v2 cutover](#runtime-contract-upgrade-and-rollback).
-   The personal node must advertise Codex with the instance-managed model
-   mode and a release identifier in `LENSNODE_AGENT_VERSION`.
-2. Register and approve a **new private LensNode** in the member's tenant.
-   Use `POST /api/lens/admin/lensnodes/private/` with
-   `{"name":"Personal Codex","protected_run_start":true}` to obtain its one-time
-   protected node credential. Run the pinned ACP image on a dedicated host
-   or VM for this member, as an unprivileged account with its own writable
-   workspace and runtime directories. Do not mount shared workspaces,
-   Docker sockets, other users' homes, or platform model credentials.
-3. Under that account create a fresh absolute directory with mode `0700`
-   on the dedicated node. Set `CODEX_HOME` to that directory when running
-   `codex login --device-auth` and `codex login status`. The member completes the
-   official ChatGPT sign-in flow. Keep that directory on the node, leave it
-   free of custom Codex config or tools, and set
-   `LENSNODE_ACP_SUBSCRIPTION_HOME` to the same path in the node service.
-4. Bind the member's numeric Django user ID using the command below. Copy the
-   printed non-secret `LENSNODE_ACP_SUBSCRIPTION_ID` into the node service
-   configuration, restart the node, and refresh the assistant settings.
+The tenant administrator provisions the subscription node on a dedicated host or VM, using an unprivileged account with its own isolated workspace and runtime directories. Do not mount shared workspaces, Docker sockets, other users' homes, or platform model credentials.
 
-   ```sh
-   python manage.py configure_acp_subscription <node-uuid> --user <user-id>
-   ```
+1. Register and approve a tenant-private LensNode with protected run credentials.
+2. Create a fresh absolute directory with mode `0700` on the dedicated node. Set `CODEX_HOME` to that directory and complete the official ChatGPT device-auth flow with `codex login --device-auth`.
+3. Run `python manage.py configure_acp_subscription <node-uuid>`. On the node, set `LENSNODE_ACP_SUBSCRIPTION_HOME` and the returned `LENSNODE_ACP_SUBSCRIPTION_ID`. The node probes ACP authentication and reports `acp_subscription_v1` with the authorization status, bounded model catalog, and default model.
+4. In **Connections → Runtime connections**, choose **Tenant subscription**, bind the verified subscription node, and save the connection. Assistants use that connection directly; they do not need a user authorization step.
 
-The status reflects the adapter's last login check when it connected. It
-does not attest to subscription quota or billing. Each Run verifies ChatGPT
-authentication again before sending the prompt. Before enabling a pilot for a
-real member, verify a text request using that member's approved login and
-check usage in their ChatGPT account; a successful handshake alone is not a
-billing test. The platform does not meter personal Codex responses.
+The control plane stores the tenant-to-node binding, a rotatable authorization UUID, status, and model catalog. It never stores the ChatGPT credential. Each Run rechecks that the node is online, protected, reports the current authorization UUID, and still exposes the selected model.
 
-If the dedicated node needs an outbound HTTPS proxy to reach OpenAI, set
-`HTTPS_PROXY` and `NO_PROXY` for both the login command and the LensNode service.
-Keep the SourceLens control plane and loopback addresses in `NO_PROXY`.
-
-To revoke, run `python manage.py configure_acp_subscription <node-uuid> --revoke`
-to reject queued starts and retries, then stop the dedicated node to end any
-active requests and run `codex logout` in its isolated home. Restart with a new
-authorization UUID whenever the login is reprovisioned. Keep a revoked node
-dedicated; use a separate node for platform gateway work.
+The management command provisions or revokes the tenant-scoped node authorization. The runtime connection then owns the node binding and exposes the subscription to assistants through normal tenant access rules. To revoke a configured subscription, disable the connection, run `python manage.py configure_acp_subscription <node-uuid> --revoke`, and log out on the dedicated node before removing its binding.
 
 ## Runtime contract upgrade and rollback
 
 The runtime v2 cutover requires migration `lens.0078_runtime_connections`. It
 converts existing assistant selections to real connections, removes the old
-selector, and adds the personal subscription and model selection fields. The
+selector, and adds model selection fields. Upgrading through
+`lens.0080_tenant_subscription_authorization` keeps existing connections on
+the gateway and does not reuse personal authorizations. Administrators must
+authorize a dedicated node and select **Tenant subscription** explicitly. The
 control plane and LensNodes require v2 contracts for all new Runs.
 
 The consolidated migration replaces the six pre-release migrations numbered

@@ -494,7 +494,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
 
         session = self.get_object()
         if session.assistant.runtime_model_mode == "instance_managed":
-            status_value, models = subscription_catalog(session.tenant_id, session.user_id)
+            status_value, models = subscription_catalog(session.tenant_id, session.assistant.runtime_connection)
             return Response({
                 "source": "subscription",
                 "status": status_value,

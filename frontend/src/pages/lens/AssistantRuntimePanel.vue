@@ -41,12 +41,11 @@
         </summary>
         <div class="assistant-runtime-grid">
           <AssistantRuntimeModelSource
-            v-model="draft.runtime_model_mode"
+            :model-value="draft.runtime_model_mode"
             v-model:subscription-model-id="draft.subscription_model_id"
             variant="unstyled"
             :connection-ref="draft.runtime_connection_ref"
             :connections="connections"
-            :eligible="subscriptionEligible"
             :disabled="locked || loadingConnections"
           />
           <BaseSelect
@@ -124,7 +123,7 @@
       </div>
       <div class="assistant-runtime-node">
         <Server :size="16" aria-hidden="true" />
-        <span>{{ personal ? t('lensAdmin.assistantRuntime.personalNode') : connectionNode || nodeName }}</span>
+        <span>{{ personal ? t('lensAdmin.assistantRuntime.subscriptionNode') : connectionNode || nodeName }}</span>
         <span
           v-if="!personal && !connectionNode && !connectionChanged && nodeState"
           class="assistant-runtime-node-state"
@@ -218,7 +217,7 @@ const locked = computed(
   () => !props.editable || saving.value || reloading.value || conflict.value
 )
 const personal = computed(
-  () => Boolean(draft.value.runtime_connection_ref) && draft.value.runtime_model_mode === 'instance_managed'
+  () => selectedConnection.value?.model_source === 'instance_managed'
 )
 const selectedConnection = computed(() =>
   connections.value.find(({ ref }) => ref === draft.value.runtime_connection_ref)
@@ -227,13 +226,6 @@ const connectionNode = computed(() => selectedConnection.value?.lensnode_name)
 const connectionChanged = computed(() => draft.value.runtime_connection_ref !== baseline.value.runtime_connection_ref)
 const nodeName = computed(() =>
   (!connectionChanged.value && props.lensnodeName) || t('lensAdmin.runtimeConnections.automatic')
-)
-const subscriptionEligible = computed(() =>
-  props.assistant.visibility === 'private' &&
-  props.assistant.capability === 'general_chat' &&
-  props.assistant.routing_mode === 'direct' &&
-  props.assistant.is_owned_by_viewer &&
-  !props.assistant.access_grants?.length
 )
 const missingModel = computed(
   () =>
@@ -328,8 +320,8 @@ async function save() {
       updated_at: baselineVersion.value,
       ...Object.fromEntries(Object.entries(changes.value).filter(([key]) =>
         personal.value
-          ? ['runtime_model_mode', 'runtime_connection_ref', 'subscription_model_id'].includes(key)
-          : key !== 'subscription_model_id'
+          ? ['runtime_connection_ref', 'subscription_model_id'].includes(key)
+          : !['runtime_model_mode', 'subscription_model_id'].includes(key)
       )),
       ...(!personal.value && 'agent_model_ref' in changes.value && {
         agent_model_ref: changes.value.agent_model_ref || null
@@ -389,12 +381,17 @@ watch(
   { immediate: true }
 )
 function selectConnection(ref) {
-  draft.value.runtime_connection_ref = ref
   const connection = connections.value.find((item) => item.ref === ref)
-  if (draft.value.runtime_model_mode === 'instance_managed' &&
-    (!connection?.allowed_model_modes?.includes('instance_managed') || connection.subscription_status !== 'authorized')) {
-    draft.value.runtime_model_mode = 'platform_managed'
+  const source = connection?.model_source || 'platform_managed'
+  if (
+    draft.value.runtime_connection_ref !== ref &&
+    draft.value.runtime_model_mode === 'instance_managed' &&
+    source === 'instance_managed'
+  ) {
+    draft.value.subscription_model_id = ''
   }
+  draft.value.runtime_connection_ref = ref
+  draft.value.runtime_model_mode = source
 }
 watch(personal, (enabled) => {
   if (!enabled && props.active) loadModels()

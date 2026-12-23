@@ -146,6 +146,7 @@ class RuntimeConnectionTests(TestCase):
         changed = client.patch(connection_url, {"lensnode_uuid": str(alternative.uuid)}, format="json")
         self.assertEqual(changed.status_code, 200, changed.data)
         self.assertEqual(changed.data["version"], 2)
+        self.assertEqual(changed.data["lensnode_uuid"], str(alternative.uuid))
         assistant.refresh_from_db()
         self.assertTrue(assistant_supports_document_attachments(assistant, tenant_id=self.tenant.pk))
         rerun = create_execution_run(session, "Retry", user=user, enqueue=False, retry_of_run=run)

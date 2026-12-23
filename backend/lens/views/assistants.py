@@ -127,7 +127,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         if not assistant_configuration_scope(request)[0]:
             raise PermissionDenied("Assistant administration is required.")
         tenant = get_user_tenant(request.user)
-        return Response(connection_catalog(tenant.pk if tenant else None, request.user.pk))
+        return Response(connection_catalog(tenant.pk if tenant else None))
 
     def retrieve(self, request, *args, **kwargs):
         """Return configuration only to administrators of the owning tenant."""

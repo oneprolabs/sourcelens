@@ -76,7 +76,7 @@ def ensure_builtin_connections(sender, using, apps=django_apps, **kwargs):
             uuid=descriptor["connection_uuid"],
             name=descriptor["name"],
             runtime_id=runtime_id,
-            allow_subscription=INSTANCE_MANAGED in descriptor["model_modes"],
+            model_source=PLATFORM_MANAGED,
         ) for runtime_id, descriptor in RUNTIME_CATALOG.items() if descriptor.get("connection_uuid")],
         ignore_conflicts=True,
     )

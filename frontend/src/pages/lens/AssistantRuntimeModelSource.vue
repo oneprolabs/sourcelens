@@ -1,26 +1,19 @@
 <template>
   <div class="contents">
     <BaseSelect
-      v-if="offersSubscription || modelValue === 'instance_managed'"
-      :model-value="modelValue"
+      v-if="connection"
+      :model-value="source"
       :label="t('lensAdmin.assistantRuntime.modelSource')"
       :help="t(`lensAdmin.assistantRuntime.subscriptionStatus.${status}`)"
       :variant="variant"
-      :disabled="disabled"
-      @update:model-value="$emit('update:modelValue', $event)"
+      disabled
     >
-      <option value="platform_managed">
-        {{ t('lensAdmin.assistantRuntime.platformSource') }}
-      </option>
-      <option
-        value="instance_managed"
-        :disabled="!offersSubscription || status !== 'authorized' || !eligible"
-      >
-        {{ t('lensAdmin.assistantRuntime.subscriptionSource') }}
-      </option>
+      <option :value="source">{{ source === 'instance_managed'
+        ? t('lensAdmin.assistantRuntime.subscriptionSource')
+        : t('lensAdmin.assistantRuntime.platformSource') }}</option>
     </BaseSelect>
     <BaseSelect
-      v-if="modelValue === 'instance_managed'"
+      v-if="source === 'instance_managed'"
       :model-value="subscriptionModelId"
       :label="t('lensAdmin.assistantRuntime.subscriptionModel')"
       :help="
@@ -60,18 +53,15 @@ const props = defineProps({
   subscriptionModelId: { type: String, default: '' },
   connections: { type: Array, default: () => [] },
   connectionRef: { type: String, required: true },
-  eligible: { type: Boolean, default: true },
   disabled: Boolean,
   variant: { type: String, default: 'default' }
 })
-defineEmits(['update:modelValue', 'update:subscriptionModelId'])
+defineEmits(['update:subscriptionModelId'])
 const { t } = useI18n()
 const connection = computed(() =>
   props.connections.find((item) => item.ref === props.connectionRef)
 )
-const offersSubscription = computed(() =>
-  connection.value?.allowed_model_modes?.includes('instance_managed')
-)
+const source = computed(() => connection.value?.model_source || props.modelValue)
 const models = computed(() => connection.value?.subscription_models || [])
 const missingModel = computed(
   () =>
@@ -80,7 +70,6 @@ const missingModel = computed(
 )
 const status = computed(
   () =>
-    (!props.eligible && 'private_only') ||
     connection.value?.subscription_status ||
     'unavailable'
 )

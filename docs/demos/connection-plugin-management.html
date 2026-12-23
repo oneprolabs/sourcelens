@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>连接 · SourceLens</title>
+  <style>
+    /* SourceLens admin theme: frontend/src/assets/css/admin-prototype.css */
+    :root{color-scheme:dark;--canvas:#1b1c20;--surface:#222328;--hover:#26272c;--raised:#2a2b31;--line:#2e3036;--line-soft:#292b31;--strong:#3a3c44;--ink:#ececef;--secondary:#c6c8cf;--muted:#9c9fa9;--accent:#849df7;--on-accent:#0f1530;--focus:#3b82f6;--sidebar:#1c2132;--nav:#d4d8e4;--nav-muted:#98a2bd;--nav-active:#aebdfb;--nav-selected:rgba(132,157,247,.18);--success:#53a27a;--danger:#ff9a99}
+    :root[data-theme=light]{color-scheme:light;--canvas:#f3f3f5;--surface:#fff;--hover:#f1f1f4;--raised:#f7f7f9;--line:#e8e8ec;--line-soft:#f1f1f4;--strong:#dcdce1;--ink:#17181c;--secondary:#43454c;--muted:#6b6e77;--accent:#4a68d8;--on-accent:#fff;--sidebar:#eef1fb;--nav:#2d344a;--nav-muted:#5c6785;--nav-active:#304fae;--nav-selected:#dce4ff;--success:#277b50;--danger:#af3232}
+    *{box-sizing:border-box}
+    body{margin:0;color:var(--ink);background:var(--surface);font:14px/1.45 Inter,"SF Pro Text",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",system-ui,sans-serif}
+    button,input,select{font:inherit;color:inherit}
+    button{cursor:pointer}button:disabled{cursor:default;opacity:.48}
+    button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+    h1,h2,h3,p,ul{margin:0}ul{padding:0;list-style:none}
+    svg{width:16px;height:16px;display:block;flex:none}
+    .layout-admin{display:grid;grid-template-columns:282px minmax(0,1fr);min-height:100dvh}
+    .layout-admin.collapsed{grid-template-columns:0 minmax(0,1fr)}
+    .sidebar{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;background:var(--sidebar);color:var(--nav);min-width:0;overflow:hidden}
+    :root[data-theme=light] .sidebar{background:linear-gradient(180deg,#f4f7fd,#e8edf8)}
+    .collapsed .sidebar{visibility:hidden}
+    .brand{padding:15px 18px 10px;color:var(--ink);font-size:18px;font-weight:650;letter-spacing:.15px}
+    .brand small,.nav-label,.account small{display:block;color:var(--nav-muted);font-size:12px;font-weight:400}
+    .sidebar-search{position:relative;margin:0 12px 8px}
+    .sidebar-search input{border-radius:999px;padding-left:34px}
+    .sidebar-search svg,.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;width:15px;height:15px}
+    .sidebar nav{overflow:auto;padding:0 16px 8px 8px;scrollbar-width:thin}
+    .sidebar nav::-webkit-scrollbar{width:8px}
+    .sidebar nav::-webkit-scrollbar-thumb{background:var(--strong);border-radius:4px}
+    .nav-label{font-weight:550;margin:9px 8px 4px;display:flex;align-items:center;justify-content:space-between}
+    .nav-label svg{width:12px;height:12px}
+    .nav-links{margin-bottom:12px}
+    .nav-item{width:100%;text-align:start;border:0;background:none;display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 9px;border-radius:12px;color:inherit;font-weight:500;white-space:nowrap}
+    button.nav-item:hover{background:var(--hover)}
+    button.nav-item[aria-current=page]{background:var(--nav-selected);color:var(--nav-active)}
+    span.nav-item{cursor:default}
+    .account{margin-top:auto;padding:8px 14px 14px;display:flex;align-items:center;gap:9px;font-size:12px;white-space:nowrap}
+    .avatar{display:grid;place-items:center;background:var(--accent);color:var(--on-accent);border-radius:50%;width:28px;height:28px;flex:none}
+    .top{height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;gap:10px;font-size:12px}
+    .crumb,.top-tools{display:flex;align-items:center;gap:8px;color:var(--muted)}
+    .crumb strong{color:var(--ink);font-weight:600}
+    .crumb span.slash{color:var(--muted)}
+    .top select{border:0;background:transparent;max-width:108px;font-size:12px}
+    .icon-btn{display:inline-grid;place-items:center;border:0;background:none;color:var(--muted);width:30px;height:30px;border-radius:8px;padding:0}
+    .icon-btn:hover{background:var(--hover);color:var(--ink)}
+    main{padding:16px 32px 32px}
+    .heading{margin-bottom:16px}
+    .heading h1{font-size:20px;font-weight:620;line-height:26px}
+    .heading p{margin-top:4px;color:var(--muted);font-size:13px}
+    .tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:16px}
+    .tabs button{border:0;border-bottom:2px solid transparent;background:none;display:flex;align-items:center;gap:8px;padding:0 4px;min-height:44px;color:var(--muted);font-weight:550;margin-bottom:-1px}
+    .tabs button:hover,.tabs button[aria-pressed=true]{color:var(--ink)}
+    .tabs button[aria-pressed=true]{border-bottom-color:var(--focus)}
+    .section-head{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:16px}
+    .section-head .heading{margin-bottom:0}
+    .section-head p,.muted{color:var(--muted)}
+    .btn{border:1px solid var(--line);background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:560;white-space:nowrap}
+    .btn:hover:not(:disabled){background:var(--hover);border-color:var(--strong)}
+    .btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+    .btn.primary:hover:not(:disabled){filter:brightness(1.1);background:var(--accent);border-color:var(--accent)}
+    .btn svg{width:15px;height:15px}
+    .input{width:100%;min-width:0;min-height:34px;border:1px solid var(--line);border-radius:12px;background:var(--canvas);padding:7px 12px;color:var(--ink)}
+    .input:disabled{color:var(--muted)}
+    .input::placeholder{color:var(--muted);opacity:.8}
+    .inline-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+    .inline-filters .type{width:min(192px,100%);background:var(--surface)}
+    .inline-filters .state{width:min(144px,100%);background:var(--surface)}
+    .search{position:relative;flex:1 1 210px}
+    .search .input{padding-left:36px}
+    .count{color:var(--muted);font-size:12px;padding:0 4px}
+    .panel{border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
+    .runtime-row,.connection-row,.list-labels{display:grid;align-items:center;gap:12px;padding:12px 16px}
+    .runtime-row{grid-template-columns:minmax(0,1.55fr) minmax(0,1.15fr) minmax(0,1fr) minmax(124px,.62fr)}
+    .connection-row,.list-labels.connections{grid-template-columns:minmax(0,1.42fr) minmax(0,1fr) minmax(0,1.18fr) minmax(70px,.43fr) 16px}
+    .list-labels{background:var(--canvas);color:var(--muted);font-size:12px;padding-block:9px}
+    li+li,.panel .list-labels+ul{border-top:1px solid var(--line-soft)}
+    .connection-row{border:0;background:none;color:inherit;text-align:start;width:100%}
+    .connection-row:hover{background:var(--hover)}
+    .tag-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+    .tag-filters .btn{gap:6px}
+    .tag-filters .btn[aria-pressed=true]{color:var(--nav-active);border-color:var(--accent);background:var(--nav-selected)}
+    .tag-filters .btn small{color:var(--muted);font-size:11px}
+    .tag-filters .match{color:var(--muted);font-size:12px}
+    .caps{display:flex;flex-wrap:wrap;gap:5px}
+    .cap{display:inline-flex;align-items:center;gap:5px;width:max-content;border:1px solid var(--line);border-radius:5px;padding:2px 6px;color:var(--secondary);font-size:12px;line-height:1.25}
+    .cap svg{width:13px;height:13px;color:var(--muted)}
+    .option .caps{margin-top:5px}
+    .usage-group+.usage-group{margin-top:10px}
+    .usage-group ul{color:var(--muted);margin-top:4px}
+    .identity{display:flex;align-items:center;gap:12px;min-width:0;overflow-wrap:anywhere}
+    .mark{width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:9px;background:var(--hover);color:var(--secondary)}
+    .mark svg,.mark img{width:17px;height:17px;display:block}
+    .mark.gitlab{background:#d65f31;color:white}.mark.jira{background:#2760d2;color:white}
+    .mark.feishu{background:#3457b6;color:white}
+    .name{font-weight:550}
+    .sub{display:block;color:var(--muted);font-size:12px;margin-top:2px;overflow-wrap:anywhere}
+    .tag{display:inline-block;color:var(--muted);font-size:12px;border-radius:5px;border:1px solid var(--line);padding:0 5px;margin-left:7px}
+    .status{white-space:nowrap;display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+    .status::before{content:"";height:6px;width:6px;background:currentColor;border-radius:50%;flex:none}
+    .status.on::before{background:var(--success)}
+    .row-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+    .empty{text-align:center;color:var(--muted);padding:24px}
+    .empty button{margin-top:8px}
+    .catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .catalog-card{display:grid;gap:12px;align-content:start;padding:16px}
+    .catalog-card .btn{justify-self:start}
+    dialog{color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:0;overflow:hidden}
+    dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+    dialog::backdrop{background:#0008}
+    .modal{width:min(672px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 28px);border-radius:20px}
+    .drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(650px,100vw);max-width:none;max-height:none;height:100dvh;border-radius:14px 0 0 14px}
+    .draw-head,.draw-foot{display:flex;align-items:center;gap:8px;padding:14px 22px}
+    .draw-head{justify-content:space-between;border-bottom:1px solid var(--line-soft)}
+    .draw-head h2{font-size:17px;font-weight:630}
+    .draw-body{padding:16px 22px 20px;overflow:auto;overscroll-behavior:contain}
+    .draw-foot{justify-content:flex-end;border-top:1px solid var(--line-soft)}
+    .form{display:grid;gap:15px}
+    fieldset{padding:0;margin:0;border:0;min-width:0}
+    legend,.field-label{font-size:14px;font-weight:560;display:block;margin-bottom:7px}
+    .hint{font-size:12px;color:var(--muted);margin-top:5px}
+    .options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .option{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:8px;padding:10px;text-align:start;background:var(--surface)}
+    .option:hover{background:var(--hover);border-color:var(--strong)}
+    details{border:1px solid var(--line);border-radius:8px}
+    summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;list-style:none;padding:9px 12px;font-weight:550}
+    summary::-webkit-details-marker{display:none}
+    details[open]>summary>svg{transform:rotate(180deg)}
+    .advanced{padding:12px;border-top:1px solid var(--line-soft);display:grid;gap:12px}
+    .check-row{display:flex;gap:8px;align-items:flex-start}
+    .check-row input{margin-top:4px;accent-color:var(--accent)}
+    .note{border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--muted);background:var(--hover);font-size:12px}
+    .policy-block{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface)}
+    .policy-block h3{font-size:13px;font-weight:620;margin-bottom:10px}
+    .policy-block{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--surface)}
+    .policy-block h3{font-size:13px;font-weight:620;margin-bottom:10px}
+    .detail-section{border:1px solid var(--line);border-radius:8px;margin-bottom:12px;padding:14px}
+    .detail-section h3{font-size:14px;margin-bottom:6px}
+    .detail-section .identity{margin-bottom:8px}
+    .detail-section dl{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 0}
+    dt{color:var(--muted);font-size:12px}dd{margin:4px 0 0;overflow-wrap:anywhere}
+    .toast{position:fixed;bottom:20px;right:20px;z-index:5;border:1px solid var(--strong);border-radius:10px;padding:10px 14px;background:var(--raised);color:var(--ink)}
+    [hidden]{display:none!important}
+    @media(max-width:1050px){.layout-admin{grid-template-columns:236px minmax(0,1fr)}main{padding-inline:20px}.catalog{grid-template-columns:repeat(2,minmax(0,1fr))}.runtime-row{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,.95fr) 112px}}
+    @media(max-width:820px){.layout-admin,.layout-admin.collapsed{grid-template-columns:minmax(0,1fr)}.sidebar{display:none;position:fixed;inset:0 auto 0 0;width:min(282px,85vw);z-index:3;border-right:1px solid var(--line)}.layout-admin.mobile-open .sidebar{display:flex;visibility:visible}.layout-admin.mobile-open .nav-backdrop{display:block!important;position:fixed;inset:0;background:#0008;border:0;z-index:2}.top{padding-inline:10px}main{padding-inline:16px}.crumb .tenant,.crumb .tenant+.slash{display:none}}
+    @media(max-width:620px){
+      .section-head{align-items:flex-start}.section-head p{font-size:13px}
+      .runtime-row,.connection-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;padding:10px 12px}
+      .runtime-row .identity,.connection-row .identity{grid-column:1/-1}
+      .runtime-row .row-actions{justify-content:flex-start;grid-column:1/-1}
+      .list-labels,.list-labels.connections,.connection-row>.chevron{display:none}
+      .connection-row>.status{grid-column:1/-1}
+      .catalog{grid-template-columns:1fr}.draw-head,.draw-foot,.draw-body{padding-inline:14px}
+      .options{grid-template-columns:1fr}.inline-filters .search{flex-basis:100%}.inline-filters .type,.inline-filters .state{width:auto;flex:1}
+    }
+  </style>
+</head>
+<body>
+<div class="layout-admin" id="layout">
+  <aside class="sidebar" aria-label="SourceLens">
+    <div class="brand">SourceLens<small id="sidebar-caption"></small></div>
+    <div class="sidebar-search" id="sidebar-search"></div>
+    <nav id="navigation"></nav>
+    <div class="account"><span class="avatar" aria-hidden="true">A</span><div>admin<small id="account-label"></small></div></div>
+  </aside>
+  <button type="button" class="nav-backdrop" data-do="menu" hidden tabindex="-1" aria-hidden="true"></button>
+  <div>
+    <header class="top">
+      <div class="crumb"><button type="button" class="icon-btn" id="menu-button" data-do="menu"></button><div class="crumb" id="breadcrumbs"></div></div>
+      <div class="top-tools"><button type="button" class="icon-btn" id="theme-button" data-do="theme"></button><select id="language"><option value="0">简体中文</option><option value="1">English</option><option value="2">Español</option></select></div>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+<dialog class="modal" id="dialog" aria-labelledby="dialog-title"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+'use strict';
+// Connection and assistant copy comes from the three SourceLens admin locales.
+const R = {"defaultModel": ["平台网关默认模型", "Platform gateway default model", "Modelo predeterminado de la pasarela"], "defaultModelHint": ["仅在此连接选择「平台网关」时生效；租户订阅使用自己的模型列表。", "Used only when this connection selects Platform gateway; tenant subscriptions use their own model list.", "Solo se usa cuando esta conexión selecciona la pasarela; las suscripciones del tenant usan su propia lista."], "add": ["新建执行环境", "New environment", "Nuevo entorno"], "create": ["创建连接", "Create connection", "Crear conexión"], "editTitle": ["编辑执行环境", "Edit execution environment", "Editar entorno de ejecución"], "name": ["连接名称", "Connection name", "Nombre de la conexión"], "resultCount": ["{count} 个连接", "No connections | {count} connection | {count} connections", "Ninguna conexión | {count} conexión | {count} conexiones"], "builtIn": ["内置", "Built in", "Integrada"], "typeLocked": ["连接创建后，插件类型固定。", "The plugin type is fixed after creation.", "El tipo de complemento queda fijo al crear la conexión."], "target": ["平台运行节点", "Platform execution node", "Nodo de ejecución de la plataforma"], "automatic": ["自动调度", "Automatic routing", "Selección automática"], "targetHint": ["自动调度时，平台会为每次运行选择兼容节点。", "Automatic routing selects a compatible node for each run.", "La selección automática asigna un nodo compatible a cada ejecución."], "enabled": ["已启用", "Enabled", "Habilitada"], "disabled": ["已停用", "Disabled", "Deshabilitada"], "enabledHint": ["停用后，使用此连接的助手无法发起新运行。", "Assistants using a disabled connection cannot start new runs.", "Los asistentes que usen una conexión deshabilitada no pueden iniciar nuevas ejecuciones."], "nameExists": ["已存在同名连接，请换一个名称。", "This connection name is already in use. Choose a different name.", "Ya hay una conexión con ese nombre. Elige otro nombre."], "created": ["运行时连接已创建。", "Runtime connection created.", "Conexión de ejecución creada."], "updated": ["运行时连接已更新。", "Runtime connection updated.", "Conexión de ejecución actualizada."], "modelSource": ["模型来源（二选一）", "Model source (choose one)", "Origen del modelo (elige uno)"], "platformGateway": ["平台网关", "Platform gateway", "Pasarela de la plataforma"], "tenantSubscription": ["租户订阅", "Tenant subscription", "Suscripción del tenant"], "sourceHint": ["连接只使用一个模型来源；租户订阅由租户管理员配置，默认模型从所选来源的模型列表中选择。", "A connection uses one model source; tenant administrators configure tenant subscriptions, and the default comes from the selected source's model list.", "La conexión usa un solo origen; los administradores del tenant configuran las suscripciones del tenant y el modelo predeterminado procede de su lista."], "subscriptionNode": ["租户订阅节点", "Tenant subscription node", "Nodo de suscripción del tenant"], "subscriptionModelHint": ["模型由租户管理员配置的订阅节点提供。", "Models come from the subscription node configured by the tenant administrator.", "Los modelos proceden del nodo de suscripción configurado por el administrador del tenant."]};
+const P = {"deepAgents": ["Deep Agents", "Deep Agents", "Deep Agents"], "deepAgentsDescription": ["托管式 Deep Agents 运行时", "Managed Deep Agents runtime", "Entorno administrado de Deep Agents"], "codexAcp": ["Codex ACP", "Codex ACP", "Codex ACP"], "codexAcpDescription": ["通过 Agent Client Protocol 运行 Codex", "Codex through the Agent Client Protocol", "Codex mediante Agent Client Protocol"]};
+const A = {"platformConnectionDefault": ["通过平台网关调用此连接的默认模型。", "Uses the platform gateway with this connection’s default model.", "Usa la pasarela de la plataforma y el modelo predeterminado de esta conexión."], "defaultConnectionModel": ["跟随连接默认模型", "Use connection default", "Usar el predeterminado de la conexión"], "subscriptionModel": ["Codex 订阅模型", "Codex subscription model", "Modelo de la suscripción de Codex"], "subscriptionDefaultModel": ["跟随 Codex 默认模型", "Use Codex default", "Usar el predeterminado de Codex"], "connection": ["运行时连接", "Runtime connection", "Conexión de entorno de ejecución"], "selectConnection": ["请选择运行时连接", "Select a runtime connection", "Selecciona una conexión de ejecución"], "platformGateway": ["通过平台网关调用模型。默认跟随租户设置。", "Uses the platform gateway with the tenant’s default model.", "Usa la pasarela de la plataforma y el modelo predeterminado del espacio."], "advancedSettings": ["高级设置", "Advanced settings", "Configuración avanzada"], "subscriptionNode": ["租户订阅节点", "Tenant subscription node", "Nodo de suscripción del tenant"], "modelSource": ["模型来源", "Model source", "Origen del modelo"], "platformSource": ["平台网关", "Platform gateway", "Pasarela de la plataforma"], "subscriptionSource": ["租户订阅", "Tenant subscription", "Suscripción del tenant"], "model": ["模型", "Model", "Modelo"], "defaultModel": ["跟随租户默认模型", "Use tenant default", "Usar el predeterminado del espacio"]};
+const E = {"addFromMarketplace": ["添加连接", "Add connection", "Añadir conexión"], "allStatuses": ["全部状态", "All statuses", "Todos los estados"], "status": ["状态", "Status", "Estado"], "credentialColumn": ["凭据", "Credentials", "Credenciales"], "connectionOverview": ["连接配置概览", "Connection configuration overview", "Resumen de configuración de la conexión"], "endpoint": ["服务地址", "Endpoint", "Endpoint"]};
+const C = {
+  connections:['连接','Connections','Conexiones'], marketplace:['能力市场','Marketplace','Mercado'],
+  plugins:['插件管理','Plugin management','Gestión de plugins'], tenant:['租户管理','Tenant management','Gestión del inquilino'],
+  admin:['管理','Management','Administración'], tenantName:['演示租户','Demo tenant','Equipo de ejemplo'],
+  adminRole:['租户管理员','Tenant admin','Administrador'], menu:['打开导航','Open navigation','Abrir navegación'],
+  menuSearch:['搜索菜单','Search menu','Buscar menú'], language:['语言','Language','Idioma'], theme:['切换主题','Switch theme','Cambiar tema'],
+  demo:['演示数据','Demo data','Datos de ejemplo'], home:['概览','Overview','Resumen'], overview:['管理概览','Management overview','Resumen de gestión'],
+  setup:['配置向导','Setup guide','Guía de configuración'], assistantAdmin:['助手(Assistant)管理','Assistant management','Gestión de asistentes'],
+  assistants:['助手','Assistants','Asistentes'], automations:['自动化','Automations','Automatizaciones'], runs:['问答历史','Run history','Historial'],
+  eval:['助手评估','Evaluations','Evaluaciones'], shares:['QA 榜单审核','QA review','Revisión de QA'], env:['环境变量','Environment variables','Variables de entorno'],
+  knowledgeAdmin:['知识库管理','Knowledge management','Gestión del conocimiento'], knowledge:['知识库','Knowledge bases','Bases de conocimiento'],
+  resources:['资源设置','Resource settings','Ajustes de recursos'], tenantInfo:['租户信息','Tenant information','Información del inquilino'],
+  edit:['编辑','Edit','Editar'], close:['关闭','Close','Cerrar'], cancel:['取消','Cancel','Cancelar'], save:['保存','Save','Guardar'],
+  clear:['清除筛选','Clear filters','Borrar filtros'], noResult:['没有符合筛选条件的连接。','No connections match these filters.','No hay conexiones que coincidan.'],
+  connectionIntro:['管理插件连接，按支持的能力查找。一条连接可以拥有多个能力标签。','Manage plugin connections and find them by capability. A connection can have more than one tag.','Gestiona las conexiones de plugins y búscalas por capacidad. Una conexión puede tener varias etiquetas.'],
+  capabilities:['能力标签','Capability tags','Etiquetas de capacidad'], all:['全部','All','Todas'],
+  data:['数据源','Data source','Fuente de datos'], tool:['工具','Tool','Herramienta'], runtime:['运行时','Runtime','Entorno de ejecución'],
+  matchesAll:['匹配所有选中的标签','Matches all selected tags','Coincide con todas las etiquetas seleccionadas'],
+  summary:['配置摘要','Configuration summary','Resumen de configuración'],
+  pluginType:['插件类型','Plugin type','Tipo de plugin'], allPlugins:['全部插件','All plugins','Todos los plugins'],
+  searchConnections:['搜索连接名称、插件或地址','Search by connection, plugin, or address','Buscar por conexión, plugin o dirección'],
+  choosePlugin:['选择插件','Choose a plugin','Elige un plugin'],
+  choosePluginHint:['先选插件，再配置连接。标签显示插件支持的能力。','Choose a plugin to configure a connection. Tags show what each plugin supports.','Elige un plugin para configurar una conexión. Las etiquetas indican qué admite cada plugin.'],
+  noPlugin:['没有插件同时支持这些能力。','No plugin supports this combination.','Ningún plugin admite esta combinación.'],
+  addConnector:['配置连接','Configure connection','Configurar conexión'], connectors:['连接器','Connectors','Conectores'],
+  connectHelp:['为 GitHub、GitLab、Jira 等外部服务创建访问连接。','Create access connections for services such as GitHub, GitLab, and Jira.','Crea conexiones para servicios como GitHub, GitLab y Jira.'],
+  githubHelp:['访问 GitHub 仓库、议题与拉取请求。','Access GitHub repositories, issues, and pull requests.','Accede a repositorios, incidencias y pull requests de GitHub.'],
+  gitlabHelp:['访问 GitLab 项目、议题与合并请求。','Access GitLab projects, issues, and merge requests.','Accede a proyectos, incidencias y solicitudes de fusión de GitLab.'],
+  jiraHelp:['访问 Jira 项目与工单。','Access Jira projects and issues.','Accede a proyectos e incidencias de Jira.'],
+  feishuHelp:['同步飞书文档，用于知识库。','Sync Feishu documents into a knowledge base.','Sincroniza documentos de Feishu con una base de conocimiento.'],
+  credentialSaved:['凭据已保存','Credentials saved','Credenciales guardadas'],
+  sampleCredential:['原型使用示例凭据，不接受真实令牌。','The demo uses sample credentials and does not accept real tokens.','La demo usa credenciales de ejemplo y no acepta tokens reales.'],
+  usage:['使用情况','Usage','Uso'], noUsage:['暂无绑定','No bindings yet','Sin vínculos'],
+  repoKb:['工程文档','Engineering docs','Documentación de ingeniería'], connGithub:['研发代码仓','Engineering repositories','Repositorios de ingeniería'],
+  connGitlab:['内部 GitLab','Internal GitLab','GitLab interno'], connJira:['研发工单','Engineering issues','Incidencias de ingeniería'],
+  connFeishu:['团队文档','Team documents','Documentos del equipo'], docsKb:['团队知识库','Team knowledge base','Base de conocimiento del equipo'],
+  codeEnv:['代码审查环境','Code review environment','Entorno de revisión de código'],
+  surveyEnv:['研发问答环境','Engineering Q&A environment','Entorno de consultas de ingeniería'],
+  generalAssistant:['研发问答助手','Engineering Q&A assistant','Asistente de consultas de ingeniería'],
+  personalAssistant:['个人问答助手','Personal Q&A assistant','Asistente de consultas personal'],
+  pendingAssistant:['待授权助手','Assistant awaiting authorization','Asistente pendiente de autorización'],
+  assistantHint:['在助手的运行配置中选择执行环境。','Choose an execution environment in the assistant’s runtime settings.','Elige un entorno de ejecución en los ajustes del asistente.'],
+  runtimeConfig:['运行配置','Runtime settings','Ajustes de ejecución'],
+  subscriptionModelHint:['Codex 使用租户管理员配置的订阅节点上的 ChatGPT 登录。','Codex uses the ChatGPT login on the tenant-admin configured subscription node.','Codex usa el inicio de sesión de ChatGPT en el nodo de suscripción configurado por el administrador del tenant.'],
+  gatewayDefaultLabel:['网关默认：{model}','Gateway default: {model}','Pasarela predeterminada: {model}'],
+  subscriptionDefaultLabel:['订阅默认：{model}','Subscription default: {model}','Suscripción predeterminada: {model}'],
+  saved:['已保存','Saved','Guardado'], unassigned:['当前连接已停用，请另选一个执行环境。','This connection is disabled. Choose another execution environment.','Esta conexión está desactivada. Elige otro entorno.']
+};
+const glyph = {
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', down:'<path d="m6 9 6 6 6-6"/>', right:'<path d="m9 6 6 6-6 6"/>',
+  x:'<path d="m6 6 12 12M18 6 6 18"/>', check:'<path d="m5 12 4 4L19 6"/>', plus:'<path d="M12 5v14M5 12h14"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>', bolt:'<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+  spark:'<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z"/>',
+  bot:'<rect x="4" y="7" width="16" height="13" rx="3"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',
+  pulse:'<path d="M2 12h5l3-7 4 14 3-7h5"/>', calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+  flask:'<path d="M9 3h6m-5 0v5L4 19a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2L14 8V3M7 15h10"/>',
+  share:'<circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 10 8-4m-8 8 8 4"/>',
+  key:'<circle cx="7" cy="17" r="4"/><path d="m10 14 10-10m-3 3 3 3"/>',
+  db:'<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
+  settings:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2"/>',
+  plug:'<path d="M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0V8m5 8v5"/>',
+  terminal:'<path d="m4 7 5 5-5 5m8 0h7"/>',
+  squareTerminal:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 8 4 4-4 4m6 0h4"/>',
+  layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/>',
+  brain:'<path d="M12 18V5a3 3 0 0 0-5.8-1A4 4 0 0 0 4 11a4 4 0 0 0 1.2 6.4A3.5 3.5 0 0 0 12 18Zm0-11h5m-5 5h7m-7 5h5M5 11h3m0 6v-3"/><circle cx="18" cy="7" r="1"/><circle cx="20" cy="12" r="1"/><circle cx="18" cy="17" r="1"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/>',
+  moon:'<path d="M20.6 14A9 9 0 0 1 10 3.4 9 9 0 1 0 20.6 14Z"/>',
+  gitlab:'<path d="m12 21-9-7 2-9 3 6h8l3-6 2 9-9 7Zm-4-10 4 10 4-10"/>',
+  jira:'<path d="m12 3 8 8-4 4-4-4-4 4-4-4 8-8Zm0 10 4 4-4 4-4-4 4-4Z"/>',
+  feishu:'<path d="M4 6h9l7 5v8H4V6Zm9 0v5h7M8 13h4m-4 3h8"/>',
+  github:'<path d="M9 19c-5 2-5-2-7-2m14 4v-3a2.6 2.6 0 0 0-.7-2c2.4-.3 4.7-1.1 4.7-5a4 4 0 0 0-1-2.8A3.6 3.6 0 0 0 19 5s-.8-.2-3 1a11 11 0 0 0-6 0C7.8 4.8 7 5 7 5a3.6 3.6 0 0 0 0 3.2A4 4 0 0 0 6 11c0 3.9 2.3 4.7 4.7 5a2.6 2.6 0 0 0-.7 2v3"/>'
+};
+// Capability tags describe the registry and plugin manifests, not usage or permissions.
+const capability={data:'db',tool:'settings',runtime:'terminal'};
+const runtimes = {
+  'deep-agents':{name:'deepAgents',description:'deepAgentsDescription',icon:'brain',targets:['lens-shared-01','lens-shared-02']},
+  codex:{name:'codexAcp',description:'codexAcpDescription',icon:'squareTerminal',targets:['lens-shared-01','lens-code-01'],subscription:true}
+};
+const connectors = {
+  github:{name:'GitHub',help:'githubHelp',url:'https://github.com',tags:['data','tool']},
+  gitlab:{name:'GitLab',help:'gitlabHelp',url:'https://gitlab.example.com',tags:['data','tool']},
+  jira:{name:'Jira',help:'jiraHelp',url:'https://jira.example.com',tags:['tool']},
+  feishu:{name:'Feishu',help:'feishuHelp',url:'https://open.feishu.cn',tags:['data']}
+};
+const models = ['DeepSeek V4.1 Flash','GPT-5.2','Claude Sonnet 4.5'];
+const subscriptionModels = ['GPT-5.2-Codex','GPT-5.1-Codex-Mini'];
+const tenantSubscriptionNodes = ['codex-tenant-01','codex-tenant-02'];
+const initialRuntime = [
+  {ref:'builtin-deep',name:'',runtime_id:'deep-agents',built_in:true,enabled:true,default_model_ref:'',model_source:'platform_gateway',lensnode_uuid:''},
+  {ref:'builtin-codex',name:'',runtime_id:'codex',built_in:true,enabled:true,default_model_ref:'',model_source:'platform_gateway',lensnode_uuid:''},
+  {ref:'research',nameKey:'surveyEnv',runtime_id:'deep-agents',enabled:true,default_model_ref:models[0],model_source:'platform_gateway',lensnode_uuid:''},
+  {ref:'review',nameKey:'codeEnv',runtime_id:'codex',enabled:true,default_model_ref:models[1],model_source:'platform_gateway',lensnode_uuid:'lens-code-01'}
+];
+const initialExternal = [
+  {ref:'repo',plugin:'github',nameKey:'connGithub',url:connectors.github.url,enabled:true,usage:{data:['repoKb'],tool:['generalAssistant']}},
+  {ref:'gitlab',plugin:'gitlab',nameKey:'connGitlab',url:connectors.gitlab.url,enabled:true,usage:{}},
+  {ref:'jira',plugin:'jira',nameKey:'connJira',url:connectors.jira.url,enabled:true,usage:{tool:['generalAssistant']}},
+  {ref:'feishu',plugin:'feishu',nameKey:'connFeishu',url:connectors.feishu.url,enabled:true,usage:{data:['docsKb']}}
+];
+const initialAssistants = [
+  {ref:'general',nameKey:'generalAssistant',connection:'research',model:''},
+  {ref:'personal',nameKey:'personalAssistant',connection:'builtin-codex',model:''},
+  {ref:'pending',nameKey:'pendingAssistant',connection:'builtin-codex',model:''},
+];
+const storageKey='sourcelens-connection-platform-demo-v3';
+let saved={};
+try { saved=JSON.parse(localStorage.getItem(storageKey))||{}; } catch {}
+let lang=[0,1,2].includes(saved.lang)?saved.lang:0, theme=saved.theme==='light'?'light':'dark';
+let connections=saved.connections||initialRuntime, external=saved.external||initialExternal, assistants=saved.assistants||initialAssistants;
+const selectedTags=new Set(location.hash==='#runtime'?['runtime']:[]);
+const pickTags=new Set();
+let view='connections', pluginFilter='', statusFilter='', search='', draft, toastTimer;
+const $=id=>document.getElementById(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const tr=(key,bundle=C,vars={})=>String(bundle[key]?.[lang]??key).replace(/\{(\w+)\}/g,(_,k)=>vars[k]??'');
+const r=(key,vars)=>tr(key,R,vars), a=(key,vars)=>tr(key,A,vars), e=(key,vars)=>tr(key,E,vars);
+const icon=key=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+glyph[key]+'</svg>';
+const rtName=id=>tr(runtimes[id].name,P), rtDescription=id=>tr(runtimes[id].description,P);
+const name=row=>row.built_in?rtName(row.runtime_id):row.nameKey?tr(row.nameKey):row.name;
+const pluginId=row=>row.runtime_id||row.plugin;
+const pluginName=id=>runtimes[id]?rtName(id):connectors[id].name;
+const tagsFor=id=>runtimes[id]?['runtime']:connectors[id].tags;
+const markFor=id=>runtimes[id]?mark(runtimes[id].icon):mark(id,id);
+const allPlugins=[...Object.keys(connectors),...Object.keys(runtimes)];
+const matchesTags=(id,selected)=>[...selected].every(tag=>tagsFor(id).includes(tag));
+const tags=id=>'<span class="caps">'+tagsFor(id).map(tag=>'<span class="cap">'+icon(capability[tag])+tr(tag)+'</span>').join('')+'</span>';
+const mark=(key,type='')=>'<span class="mark '+type+'" aria-hidden="true">'+icon(key)+'</span>';
+const small=text=>'<span class="sub">'+esc(text)+'</span>';
+const option=(value,label,selected,disabled=false)=>'<option value="'+esc(value)+'"'+(selected===value?' selected':'')+(disabled?' disabled':'')+'>'+esc(label)+'</option>';
+const field=(id,options,value,disabled=false)=>'<select class="input" id="'+id+'"'+(disabled?' disabled':'')+'>'+options.map(([v,l,d])=>option(v,l,value,d)).join('')+'</select>';
+const btn=(action,label,variant='',value='',svg='')=>'<button type="button" class="btn '+variant+'" data-do="'+action+'" data-value="'+esc(value)+'">'+(svg?icon(svg):'')+esc(label)+'</button>';
+const status=(enabled,label)=>'<span class="status'+(enabled?' on':'')+'">'+label+'</span>';
+const help=text=>'<p class="hint">'+esc(text)+'</p>';
+const modelOptions=label=>[['',label],...models.map(m=>[m,m])];
+const sourceOptions=(source,label)=>source==='tenant_subscription'
+  ? [['',label],...subscriptionModels.map(m=>[m,m])]
+  : modelOptions(label);
+const nav = [
+  ['home',[['overview','spark'],['setup','bolt']]],
+  ['assistantAdmin',[['assistants','bot'],['automations','calendar'],['runs','pulse'],['eval','flask'],['shares','share'],['env','key']]],
+  ['knowledgeAdmin',[['knowledge','db'],['resources','settings']]],
+  ['plugins',[['marketplace','spark'],['connections','key']]],
+  ['tenant',[['tenantInfo','layers']]]
+];
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify({lang,theme,connections,external,assistants}));}catch{}}
+function notice(message){
+  clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;
+  toastTimer=setTimeout(()=>$('toast').hidden=true,2800);
+}
+function navigate(next){
+  view=next;
+  $('layout').classList.remove('mobile-open');render();
+}
+function renderNav(){
+  const needle=$('menu-search')?.value.trim().toLowerCase()||'';
+  $('navigation').innerHTML=nav.map(([group,items])=>{
+    const matches=items.filter(([label])=>tr(label).toLowerCase().includes(needle));
+    return matches.length?'<div class="nav-label">'+tr(group)+icon('down')+'</div><div class="nav-links">'+matches.map(([label,i])=>
+      ['connections','assistants','marketplace'].includes(label)
+        ? '<button type="button" class="nav-item" data-do="nav" data-value="'+label+'"'+(view===label?' aria-current="page"':'')+'>'+icon(i)+tr(label)+'</button>'
+        : '<span class="nav-item">'+icon(i)+tr(label)+'</span>').join('')+'</div>':'';
+  }).join('');
+}
+function render(){
+  document.documentElement.lang=['zh-CN','en','es'][lang];
+  document.documentElement.dataset.theme=theme;
+  document.title=tr(view)+' · SourceLens';
+  $('sidebar-caption').textContent=tr('tenant');$('account-label').textContent=tr('adminRole')+' · '+tr('tenantName');
+  $('menu-button').innerHTML=icon('menu');$('menu-button').setAttribute('aria-label',tr('menu'));
+  $('theme-button').innerHTML=icon(theme==='dark'?'sun':'moon');$('theme-button').setAttribute('aria-label',tr('theme'));$('theme-button').title=tr('theme');
+  $('language').value=lang;$('language').setAttribute('aria-label',tr('language'));
+  $('sidebar-search').innerHTML=icon('search')+'<input class="input" type="search" id="menu-search" aria-label="'+tr('menuSearch')+'" placeholder="'+tr('menuSearch')+'">';
+  $('breadcrumbs').innerHTML='<span class="tenant">'+tr('admin')+' · '+tr('tenantName')+'</span><span class="slash">/</span><span>'+tr(view==='assistants'?'assistantAdmin':'plugins')+'</span><span class="slash">/</span><strong>'+tr(view)+'</strong>';
+  $('breadcrumbs').setAttribute('aria-label',tr('demo'));
+  renderNav();
+  $('main').innerHTML=view==='marketplace'?marketplace():view==='assistants'?assistantList():connectionPage();
+  if(view==='connections')renderRows();
+}
+function heading(title,description){
+  return '<header class="heading"><h1>'+esc(title)+'</h1><p>'+esc(description)+'</p></header>';
+}
+function tagFilters(selected,action,items){
+  return '<div class="tag-filters" role="group" aria-label="'+tr('capabilities')+'">'+
+    ['all',...Object.keys(capability)].map(tag=>{
+      const active=tag==='all'?!selected.size:selected.has(tag);
+      const count=tag==='all'?items.length:items.filter(id=>tagsFor(id).includes(tag)).length;
+      return '<button type="button" class="btn" data-do="'+action+'" data-value="'+tag+'" aria-pressed="'+active+'">'+
+        (tag==='all'?'':icon(capability[tag]))+tr(tag)+' <small>'+count+'</small></button>';
+    }).join('')+(selected.size>1?'<span class="match">'+tr('matchesAll')+'</span>':'')+'</div>';
+}
+function connectionPage(){
+  return '<div class="section-head">'+heading(tr('connections'),tr('connectionIntro'))+
+    btn('add',e('addFromMarketplace'),'primary','','plus')+'</div>'+
+    '<section><div id="tag-filter">'+tagFilters(selectedTags,'filter-tag',[...external,...connections].map(pluginId))+'</div>'+
+    '<div class="inline-filters">'+
+      '<label class="search">'+icon('search')+'<input id="search" type="search" class="input" placeholder="'+tr('searchConnections')+'" aria-label="'+tr('searchConnections')+'" value="'+esc(search)+'"></label>'+
+      '<select id="plugin-filter" class="input type" aria-label="'+tr('pluginType')+'">'+option('',tr('allPlugins'),pluginFilter)+allPlugins.map(id=>option(id,pluginName(id),pluginFilter)).join('')+'</select>'+
+      '<select id="status-filter" class="input state" aria-label="'+e('status')+'">'+option('',e('allStatuses'),statusFilter)+option('on',r('enabled'),statusFilter)+option('off',r('disabled'),statusFilter)+'</select>'+
+    '<span id="result-count" class="count" role="status"></span></div><div id="rows"></div></section>';
+}
+function renderRows(){
+  const list=[...external,...connections].filter(row=>{
+    const id=pluginId(row);
+    return matchesTags(id,selectedTags)&&(!pluginFilter||id===pluginFilter)&&(!statusFilter||statusFilter===(row.enabled?'on':'off'))&&
+      [name(row),pluginName(id),row.url].join(' ').toLowerCase().includes(search.trim().toLowerCase());
+  });
+  const counts=r('resultCount',{count:list.length}).split(' | ');
+  $('result-count').textContent=counts.length===1?counts[0]:counts[Math.min(2,list.length)];
+  if(!list.length){
+    $('rows').innerHTML='<div class="panel empty">'+tr('noResult')+'<br>'+btn('clear',tr('clear'))+'</div>';
+    return;
+  }
+  $('rows').innerHTML='<div class="panel"><div class="list-labels connections" aria-hidden="true"><span>'+tr('connections')+'</span><span>'+tr('capabilities')+'</span><span>'+tr('summary')+'</span><span>'+e('status')+'</span><span></span></div>'+
+    '<ul>'+list.map(connectionRow).join('')+'</ul></div>';
+}
+function connectionRow(row){
+  const id=pluginId(row);
+  const info=row.runtime_id
+    ? esc(tr(row.model_source==='tenant_subscription'?'subscriptionDefaultLabel':'gatewayDefaultLabel',C,{model:row.default_model_ref||a('defaultModel')}))+
+      small(row.model_source==='tenant_subscription'?r('tenantSubscription'):r('platformGateway'))
+    : tr('credentialSaved')+small(row.url);
+  return '<li><button type="button" class="connection-row" data-do="'+(row.runtime_id?'runtime-detail':'external-detail')+'" data-value="'+esc(row.ref)+'">'+
+    '<span class="identity">'+markFor(id)+'<span><span class="name">'+esc(name(row))+'</span>'+
+    (row.built_in?'<span class="tag">'+r('builtIn')+'</span>':'')+small(row.built_in?rtDescription(id):pluginName(id))+'</span></span>'+
+    tags(id)+'<span class="sub">'+info+'</span>'+
+    status(row.enabled,r(row.enabled?'enabled':'disabled'))+'<span class="chevron muted">'+icon('right')+'</span></button></li>';
+}
+function marketplace(){
+  return heading(tr('marketplace'),tr('connectHelp'))+'<div class="tabs" aria-label="'+tr('marketplace')+'"><button type="button" aria-pressed="true">'+icon('plug')+tr('connectors')+'</button></div>'+
+    '<div class="catalog">'+Object.entries(connectors).map(([id,p])=>'<article class="panel catalog-card"><div class="identity">'+markFor(id)+'<h2 class="name" style="font-size:15px">'+p.name+'</h2></div>'+tags(id)+'<p class="muted">'+tr(p.help)+'</p>'+
+      btn('configure-external',tr('addConnector'),'outline',id,'plus')+'</article>').join('')+'</div>';
+}
+function assistantList(){
+  return heading(tr('assistants'),tr('assistantHint'))+'<div class="panel"><ul>'+assistants.map(row=>{
+    const conn=connections.find(c=>c.ref===row.connection);
+    return '<li class="runtime-row"><div class="identity">'+mark('bot')+'<span class="name">'+tr(row.nameKey)+'</span></div>'+
+      '<div>'+esc(conn?name(conn):a('selectConnection'))+'</div><div class="muted">'+a(conn?.model_source==='tenant_subscription'?'subscriptionSource':'platformSource')+'</div><div class="row-actions">'+btn('edit-assistant',tr('runtimeConfig'),'outline',row.ref)+'</div></li>';
+  }).join('')+'</ul></div>';
+}
+function showDialog(title,body,footer,kind='modal',subtitle=''){
+  const dlg=$('dialog'), wasOpen=dlg.open, scroll=dlg.querySelector('.draw-body')?.scrollTop||0;
+  dlg.className=kind;
+  dlg.innerHTML='<header class="draw-head"><div><h2 id="dialog-title" tabindex="-1">'+esc(title)+'</h2>'+(subtitle?small(subtitle):'')+'</div>'+
+    '<button type="button" class="icon-btn" data-do="close" aria-label="'+tr('close')+'">'+icon('x')+'</button></header><div class="draw-body">'+body+'</div>'+
+    '<footer class="draw-foot">'+footer+'</footer>';
+  if(!wasOpen)dlg.showModal();
+  else dlg.querySelector('.draw-body').scrollTop=scroll;
+}
+function formFooter(label,disabled){
+  return btn('close',tr('cancel'))+'<button type="submit" form="edit-form" class="btn primary" id="submit"'+(disabled?' disabled':'')+'>'+esc(label)+'</button>';
+}
+function textField(id,label,value,placeholder='',type='text'){
+  return '<div><label class="field-label" for="'+id+'">'+esc(label)+'</label><input class="input" id="'+id+'" type="'+type+'" maxlength="120" value="'+esc(value)+'" placeholder="'+esc(placeholder)+'" required></div>';
+}
+function labeled(id,label,html,hint=''){
+  return '<div><label class="field-label" for="'+id+'">'+esc(label)+'</label>'+html+(hint?help(hint):'')+'</div>';
+}
+function advanced(content){
+  return '<details id="advanced"'+(draft.advanced?' open':'')+'><summary>'+a('advancedSettings')+icon('down')+'</summary><div class="advanced">'+content+'</div></details>';
+}
+function check(id,checked,label,note){
+  return '<label class="check-row"><input type="checkbox" id="'+id+'"'+(checked?' checked':'')+'><span>'+esc(label)+help(note)+'</span></label>';
+}
+function pluginPicker(fromList=false,focus){
+  if(fromList){
+    pickTags.clear();
+    selectedTags.forEach(tag=>pickTags.add(tag));
+  }
+  const choices=allPlugins.filter(id=>matchesTags(id,pickTags));
+  showDialog(tr('choosePlugin'),
+    '<p class="muted" style="margin-bottom:12px">'+tr('choosePluginHint')+'</p>'+tagFilters(pickTags,'pick-tag',allPlugins)+
+    (choices.length?'<div class="options">'+choices.map(id=>'<button type="button" class="option" data-do="pick-plugin" data-value="'+id+'">'+
+      markFor(id)+'<span><strong>'+pluginName(id)+'</strong>'+small(runtimes[id]?rtDescription(id):tr(connectors[id].help))+tags(id)+'</span></button>').join('')+'</div>':
+    '<div class="panel empty">'+tr('noPlugin')+'</div>'),btn('close',tr('cancel')));
+  if(focus)$('dialog').querySelector('[data-do=pick-tag][data-value="'+focus+'"]')?.focus();
+}
+function startRuntime(existing,id){
+  draft=existing?{...existing,kind:'runtime',name:name(existing),originalName:name(existing)}:
+    {kind:'runtime',name:'',runtime_id:id,default_model_ref:'',model_source:'platform_gateway',lensnode_uuid:'',enabled:true};
+  runtimeForm(!existing);
+}
+function runtimeForm(focus){
+  const p=runtimes[draft.runtime_id];
+  const identity='<div class="identity">'+mark(p.icon)+'<div><strong>'+rtName(draft.runtime_id)+'</strong>'+
+    small(draft.ref?r('typeLocked'):rtDescription(draft.runtime_id))+'</div></div>';
+  const sources=p.subscription
+    ? '<fieldset class="policy-block"><legend>'+r('modelSource')+'</legend><div class="options">'+
+      [['platform_gateway',r('platformGateway')],['tenant_subscription',r('tenantSubscription')]].map(([source,label])=>
+        '<label class="option"><input type="radio" name="model-source" value="'+source+'" aria-label="'+label+'"'+(draft.model_source===source?' checked':'')+'>'+
+        mark(source==='tenant_subscription'?'key':'settings')+'<span><strong>'+label+'</strong>'+small(source==='tenant_subscription'?r('subscriptionModelHint'):r('defaultModelHint'))+'</span></label>').join('')+'</div>'+
+      help(r('sourceHint'))+'</fieldset>'
+    : '<section class="policy-block"><h3>'+r('modelSource')+'</h3>'+small(r('platformGateway'))+help(r('sourceHint'))+'</section>';
+  const source=draft.model_source||'platform_gateway';
+  const modelHint=source==='tenant_subscription'?r('subscriptionModelHint'):r('defaultModelHint');
+  const modelLabel=source==='tenant_subscription'?r('tenantSubscription'):r('defaultModel');
+  const target=source==='tenant_subscription'
+    ? labeled('node',r('subscriptionNode'),field('node',tenantSubscriptionNodes.map(n=>[n,n]),draft.lensnode_uuid),r('subscriptionModelHint'))
+    : labeled('node',r('target'),field('node',[['',r('automatic')],...p.targets.map(n=>[n,n])],draft.lensnode_uuid),r('targetHint'));
+  const body=identity+textField('name',r('name'),draft.name,rtName(draft.runtime_id))+
+    sources+'<section class="policy-block"><h3>'+tr('summary')+'</h3>'+labeled('default-model',modelLabel,field('default-model',sourceOptions(source,source==='tenant_subscription'?a('subscriptionDefaultModel'):a('defaultModel')),draft.default_model_ref),modelHint)+'</section>'+
+    advanced(target+(draft.ref?check('enabled',draft.enabled,r('enabled'),r('enabledHint')):''));
+  showDialog(r(draft.ref?'editTitle':'add'),'<form id="edit-form" class="form">'+body+'</form>',formFooter(draft.ref?tr('save'):r('create'),!draft.name.trim()));
+  if(focus)$('name')?.focus();
+}
+function assistantForm(ref,focus){
+  if(ref)draft={...assistants.find(row=>row.ref===ref),kind:'assistant'};
+  const selected=connections.find(row=>row.ref===draft.connection);
+  const sourceMode=selected?.model_source||'platform_gateway';
+  const subscription=sourceMode==='tenant_subscription';
+  const subscriptionField=subscription?labeled('subscription-model',a('subscriptionModel'),field('subscription-model',[
+    ['',a('subscriptionDefaultModel')],...subscriptionModels.map(m=>[m,m])
+  ],draft.subscription_model_id||'')):'';
+  const gateway=subscription?'':labeled('assistant-model',a('model'),field('assistant-model',modelOptions(a(selected?.default_model_ref?'defaultConnectionModel':'defaultModel')),draft.model||''));
+  const choices=[...(!selected?.enabled?[[draft.connection,selected?name(selected)+' · '+r('disabled'):a('selectConnection'),true]]:[]),
+    ...connections.filter(row=>row.enabled).map(row=>[row.ref,row.built_in?name(row):name(row)+' · '+rtName(row.runtime_id)])];
+  const sourceLabel=subscription?a('subscriptionSource'):a('platformSource');
+  const body=labeled('assistant-connection',a('connection'),field('assistant-connection',choices,draft.connection),selected?.enabled?
+    (subscription?tr('subscriptionModelHint'):a(selected.default_model_ref?'platformConnectionDefault':'platformGateway')):tr('unassigned'))+
+    advanced('<p class="note">'+a('modelSource')+'：'+sourceLabel+'</p>'+gateway+subscriptionField);
+  showDialog(tr('runtimeConfig'),'<form id="edit-form" class="form">'+body+'</form>',formFooter(tr('save'),!selected?.enabled),'drawer',tr(draft.nameKey));
+  if(focus)$(focus)?.focus();
+}
+function usageSection(groups){
+  const actual=Object.entries(groups).filter(([,items])=>items?.length);
+  return '<section class="detail-section"><h3>'+tr('usage')+'</h3>'+(actual.length?actual.map(([label,items])=>
+    '<div class="usage-group"><strong>'+tr(label)+'</strong><ul>'+items.map(k=>'<li>'+tr(k)+'</li>').join('')+'</ul></div>').join(''):'<p class="muted">'+tr('noUsage')+'</p>')+'</section>';
+}
+function connectionDetail(row){
+  const id=pluginId(row), isRuntime=Boolean(row.runtime_id);
+  const details=isRuntime?[[row.model_source==='tenant_subscription'?a('subscriptionModel'):r('defaultModel'),esc(row.default_model_ref||a(row.model_source==='tenant_subscription'?'subscriptionDefaultModel':'defaultModel'))],[r('target'),esc(row.lensnode_uuid||r('automatic'))],
+    [tr('modelSource'),a(row.model_source==='tenant_subscription'?'subscriptionSource':'platformSource')]]:
+    [[e('endpoint'),esc(row.url)],[e('credentialColumn'),tr('credentialSaved')]];
+  const bindings=isRuntime?{assistants:assistants.filter(a=>a.connection===row.ref).map(a=>a.nameKey)}:
+    {knowledge:row.usage.data,assistants:row.usage.tool};
+  details.push([e('status'),status(row.enabled,r(row.enabled?'enabled':'disabled'))]);
+  const body='<section class="detail-section"><div class="identity">'+markFor(id)+'<div><strong>'+pluginName(id)+'</strong>'+small(e('connectionOverview'))+'</div></div>'+
+    tags(id)+'<dl>'+details.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></section>'+usageSection(bindings);
+  showDialog(name(row),body,btn('close',tr('close'))+(isRuntime&&!row.built_in?btn('edit-runtime',tr('edit'),'primary',row.ref):''),'drawer',pluginName(id));
+}
+function externalForm(plugin){
+  const p=connectors[plugin];
+  draft={kind:'external',plugin,name:'',url:p.url};
+  const body='<div class="identity">'+mark(plugin,plugin)+'<div><strong>'+p.name+'</strong>'+small(tr(p.help))+'</div></div>'+
+    textField('name',r('name'),'')+textField('endpoint',e('endpoint'),p.url,'','url')+'<p class="note">'+tr('sampleCredential')+'</p>';
+  showDialog(tr('addConnector'),'<form id="edit-form" class="form">'+body+'</form>',formFooter(r('create'),true),'drawer');
+}
+document.addEventListener('click',ev=>{
+  const button=ev.target.closest('[data-do]');
+  if(!button)return;
+  const {do:action,value}=button.dataset;
+  if(action==='menu'){
+    $('layout').classList.toggle(matchMedia('(max-width:820px)').matches?'mobile-open':'collapsed');
+    return;
+  }
+  if(action==='theme'){theme=theme==='dark'?'light':'dark';persist();return render();}
+  if(action==='nav')return navigate(value);
+  if(action==='filter-tag'||action==='pick-tag'){
+    const group=action==='filter-tag'?selectedTags:pickTags;
+    if(value==='all')group.clear();
+    else if(group.has(value))group.delete(value);
+    else group.add(value);
+    if(action==='pick-tag')return pluginPicker(false,value);
+    $('tag-filter').innerHTML=tagFilters(selectedTags,'filter-tag',[...external,...connections].map(pluginId));
+    $('tag-filter').querySelector('[data-value="'+value+'"]')?.focus();
+    return renderRows();
+  }
+  if(action==='add')return pluginPicker(true);
+  if(action==='pick-plugin')return runtimes[value]?startRuntime(null,value):externalForm(value);
+  if(action==='edit-runtime')return startRuntime(connections.find(row=>row.ref===value));
+  if(action==='runtime-detail')return connectionDetail(connections.find(row=>row.ref===value));
+  if(action==='external-detail')return connectionDetail(external.find(row=>row.ref===value));
+  if(action==='configure-external')return externalForm(value);
+  if(action==='edit-assistant')return assistantForm(value);
+  if(action==='clear'){selectedTags.clear();pluginFilter='';statusFilter='';search='';return render();}
+  if(action==='close')$('dialog').close();
+});
+document.addEventListener('input',ev=>{
+  const {id,value}=ev.target;
+  if(id==='menu-search')return renderNav();
+  if(id==='search'){search=value;return renderRows();}
+  if(id==='name'){
+    draft.name=value;ev.target.setCustomValidity('');
+    $('submit').disabled=!value.trim();
+  }
+  if(id==='endpoint')draft.url=value;
+});
+document.addEventListener('change',ev=>{
+  const {id,value,checked}=ev.target;
+  if(id==='language'){lang=Number(value);persist();return render();}
+  if(id==='plugin-filter'){pluginFilter=value;return renderRows();}
+  if(id==='status-filter'){statusFilter=value;return renderRows();}
+  if(!ev.target.closest('#edit-form'))return;
+  draft.advanced=$('advanced')?.open||false;
+  if(id==='default-model')draft.default_model_ref=value;
+  if(id==='node')draft.lensnode_uuid=value;
+  if(ev.target.name==='model-source'){
+    draft.model_source=value;draft.default_model_ref='';draft.lensnode_uuid='';
+    return runtimeForm(true);
+  }
+  if(id==='enabled')draft.enabled=checked;
+  if(id==='assistant-connection'){
+    draft.connection=value;
+    return assistantForm(null,id);
+  }
+  if(id==='source'){draft.mode=value;return assistantForm(null,id);}
+  if(id==='assistant-model')draft.model=value;
+  if(id==='subscription-model')draft.subscription_model_id=value;
+});
+document.addEventListener('submit',ev=>{
+  if(ev.target.id!=='edit-form')return;
+  ev.preventDefault();
+  const {kind,advanced:open,originalName,...clean}=draft;
+  const existing=Boolean(clean.ref);
+  if(kind==='runtime'||kind==='external'){
+    const input=$('name'),rows=kind==='runtime'?connections:external;
+    clean.name=input.value.trim();
+    if(!clean.name||rows.some(row=>row.ref!==clean.ref&&name(row).toLowerCase()===clean.name.toLowerCase())){
+      input.setCustomValidity(r('nameExists'));return input.reportValidity();
+    }
+    if(clean.name!==originalName)delete clean.nameKey;
+    clean.ref ||= kind+'-'+Date.now().toString(36);
+  }
+  let message=tr('saved');
+  if(kind==='runtime'){
+    clean.model_source=clean.model_source||'platform_gateway';
+    if(clean.model_source==='tenant_subscription'&&!runtimes[clean.runtime_id].subscription){
+      clean.model_source='platform_gateway';
+    }
+    connections=existing?connections.map(row=>row.ref===clean.ref?clean:row):[...connections,clean];
+    message=r(existing?'updated':'created');
+  }else if(kind==='external'){
+    external=[...external,{...clean,enabled:true,usage:{}}];
+  }else{
+    assistants=assistants.map(row=>row.ref===clean.ref?clean:row);
+  }
+  if(kind!=='assistant'&&!existing){
+    if(!matchesTags(pluginId(clean),selectedTags))selectedTags.clear();
+    pluginFilter='';statusFilter='';search='';
+  }
+  persist();$('dialog').close();navigate(kind==='assistant'?'assistants':'connections');notice(message);
+});
+render();
+</script>
+</body>
+</html>
