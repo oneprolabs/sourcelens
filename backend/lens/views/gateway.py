@@ -32,6 +32,7 @@ from lens.document_attachments import (
     document_attachment_storage,
     get_document_attachment,
 )
+from lens.execution_profiles import run_uses_report_delivery
 from lens.llm_resilience import (
     MODEL_UNAVAILABLE,
     call_and_track_with_fallback,
@@ -922,7 +923,9 @@ class LensNodeDeliverableUploadView(LensNodeAuthMixin, APIView):
             )
         try:
             run = (
-                Run.objects.select_related("output_message", "session", "session__assistant")
+                Run.objects.select_related(
+                    "output_message", "session__assistant", "execution", "automation_execution",
+                )
                 .select_for_update(of=("self",))
                 .get(uuid=run_uuid)
             )
@@ -956,7 +959,13 @@ class LensNodeDeliverableUploadView(LensNodeAuthMixin, APIView):
         )
         content_type = content_type[:120]
 
-        staged = run.source == Run.Source.AUTOMATION or str(request.data.get("staged") or "").lower() == "true"
+        execution = getattr(run, "execution", None)
+        snapshot = (execution.runtime_snapshot or {}) if execution else {}
+        staged = (
+            hasattr(run, "automation_execution")
+            or run_uses_report_delivery(run, snapshot)
+            or str(request.data.get("staged") or "").lower() == "true"
+        )
         output = RunOutputFile(
             tenant_id=run.tenant_id,
             run=run,

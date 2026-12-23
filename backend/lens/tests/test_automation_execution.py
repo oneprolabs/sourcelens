@@ -7,22 +7,26 @@ from threading import Barrier
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from accounts.models import AuditLog, Tenant, TenantApiKey
+from accounts.models import AgentToken, AuditLog, Tenant, TenantApiKey
+from accounts.principals import ApiKeyPrincipal
 from agentcore_metering.adapters.django.models import LLMConfig
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase
 from django.utils import timezone
-from lens.automation import TESTPLANIT_PACKAGE, TESTPLANIT_PACKAGE_HASH, dispatch_task, validate_automation_run
+from lens.automation import dispatch_task, start_trial, validate_automation_run
+from lens.assistant_lifecycle import create_assistant_session
 from lens.automation_notifications import deliver_once
 from lens.automation_reports import finalize_execution
 from lens.datasource.snapshots import capture_session_datasources
 from lens.execution import execute_answer_run
+from lens.execution_profiles import ACP_REPORT, TESTPLANIT_PACKAGE, TESTPLANIT_PACKAGE_HASH, TESTPLANIT_REPORT
 from lens.lensnode_auth import hash_lensnode_token
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
+    AssistantMCP,
     AssistantPluginBinding,
     AssistantSkill,
     AutomationDelivery,
@@ -34,6 +38,7 @@ from lens.models import (
     EnvironmentVariableSet,
     LensNode,
     LLMConfigScope,
+    MCPServer,
     Message,
     ProtectedRunEnqueue,
     Run,
@@ -42,11 +47,18 @@ from lens.models import (
     SessionCleanupOperation,
     Skill,
 )
-from lens.services import LensNodeDispatchError, finish_lensnode_run
+from lens.services import (
+    LensNodeDispatchError,
+    create_execution_run,
+    finish_lensnode_run,
+    run_execution_question,
+    validate_execution_authority,
+)
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
 
-from .test_automation_tasks import ROOT, AutomationTaskTests
+from . import test_automation_tasks as task_tests
+from .test_automation_tasks import ROOT
 
 
 COVERAGE_ONLY = {
@@ -73,9 +85,9 @@ class AutomationExecutionTests(TransactionTestCase):
         ))
         self.tenant = Tenant.objects.create(name="Scheduled QA", slug="scheduled")
         self.other = Tenant.objects.create(name="Another tenant", slug="another")
-        self.admin = AutomationTaskTests.user(self.tenant, "admin", "tenant_admin")
-        self.member = AutomationTaskTests.user(self.tenant, "member", "member")
-        self.outsider = AutomationTaskTests.user(self.other, "outsider", "tenant_admin")
+        self.admin = task_tests.AutomationTaskTests.user(self.tenant, "admin", "tenant_admin")
+        self.member = task_tests.AutomationTaskTests.user(self.tenant, "member", "member")
+        self.outsider = task_tests.AutomationTaskTests.user(self.other, "outsider", "tenant_admin")
         model = LLMConfig.objects.create(scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "fixture"})
         LLMConfigScope.objects.create(config=model, tenant=self.tenant)
         node = LensNode.objects.create(
@@ -113,6 +125,110 @@ class AutomationExecutionTests(TransactionTestCase):
         with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
             return dispatch_task(self.task.pk, self.now)
 
+    def test_revoking_the_submitting_agent_token_blocks_only_its_queued_run(self):
+        """The worker rechecks the request credential independently of the owner."""
+        token, raw = AgentToken.issue(self.member, None)
+        _, other_raw = AgentToken.issue(self.member, None)
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Bearer {raw}")
+        session = api.post("/api/lens/sessions/", {"assistant_uuid": str(self.assistant.uuid)}, format="json")
+        self.assertEqual(session.status_code, 201, session.data)
+        url = f"/api/lens/sessions/{session.data['uuid']}/runs/"
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            first = api.post(url, {"question": "First"}, format="json")
+            api.credentials(HTTP_AUTHORIZATION=f"Bearer {other_raw}")
+            second = api.post(url, {"question": "Second"}, format="json")
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        run = Run.objects.get(uuid=first.data["uuid"])
+        other_run = Run.objects.get(uuid=second.data["uuid"])
+        self.assertEqual(run.execution.runtime_snapshot["agent_token_ref"], str(token.pk))
+        token.revoked_at = timezone.now()
+        token.save(update_fields=["revoked_at"])
+        with patch("lens.execution._build_execution_graph") as graph:
+            with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"):
+                execute_answer_run(run)
+            graph.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        validate_execution_authority(other_run)
+
+    def test_retry_keeps_the_missed_record_and_publishes_once(self):
+        """Retry updates the existing record and publishes under its original time."""
+        past = self.now - timedelta(days=1)
+        self.task.next_run_at = past
+        self.task.save(update_fields=["next_run_at"])
+        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports")
+        self.task.channels.add(channel)
+        missed = self.fire()
+        self.assertEqual(missed.reason, "AUTOMATION_MISSED")
+        self.task.refresh_from_db()
+        cursor = self.task.next_run_at
+        endpoint = f"{self.run_url(missed)}retry/"
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            response = self.client.post(endpoint)
+            self.assertEqual(response.status_code, 202, response.data)
+            self.assertFalse(response.data["can_retry"])
+            self.assertEqual(self.client.post(endpoint).status_code, 409)
+        self.assertEqual(str(response.data["uuid"]), str(missed.uuid))
+        occurrence = self.task.executions.get()
+        self.assertEqual(occurrence.kind, AutomationExecution.Kind.SCHEDULED)
+        self.assertEqual(occurrence.scheduled_at, past)
+        self.assertIn(past.isoformat(), run_execution_question(occurrence.run))
+        validate_automation_run(occurrence.run)
+        file = self.upload(occurrence, "report.md", b"Completed report")
+        self.finish(occurrence, files=[file])
+        self.assertTrue(occurrence.deliveries.filter(channel_uuid=channel.uuid).exists())
+        self.assertTrue(occurrence.report.files.filter(pk=file.pk).exists())
+        self.assertFalse(finalize_execution(occurrence.pk))
+        self.assertEqual(self.client.post(endpoint).status_code, 409)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.next_run_at, cursor)
+        self.assertEqual(occurrence.reason, "")
+        self.assertTrue(AuditLog.objects.filter(action="automation_task.retry_run", actor_user=self.admin).exists())
+
+        self.client.force_authenticate(self.member)
+        calendar = self.client.get("/api/lens/reports/", {"month": past.strftime("%Y-%m")})
+        self.assertEqual(calendar.status_code, 200, calendar.data)
+        self.assertEqual(str(calendar.data["reports"][0]["uuid"]), str(occurrence.report.uuid))
+        self.assertEqual(calendar.data["reports"][0]["scheduled_at"], past)
+
+    def test_retry_failed_record_preserves_run_and_replaces_delivery_intent(self):
+        """An authorized retry can run while paused, once the old notification stops sending."""
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.notify_rule = AutomationTask.NotificationRule.FAILURE
+        self.task.save(update_fields=["notify_rule"])
+        occurrence = self.fire()
+        self.finish(occurrence, status=Run.Status.FAILED)
+        previous_run_uuid = occurrence.run.uuid
+        delivery = occurrence.deliveries.get()
+        endpoint = f"{self.run_url(occurrence)}retry/"
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.post(endpoint).status_code, 404)
+        self.client.force_authenticate(self.admin)
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENDING)
+        blocked = self.client.post(endpoint)
+        self.assertEqual(blocked.status_code, 409)
+        self.assertEqual(blocked.data["code"], "AUTOMATION_RETRY_DELIVERY_ACTIVE")
+        occurrence.deliveries.update(status=AutomationDelivery.Status.SENT)
+        self.task.enabled = False
+        self.task.save(update_fields=["enabled"])
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            response = self.client.post(endpoint)
+        self.assertEqual(response.status_code, 202, response.data)
+        occurrence.refresh_from_db()
+        self.assertNotEqual(occurrence.run.uuid, previous_run_uuid)
+        self.assertEqual(Run.objects.get(uuid=previous_run_uuid).status, Run.Status.FAILED)
+        audit = AuditLog.objects.get(action="automation_task.retry_run", actor_user=self.admin)
+        self.assertEqual(audit.metadata["previous_run_uuid"], str(previous_run_uuid))
+        self.assertFalse(occurrence.deliveries.exists())
+        validate_automation_run(occurrence.run)
+        self.finish(occurrence, status=Run.Status.FAILED)
+        self.assertNotEqual(occurrence.deliveries.get().uuid, delivery.uuid)
+        self.task.refresh_from_db()
+        self.assertFalse(self.task.enabled)
+        self.assertEqual(self.task.next_run_at, self.now + timedelta(days=1))
+
     def upload(self, occurrence, filename, body, *, staged=True):
         response = APIClient().post(
             "/api/lens/lensnode/deliverables/",
@@ -148,7 +264,7 @@ class AutomationExecutionTests(TransactionTestCase):
         return f"{ROOT}{self.task.uuid}/runs/{execution.uuid}/"
 
     def test_delete_execution_removes_report_calendar_entry_and_all_output_bytes(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
         older = self.fire()
         older_file = self.upload(older, "previous.md", b"Previous report")
         self.finish(older, files=[older_file])
@@ -206,7 +322,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(self.task.next_run_at, next_run)
 
     def test_delete_execution_is_scoped_and_refuses_active_work(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Reports"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Reports"))
         occurrence = self.fire()
         response = self.client.delete(self.run_url(occurrence))
         self.assertEqual(response.status_code, 409)
@@ -319,13 +435,192 @@ class AutomationExecutionTests(TransactionTestCase):
             self.assertIsNone(record["username"])
             self.assertIsNone(record["api_key"])
 
-    def enable_acp(self, *, unattended=True):
+    def enable_acp(self, *, report_node=True, profile=ACP_REPORT):
         node = self.assistant.lensnode
-        node.labels.update(acp_general_chat_v1=True, acp_automation_v1=unattended)
+        node.labels.update(acp_general_chat_v1=True, acp_automation_v1=report_node)
         node.save(update_fields=["labels"])
         self.assistant.visibility = Assistant.Visibility.PRIVATE
         self.assistant.use_acp = True
-        self.assistant.save(update_fields=["visibility", "use_acp"])
+        self.assistant.settings = {"execution_profile": profile}
+        self.assistant.save(update_fields=["visibility", "use_acp", "settings"])
+
+    def issue_api_key(self, assistants):
+        """Issue a real bearer credential scoped to the listed Assistants."""
+
+        return TenantApiKey.issue(
+            tenant=self.tenant, name="External Agent", scope=TenantApiKey.Scope.SELECTED,
+            assistant_uuids=[str(assistant.uuid) for assistant in assistants], created_by=self.admin, expires_at=None,
+        )
+
+    def post_run(self, client, principal):
+        """Run the same Assistant and question through the session endpoint."""
+
+        session = create_assistant_session(self.assistant.uuid, principal)
+        response = client.post(
+            f"/api/lens/sessions/{session.uuid}/runs/", {"question": self.task.instruction}, format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        return session.run_set.get()
+
+    def test_standard_run_uses_same_runtime_and_tools_for_every_trigger(self):
+        """Check the start payload for chat, API, scheduled, trial and delegated runs."""
+
+        node = self.assistant.lensnode
+        node.labels = {"tenant_storage_v1": True}
+        node.save(update_fields=["labels"])
+        self.task.name = "测试质量日报"
+        self.task.save(update_fields=["name"])
+        self.assistant.settings = {"execution_budget": {"max_tokens": 30000, "max_agent_turns": 22}}
+        self.assistant.save(update_fields=["settings"])
+        env = EnvironmentVariableSet(tenant=self.tenant, name="Shared fixture")
+        env.set_values({"SKILL_TOKEN": "fixture-skill-token"})
+        env.save()
+        skill = Skill.objects.create(
+            tenant=self.tenant, name="Quality instructions",
+            definition={"environment": [{"name": "SKILL_TOKEN", "required": True}]},
+        )
+        AssistantSkill.objects.create(assistant=self.assistant, skill=skill, environment_variable_set=env)
+        mcp = MCPServer.objects.create(
+            tenant=self.tenant, name="Quality data", transport=MCPServer.Transport.URL,
+            endpoint="https://example.com/mcp",
+        )
+        AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
+        connection = Connection.objects.create(
+            tenant=self.tenant, name="Quality repository", plugin_key="github", endpoint="https://github.com",
+            allowed_scope={"repositories": ["owner/project"]},
+        )
+        AssistantPluginBinding.objects.create(assistant=self.assistant, connection=connection)
+        parent_assistant = Assistant.objects.create(
+            tenant=self.tenant, lensnode=node, name="Coordinator", slug="coordinator",
+            agent_model_ref=self.assistant.agent_model_ref, visibility=Assistant.Visibility.TENANT,
+            routing_mode=Assistant.Mode.SMART,
+        )
+        parent_assistant.collaboration_members.add(self.assistant)
+        key, token = self.issue_api_key([self.assistant, parent_assistant])
+        api = APIClient()
+        api.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            chat_run = self.post_run(self.client, self.admin)
+            api_run = self.post_run(api, ApiKeyPrincipal(key))
+            scheduled = self.fire()
+            parent = create_execution_run(
+                create_assistant_session(parent_assistant.uuid, ApiKeyPrincipal(key)),
+                "Delegate quality checks", enqueue=False,
+            )
+            with patch("lens.services._publish_lensnode_message"):
+                execute_answer_run(parent)
+            node_client = APIClient()
+            node_client.credentials(HTTP_AUTHORIZATION="Bearer slv2.test-only")
+            delegated = node_client.post(f"/api/lens/lensnode/runs/{parent.uuid}/delegations/", {
+                "assistant_uuid": str(self.assistant.uuid), "question": self.task.instruction,
+                "delegation_key": "quality-within-scope",
+            }, format="json")
+            self.assertEqual(delegated.status_code, 202, delegated.data)
+        self.assertIsNotNone(scheduled.run_id, scheduled.reason)
+        child = parent.delegated_runs.get()
+        self.assertEqual(child.session.api_key_id, key.pk)
+        self.assertIsNone(child.session.user_id)
+        self.assertEqual(scheduled.run.session.api_key.purpose, TenantApiKey.Purpose.AUTOMATION)
+
+        fields = (
+            "task", "loaded_skills", "loaded_mcps", "loaded_plugins", "agent_rounds", "tool_budget",
+            "token_budget", "max_agent_turns", "agent_model_ref", "use_acp", "chatgpt_read_only_v1",
+            "automation_deliverables_v1",
+        )
+        commands = []
+        for run in (chat_run, api_run, child, scheduled.run):
+            with patch("lens.services._publish_lensnode_message") as publish:
+                execute_answer_run(run)
+            run.refresh_from_db()
+            self.assertTrue(publish.called, run.error)
+            commands.append(publish.call_args.args[2]["payload"])
+            self.assertNotIn("fixture-skill-token", str(run.execution.loaded_skills))
+            finish_lensnode_run(run.uuid, Run.Status.DONE, final_content="Fixture report")
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            trial = start_trial(self.task)
+        self.assertIsNotNone(trial.run_id, trial.reason)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(trial.run)
+        commands.append(publish.call_args.args[2]["payload"])
+        expected = {key: commands[0].get(key) for key in fields}
+        for command in commands:
+            self.assertEqual({key: command.get(key) for key in fields}, expected)
+        self.assertEqual(commands[0]["loaded_skills"][0]["environment"], {"SKILL_TOKEN": "fixture-skill-token"})
+        self.assertEqual(len(commands[0]["loaded_mcps"]), 1)
+        self.assertEqual(len(commands[0]["loaded_plugins"]), 1)
+        self.assertEqual(commands[0]["max_agent_turns"], 22)
+        self.assertIsNone(commands[0].get("automation_deliverables_v1"))
+
+        key.assistant_uuids = [str(parent_assistant.uuid)]
+        key.save(update_fields=["assistant_uuids"])
+        denied = node_client.post(f"/api/lens/lensnode/runs/{parent.uuid}/delegations/", {
+            "assistant_uuid": str(self.assistant.uuid), "question": self.task.instruction,
+            "delegation_key": "quality-scope-revoked",
+        }, format="json")
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.assertEqual(denied.data["detail"], "SUBAGENT_UNAVAILABLE")
+
+    def test_scheduled_smart_run_is_scoped_to_its_configured_members(self):
+        """Keep configured collaborators available without granting unrelated assistants."""
+
+        coordinator = Assistant.objects.create(
+            tenant=self.tenant, lensnode=self.assistant.lensnode, name="Scheduled coordinator",
+            slug="scheduled-coordinator", agent_model_ref=self.assistant.agent_model_ref,
+            visibility=Assistant.Visibility.TENANT, routing_mode=Assistant.Mode.SMART,
+        )
+        coordinator.collaboration_members.add(self.assistant)
+        self.task.assistant = coordinator
+        self.task.save(update_fields=["assistant"])
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        self.assertEqual(occurrence.run.session.source, Session.Source.AUTOMATION)
+        self.assertEqual(occurrence.run.session.routing_mode, Session.RoutingMode.SMART)
+        self.assertEqual(
+            occurrence.run.session.api_key.assistant_uuids, [str(coordinator.uuid), str(self.assistant.uuid)],
+        )
+        self.assertEqual(
+            [entry["uuid"] for entry in occurrence.run.execution.runtime_snapshot["subagents"]],
+            [str(self.assistant.uuid)],
+        )
+        coordinator.collaboration_members.remove(self.assistant)
+        with self.assertRaisesMessage(LensNodeDispatchError, "AUTOMATION_IDENTITY_UNAVAILABLE"):
+            validate_automation_run(occurrence.run)
+
+    def test_revoked_skill_blocks_chat_api_and_scheduled_runs_before_dispatch(self):
+        """Do not send removed capabilities from a queued snapshot to a node."""
+
+        skill = Skill.objects.create(tenant=self.tenant, name="Shared instructions")
+        binding = AssistantSkill.objects.create(assistant=self.assistant, skill=skill)
+        key, _ = self.issue_api_key([self.assistant])
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            chat = create_execution_run(create_assistant_session(self.assistant.uuid, self.admin), "Check")
+            api = create_execution_run(create_assistant_session(self.assistant.uuid, ApiKeyPrincipal(key)), "Check")
+            scheduled = self.fire()
+        self.assertIsNotNone(scheduled.run_id, scheduled.reason)
+        binding.delete()
+        for run in (chat, api, scheduled.run):
+            with (
+                patch("lens.services._publish_lensnode_message") as publish,
+                self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_RESOURCE_REVOKED"),
+            ):
+                execute_answer_run(run)
+            run.refresh_from_db()
+            publish.assert_not_called()
+            self.assertEqual(run.status, Run.Status.FAILED)
+            self.assertEqual(run.error, "EXECUTION_RESOURCE_REVOKED")
+
+    def test_standard_acp_does_not_require_a_report_node(self):
+        """A standard ACP Assistant uses its ordinary runtime from the scheduler."""
+
+        self.enable_acp(report_node=False, profile="standard")
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        command = publish.call_args.args[2]["payload"]
+        self.assertTrue(command["use_acp"])
+        self.assertNotIn("chatgpt_read_only_v1", command)
+        self.assertNotIn("automation_deliverables_v1", command)
 
     def configure_testplanit(self, *, digest=TESTPLANIT_PACKAGE_HASH, tenant=None):
         """Bind the reviewed package to an encrypted environment for the scheduled task."""
@@ -333,7 +628,9 @@ class AutomationExecutionTests(TransactionTestCase):
         node = self.assistant.lensnode
         node.labels["testplanit_automation_v1"] = True
         node.save(update_fields=["labels"])
-        self.task.name = "测试质量日报"
+        self.assistant.settings = {"execution_profile": TESTPLANIT_REPORT}
+        self.assistant.save(update_fields=["settings"])
+        self.task.name = "Quality checks renamed"
         self.task.save(update_fields=["name"])
         env = EnvironmentVariableSet(tenant=tenant or self.tenant, name="QA")
         env.set_values({"TESTPLANIT_TOKEN": "test-token", "UNAPPROVED": "private"})
@@ -364,11 +661,27 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(command["loaded_mcps"], [])
         self.assertEqual(len(command["loaded_skills"]), 1)
         self.assertEqual(command["loaded_skills"][0]["environment"], {"TESTPLANIT_TOKEN": "test-token"})
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            chat = self.post_run(self.client, self.admin)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(chat)
+        chat_command = publish.call_args.args[2]["payload"]
+        for attribute in ("testplanit_automation_v1", "chatgpt_read_only_v1", "loaded_skills", "loaded_mcps",
+                          "loaded_plugins", "automation_deliverables_v1"):
+            self.assertEqual(chat_command[attribute], command[attribute])
+
+        response = APIClient().post(
+            "/api/lens/lensnode/deliverables/",
+            {"run_uuid": str(chat.uuid), "file": SimpleUploadedFile("draft.html", b"<p>Draft</p>")},
+            format="multipart", HTTP_AUTHORIZATION="Bearer slv2.test-only",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIsNone(chat.output_files.get().message_id)
 
         env.enabled = False
         env.save(update_fields=["enabled"])
-        with self.assertRaisesRegex(LensNodeDispatchError, "AUTOMATION_TOOL_GRANT_REQUIRED"):
-            validate_automation_run(occurrence.run)
+        with self.assertRaisesRegex(LensNodeDispatchError, "TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED"):
+            validate_execution_authority(occurrence.run)
 
     def test_testplanit_cannot_use_a_nonapproved_package_or_foreign_environment(self):
         for overrides in ({"digest": "unreviewed"}, {"tenant": self.other}):
@@ -376,7 +689,7 @@ class AutomationExecutionTests(TransactionTestCase):
                 self.configure_testplanit(**overrides)
                 result = self.fire()
                 self.assertIsNone(result.run_id)
-                self.assertEqual(result.reason, "AUTOMATION_TOOL_GRANT_REQUIRED")
+                self.assertEqual(result.reason, "TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")
                 transaction.set_rollback(True)
 
     def test_testplanit_does_not_publish_an_incomplete_report_set(self):
@@ -388,11 +701,11 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(occurrence.reason, "AUTOMATION_NO_OUTPUT")
         self.assertFalse(AutomationReport.objects.filter(execution=occurrence).exists())
 
-    def test_acp_automation_requires_an_upgraded_node(self):
-        self.enable_acp(unattended=False)
+    def test_acp_report_requires_an_upgraded_node(self):
+        self.enable_acp(report_node=False)
         occurrence = self.fire()
         self.assertIsNone(occurrence.run_id)
-        self.assertEqual(occurrence.reason, "AUTOMATION_NODE_UNAVAILABLE")
+        self.assertEqual(occurrence.reason, "REPORT_NODE_UNAVAILABLE")
 
     def test_acp_automation_dispatches_tenant_tools_and_publishes_html(self):
         self.enable_acp()
@@ -422,7 +735,8 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertTrue(command["use_acp"])
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertTrue(command["automation_deliverables_v1"])
-        self.assertEqual(command["automation_task_name"], occurrence.task.name)
+        self.assertNotIn("automation_task_name", command)
+        self.assertFalse(command["engineering_report_required"])
         self.assertEqual(command["automation_reference_time"], self.now.isoformat())
         self.assertEqual(command["tenant_uuid"], str(self.tenant.pk))
         self.assertEqual(command["loaded_mcps"], [])
@@ -602,13 +916,13 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertIsNotNone(occurrence.run_id)
         if not occurrence.run.session.datasource_snapshots.exists():
             capture_session_datasources(occurrence.run.session, self.assistant)
-        validate_automation_run(occurrence.run)
+        validate_execution_authority(occurrence.run)
         binding.delete()
-        with self.assertRaisesMessage(LensNodeDispatchError, "AUTOMATION_DATA_SOURCE_REVOKED"):
-            validate_automation_run(occurrence.run)
+        with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_DATASOURCE_REVOKED"):
+            validate_execution_authority(occurrence.run)
 
     def test_reports_share_one_live_and_publication_time_authorization(self):
-        group = AutomationTaskTests.group_for(self.tenant, "Operations")
+        group = task_tests.AutomationTaskTests.group_for(self.tenant, "Operations")
         self.member.groups.add(group.auth_group)
         self.task.groups.add(group)
         self.task.audience = AutomationTask.Audience.GROUP
@@ -686,7 +1000,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(report.summary, "Daily checks\nAll deliveries succeeded.")
 
     def test_summary_failure_still_publishes_report_and_queues_notification(self):
-        channel = AutomationTaskTests.channel_for(self.tenant, "Webhook")
+        channel = task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook")
         self.task.channels.add(channel)
         self.task.notify_rule = AutomationTask.NotificationRule.SUCCESS
         self.task.save(update_fields=["notify_rule"])
@@ -774,7 +1088,7 @@ class AutomationExecutionTests(TransactionTestCase):
         file = self.upload(scheduled, "report.md", b"Completed report")
         self.finish(scheduled, files=[file])
         report = AutomationReport.objects.get()
-        group = AutomationTaskTests.group_for(self.tenant, "All staff")
+        group = task_tests.AutomationTaskTests.group_for(self.tenant, "All staff")
         self.member.groups.add(group.auth_group)
         self.task.groups.add(group)
         self.task.audience = AutomationTask.Audience.GROUP
@@ -785,8 +1099,8 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(self.client.get(f"/api/lens/reports/{report.uuid}/").status_code, 404)
 
     def test_trial_isolated_and_only_failed_channel_retried(self):
-        email = AutomationTaskTests.channel_for(self.tenant, "Email", kind="email")
-        webhook = AutomationTaskTests.channel_for(self.tenant, "Webhook")
+        email = task_tests.AutomationTaskTests.channel_for(self.tenant, "Email", kind="email")
+        webhook = task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook")
         self.task.channels.add(email, webhook)
         scheduled = self.fire()
         file = self.upload(scheduled, "report.md", b"Completed report")
@@ -827,7 +1141,7 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(Run.objects.count(), 2)
 
     def test_failed_scheduled_notification_never_publishes_report(self):
-        self.task.channels.add(AutomationTaskTests.channel_for(self.tenant, "Webhook"))
+        self.task.channels.add(task_tests.AutomationTaskTests.channel_for(self.tenant, "Webhook"))
         self.task.notify_rule = AutomationTask.NotificationRule.FAILURE
         self.task.save(update_fields=["notify_rule"])
         execution = self.fire()

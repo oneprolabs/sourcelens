@@ -11,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from lens.chatgpt.oauth import digest
-from lens.execution import _lensnode_dispatch
+from lens.execution import _lensnode_dispatch, execute_answer_run
 from lens.models import (
     Assistant,
     AssistantAccess,
@@ -28,6 +28,7 @@ from lens.services import (
     create_execution_run,
     create_run_execution_snapshot,
     dispatch_run_to_lensnode,
+    validate_execution_authority,
 )
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -248,6 +249,42 @@ class ChatGPTProtocolTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["result"]
 
+    def test_worker_rechecks_the_original_oauth_grant_after_queueing(self):
+        """An OAuth rotation preserves the grant, but revocation stops its Run."""
+        tenant = Tenant.objects.create(name="Grant tenant", slug="grant-tenant")
+        user = get_user_model().objects.create_user(username="grant-member")
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = LensNode.objects.create(
+            name="Grant node", owner_tenant=tenant, status=LensNode.Status.ONLINE,
+            enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
+            labels={"chatgpt_read_only_v1": True}, tasks=[{"name": "general_chat"}],
+        )
+        assistant = Assistant.objects.create(
+            name="Grant assistant", slug="grant-assistant", tenant=tenant, owner_user=user, lensnode=node,
+        )
+        access = "r" * 43
+        expires = timezone.now() + timedelta(minutes=10)
+        grant = ChatGPTGrant.objects.create(
+            membership=member, membership_version=member.auth_version, client_id="example", resource=RESOURCE,
+            access_digest=digest(access), refresh_digest=digest("queued-refresh"),
+            access_expires_at=expires, expires_at=expires,
+        )
+        result = self._call_tool(access, "ask_assistant", {"assistant_id": str(assistant.uuid), "question": "Question"})
+        self.assertFalse(result.get("isError"), result)
+        run = Run.objects.get(uuid=result["structuredContent"]["run_reference"])
+        self.assertEqual(run.chatgpt_invocation.grant_id, grant.pk)
+        grant.access_digest = digest("new-access")
+        grant.save(update_fields=["access_digest"])
+        validate_execution_authority(run)
+        grant.revoked_at = timezone.now()
+        grant.save(update_fields=["revoked_at"])
+        with patch("lens.execution._build_execution_graph") as graph:
+            with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"):
+                execute_answer_run(run)
+            graph.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+
     def test_worker_preserves_the_read_only_execution_snapshot(self):
         """A read-only run must never reload grants for plugins or skills."""
         user = get_user_model().objects.create_user(username="dispatch-member")
@@ -267,8 +304,8 @@ class ChatGPTProtocolTests(TestCase):
         )
 
         with (
-            patch("lens.execution.build_loaded_plugins", return_value=[{"name": "private-plugin"}]),
-            patch("lens.execution.build_loaded_skills", return_value=[{"name": "private-skill"}]),
+            patch("lens.services.build_loaded_plugins", side_effect=AssertionError("Unexpected plugin load")),
+            patch("lens.services.build_loaded_skills", side_effect=AssertionError("Unexpected Skill load")),
             patch("lens.execution.dispatch_run_to_lensnode") as dispatch,
         ):
             _lensnode_dispatch({"run": run})

@@ -16,8 +16,10 @@ from rest_framework.response import Response
 
 from ..automation import (
     AutomationExecutionDeletionBlocked,
+    AutomationExecutionRetryBlocked,
     configure_schedule,
     delete_automation_execution,
+    retry_automation_execution,
     start_trial,
 )
 from ..automation_instructions import (
@@ -168,6 +170,28 @@ class AutomationTaskViewSet(
     @action(
         detail=True,
         methods=["post"],
+        url_path=f"runs/(?P<execution_uuid>{lookup_value_regex})/retry",
+        serializer_class=AutomationExecutionSerializer,
+        filter_backends=[],
+    )
+    @transaction.atomic
+    def retry_run(self, request, uuid=None, execution_uuid=None):
+        """Retry an existing schedule occurrence with the saved task configuration."""
+        task = self.get_object()
+        try:
+            execution, previous_run_uuid = retry_automation_execution(task, execution_uuid)
+        except AutomationExecutionRetryBlocked as exc:
+            return Response({"code": str(exc)}, status=status.HTTP_409_CONFLICT)
+        self.audit("automation_task.retry_run", task, metadata={
+            "execution_uuid": str(execution.uuid),
+            "scheduled_at": execution.scheduled_at.isoformat(),
+            "previous_run_uuid": str(previous_run_uuid) if previous_run_uuid is not None else None,
+        })
+        return Response(self.get_serializer(execution).data, status=status.HTTP_202_ACCEPTED)
+
+    @action(
+        detail=True,
+        methods=["post"],
         url_path=r"deliveries/(?P<delivery_uuid>[0-9a-fA-F-]{36})/retry",
         filter_backends=[],
     )
@@ -212,7 +236,7 @@ class AutomationTaskViewSet(
         task = serializer.save()
         self.audit("automation_task.update", task)
 
-    def audit(self, action_name, task):
+    def audit(self, action_name, task, *, metadata=None):
         """Record the actor and task identifier without configuration contents."""
 
         record_audit(
@@ -223,6 +247,7 @@ class AutomationTaskViewSet(
             delegation=get_active_delegation(self.request.user),
             resource_type="automation_task",
             resource_id=str(task.uuid),
+            metadata=metadata,
         )
 
     @action(detail=False, methods=["get"], filter_backends=[])

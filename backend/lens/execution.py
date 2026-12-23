@@ -36,12 +36,8 @@ from .services import (
     MultimodalPreprocessingError,
     _requeue_unstarted_run,
     analyze_multimodal_intent,
-    build_loaded_plugin_skills,
-    build_loaded_plugins,
-    build_loaded_skills,
     create_run_execution_snapshot,
     dispatch_run_to_lensnode,
-    execution_uses_acp,
     finish_lensnode_run,
     get_run_resume_deadline,
     release_undispatched_run_reservations,
@@ -49,6 +45,7 @@ from .services import (
     rewrite_query,
     run_execution_question,
     validate_assistant_dispatch,
+    validate_execution_authority,
     validate_run_dispatch,
 )
 
@@ -316,7 +313,7 @@ def _lensnode_dispatch(state):
     question = run_execution_question(run)
     execution = RunExecution.objects.filter(run=run).first()
     snapshot = execution.runtime_snapshot if execution else {}
-    testplanit_automation = run.source == Run.Source.AUTOMATION and snapshot.get("testplanit_automation_v1") is True
+    testplanit_report = snapshot.get("testplanit_automation_v1") is True
     selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
         session=run.session,
@@ -351,7 +348,7 @@ def _lensnode_dispatch(state):
             }
             if analysis.get("usage"):
                 step.detail["usage"] = analysis["usage"]
-    elif not testplanit_automation and assistant.preprocess_model_ref and (question or "").strip():
+    elif not testplanit_report and assistant.preprocess_model_ref and (question or "").strip():
         with run_step(run, RunStep.StepType.QUERY_REWRITE, 0) as step:
             rewrite = rewrite_query(run)
             question = rewrite["question"]
@@ -386,36 +383,14 @@ def _lensnode_dispatch(state):
                 lease = lock_live_preprocessing_lease(locked)
                 if lease is None:
                     raise RunAdmissionSuperseded
-            chatgpt_read_only = locked.session.source in {Session.Source.CHATGPT, Session.Source.AUTOMATION}
-            execution = create_run_execution_snapshot(
-                run,
-                answer_language=resolve_run_answer_language(
-                    run.session,
-                    run.input_message.content,
-                    run.retry_of_run,
-                ),
-                chatgpt_read_only=chatgpt_read_only,
-            )
-            if chatgpt_read_only:
-                if (execution.runtime_snapshot or {}).get("chatgpt_read_only_v1") is not True:
-                    raise LensNodeDispatchError("LENSNODE_UNAVAILABLE")
-                if locked.source != Run.Source.AUTOMATION or not (
-                    execution_uses_acp(execution) or testplanit_automation
-                ):
-                    execution.loaded_plugins = []
-                    execution.loaded_skills = []
-                    execution.loaded_mcps = []
-                    execution.save(update_fields=["loaded_skills", "loaded_plugins", "loaded_mcps"])
-            else:
-                execution.loaded_plugins = build_loaded_plugins(assistant)
-                execution.loaded_skills = build_loaded_skills(assistant)
-                execution.loaded_skills.extend(
-                    build_loaded_plugin_skills(
-                        assistant,
-                        loaded_plugins=execution.loaded_plugins,
-                    )
+            if execution is None:
+                execution = create_run_execution_snapshot(
+                    run,
+                    answer_language=resolve_run_answer_language(
+                        run.session, run.input_message.content, run.retry_of_run,
+                    ),
+                    chatgpt_read_only=locked.session.source == Session.Source.CHATGPT,
                 )
-                execution.save(update_fields=["loaded_skills", "loaded_plugins"])
             run.execution = execution
             run.lensnode = locked.lensnode
             validate_run_dispatch(run)
@@ -550,6 +525,7 @@ def execute_answer_run(
             from .automation import validate_automation_run
 
             validate_automation_run(run)
+        validate_execution_authority(run)
         prepare_options = {"delivery_id": delivery_id} if delivery_id is not None else {}
         if not prepare_run_datasources(run, **prepare_options):
             run.refresh_from_db(fields=["status"])

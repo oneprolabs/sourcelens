@@ -301,6 +301,7 @@ class LensServiceTests(TransactionTestCase):
             lensnode=self.lensnode,
             selected_task="knowledge_qa",
             selected_dirs=[{"path": "/workspace/repo"}],
+            visibility=Assistant.Visibility.PUBLIC,
         )
         self.datasource = DataSource.objects.create(
             name="Repo Cache",
@@ -1972,7 +1973,7 @@ class LensServiceTests(TransactionTestCase):
 
         validate_run_dispatch(run)
 
-    def test_dispatch_refreshes_skill_package_snapshot(self):
+    def test_skill_package_change_requires_a_new_run(self):
         skill = Skill.objects.create(
             name="Packaged Skill",
             package_name="packaged-skill",
@@ -1994,13 +1995,14 @@ class LensServiceTests(TransactionTestCase):
         skill.package_hash = "sha256:new"
         skill.save(update_fields=["package_hash"])
 
-        execute_answer_run(run, dispatch=False)
+        with self.assertRaisesMessage(LensNodeDispatchError, "EXECUTION_RESOURCE_REVOKED"):
+            execute_answer_run(run, dispatch=False)
         run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        self.assertEqual(run.execution.loaded_skills[0]["package_hash"], "sha256:old")
 
-        self.assertEqual(
-            run.execution.loaded_skills[0]["package_hash"],
-            "sha256:new",
-        )
+        updated = create_execution_run(self.session, "Use the new Skill", enqueue=False)
+        self.assertEqual(updated.execution.loaded_skills[0]["package_hash"], "sha256:new")
 
     @patch("lens.services.async_to_sync")
     @patch("lens.services.get_channel_layer")

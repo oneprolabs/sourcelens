@@ -396,14 +396,16 @@
           </p>
         </section>
         <section v-else class="space-y-3 text-sm">
-          <BaseButton
-            variant="outline"
-            size="sm"
-            :disabled="historyLoading"
-            @click="loadHistory()"
-          >
-            {{ t('automation.refresh') }}
-          </BaseButton>
+          <div class="flex flex-wrap gap-2">
+            <BaseButton
+              variant="outline"
+              size="sm"
+              :disabled="historyLoading"
+              @click="loadHistory()"
+            >
+              {{ t('automation.refresh') }}
+            </BaseButton>
+          </div>
           <p v-if="historyLoading" role="status">{{ t('common.loading') }}</p>
           <p v-else-if="historyError || actionError" role="alert">
             {{ t('automation.actionError') }}
@@ -428,6 +430,17 @@
                   taskTime(selected, entry.scheduled_at || entry.created_at)
                 }}</span>
                 <BaseButton
+                  v-if="
+                    canWrite && entry.can_retry && retryTarget !== entry.uuid
+                  "
+                  variant="outline"
+                  size="sm"
+                  :disabled="busy"
+                  @click="askRetryRun(entry)"
+                >
+                  {{ t('automation.retryRun') }}
+                </BaseButton>
+                <BaseButton
                   v-if="canWrite && entry.can_delete"
                   class="ml-auto"
                   variant="danger-outline"
@@ -438,6 +451,35 @@
                   {{ t('automation.deleteRun') }}
                 </BaseButton>
               </div>
+              <form
+                v-if="canWrite && retryTarget === entry.uuid"
+                class="space-y-2 rounded-lg border border-line p-3"
+                @submit.prevent="submitRetryRun(entry)"
+              >
+                <p class="text-theme-muted">
+                  {{ t('automation.retryRunHint') }}
+                </p>
+                <p v-if="retryError" class="text-danger-600" role="alert">
+                  {{ retryError }}
+                </p>
+                <div class="flex gap-2">
+                  <BaseButton
+                    size="sm"
+                    type="submit"
+                    :disabled="busy || !entry.can_retry"
+                  >
+                    {{ t('automation.retryRun') }}
+                  </BaseButton>
+                  <BaseButton
+                    size="sm"
+                    variant="outline"
+                    :disabled="busy"
+                    @click="retryTarget = null"
+                  >
+                    {{ t('common.cancel') }}
+                  </BaseButton>
+                </div>
+              </form>
               <p v-if="entry.state.reason" class="text-theme-muted">
                 {{
                   t(
@@ -570,6 +612,7 @@ import {
   listAutomationRuns,
   listAutomationTasks,
   retryAutomationDelivery,
+  retryAutomationRun,
   setAutomationsEnabled,
   trialAutomation
 } from '@/api/automations'
@@ -600,6 +643,8 @@ const picked = ref([])
 const stateFilter = ref('')
 const busy = ref(false)
 const actionError = ref(false)
+const retryTarget = ref(null)
+const retryError = ref('')
 const deleteRunTarget = ref(null)
 const deletingRun = ref(false)
 const deleteRunError = ref('')
@@ -770,6 +815,7 @@ function taskTime(task, value) {
 }
 
 function setTab(section) {
+  retryTarget.value = null
   tab.value = section
   if (section === 'runs') loadHistory(1)
 }
@@ -823,6 +869,37 @@ function trial() {
     await trialAutomation(uuid)
     if (selected.value?.uuid === uuid) setTab('runs')
   })
+}
+
+function askRetryRun(entry) {
+  retryError.value = ''
+  retryTarget.value = entry.uuid
+}
+
+async function submitRetryRun(entry) {
+  if (!canWrite.value || !entry.can_retry || busy.value) return
+  const task = selected.value.uuid
+  busy.value = true
+  actionError.value = false
+  retryError.value = ''
+  try {
+    await retryAutomationRun(task, entry.uuid)
+    if (selected.value?.uuid === task && tab.value === 'runs') {
+      retryTarget.value = null
+      await loadHistory()
+    }
+    await load()
+  } catch (error) {
+    if (selected.value?.uuid !== task || retryTarget.value !== entry.uuid)
+      return
+    const code = error.response?.data?.code
+    retryError.value = t(
+      `automation.reasons.${code}`,
+      t('automation.actionError')
+    )
+  } finally {
+    busy.value = false
+  }
 }
 
 function retryDelivery(uuid) {

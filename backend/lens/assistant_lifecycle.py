@@ -29,12 +29,13 @@ def _has_document_attachments(session):
     return bool(cache.get(key) or [])
 
 
-def _find_reusable_empty_session(assistant, user):
+def _find_reusable_empty_session(assistant, user, source):
     """Return the oldest active empty session for an assistant and user."""
 
     candidates = Session.objects.filter(
         assistant=assistant,
         tenant=get_user_tenant(user),
+        source=source,
         **session_owner_filter(user),
         status=Session.Status.ACTIVE,
         title="",
@@ -102,6 +103,7 @@ def create_assistant_session(assistant_uuid, user, title="", *, source=Session.S
         session = Session.objects.create(
             tenant=get_user_tenant(user),
             assistant=assistant,
+            source=source,
             **session_owner_values(user),
             title=normalized_title,
             routing_mode=Session.RoutingMode.SMART,
@@ -115,7 +117,7 @@ def create_assistant_session(assistant_uuid, user, title="", *, source=Session.S
         )
         return session
     if not normalized_title:
-        existing = _find_reusable_empty_session(assistant, user)
+        existing = _find_reusable_empty_session(assistant, user, source)
         if existing is not None:
             return existing
     session = Session.objects.create(

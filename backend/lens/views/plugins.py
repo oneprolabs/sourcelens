@@ -46,7 +46,7 @@ from lens.plugins.registry import (
 from lens.plugins.tool_snapshots import (
     ACTIVE_RUN_STATUSES,
     ToolSnapshotError,
-    automation_connection_allowed,
+    run_connection_allowed,
     create_tool_execution_snapshot,
 )
 from lens.serializers import (
@@ -898,10 +898,6 @@ class PluginCredentialLeaseView(
             or snapshot.connection.status != snapshot.connection.Status.ACTIVE
         ):
             return Response({"detail": "CONNECTION_DISABLED"}, status=409)
-        if not automation_connection_allowed(
-            snapshot.run, snapshot.connection, snapshot.resolved_config.get("allowed_scope_hash"),
-        ):
-            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         if (
             snapshot.secret_version is not None
             and snapshot.secret_version.status != "active"
@@ -913,6 +909,10 @@ class PluginCredentialLeaseView(
             and snapshot.secret_version.material.status != "active"
         ):
             return Response({"detail": "SECRET_MATERIAL_DISABLED"}, status=409)
+        if not run_connection_allowed(
+            snapshot.run, snapshot.connection, snapshot.tool_key, snapshot.resolved_config.get("allowed_scope_hash"),
+        ):
+            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         now = timezone.now()
         lease_tenant = None
         if snapshot.run_id:
@@ -976,10 +976,6 @@ class PluginCredentialMaterialView(
             != lease.snapshot.connection.Status.ACTIVE
         ):
             return Response({"detail": "CONNECTION_DISABLED"}, status=409)
-        if not automation_connection_allowed(
-            lease.snapshot.run, lease.snapshot.connection, lease.snapshot.resolved_config.get("allowed_scope_hash"),
-        ):
-            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         secret_version = lease.snapshot.secret_version
         if secret_version is not None and secret_version.status != "active":
             return Response({"detail": "SECRET_VERSION_DISABLED"}, status=409)
@@ -988,6 +984,11 @@ class PluginCredentialMaterialView(
             and secret_version.material.status != "active"
         ):
             return Response({"detail": "SECRET_MATERIAL_DISABLED"}, status=409)
+        if not run_connection_allowed(
+            lease.snapshot.run, lease.snapshot.connection, lease.snapshot.tool_key,
+            lease.snapshot.resolved_config.get("allowed_scope_hash"),
+        ):
+            return Response({"detail": "TOOL_NOT_AUTHORIZED"}, status=403)
         value = secret_version.get_value() if secret_version else ""
         anonymous = secret_version is None and not plugin_requires_secret(
             installed_plugin(lease.snapshot.plugin_key)

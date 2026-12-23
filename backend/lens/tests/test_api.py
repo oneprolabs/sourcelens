@@ -81,6 +81,7 @@ from lens.services import (
     create_execution_run,
     resolve_loaded_mcp_environment,
     resolve_loaded_skill_environment,
+    validate_execution_authority,
     validate_run_dispatch,
 )
 from lens.skill_packages import package_zip_bytes
@@ -3350,7 +3351,7 @@ class LensApiTests(TestCase):
 
         validate_run_dispatch(run)
 
-    def test_dispatch_rejects_invalid_frozen_snapshot_after_assistant_edit(self):
+    def test_dispatch_allows_a_frozen_text_only_snapshot_after_assistant_edit(self):
         self.assistant.selected_task = "general_chat"
         self.assistant.selected_dirs = []
         self.assistant.save(update_fields=["selected_task", "selected_dirs"])
@@ -3367,13 +3368,8 @@ class LensApiTests(TestCase):
             "session__assistant",
         ).get(pk=run.pk)
 
-        with self.assertRaises(LensNodeDispatchError) as context:
-            validate_run_dispatch(run)
-
-        self.assertEqual(
-            str(context.exception),
-            "GENERAL_CHAT_SKILL_REQUIRED",
-        )
+        validate_run_dispatch(run)
+        self.assertEqual(run.execution.task, "general_chat")
 
     def test_runtime_resolves_environment_without_snapshot_plaintext(self):
         self.skill.definition = {
@@ -8393,6 +8389,80 @@ class AssistantAccessTests(TestCase):
             format="json",
         )
         self.assertEqual(run.status_code, 403)
+
+    def test_queued_run_rechecks_personal_access_before_dispatch(self):
+        """A queued personal Run cannot outlive the user's current Assistant grant."""
+
+        client = self._client(self.member)
+        self.assistant.visibility = Assistant.Visibility.PUBLIC
+        self.assistant.save(update_fields=["visibility"])
+        session_response = client.post(
+            "/api/lens/sessions/",
+            {"assistant_uuid": str(self.assistant.uuid)},
+            format="json",
+        )
+        self.assertEqual(session_response.status_code, 201, session_response.data)
+        session = Session.objects.get(uuid=session_response.data["uuid"])
+        run = create_execution_run(session, "queued before access changes", enqueue=False)
+
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.save(update_fields=["visibility"])
+        with patch("lens.execution._build_execution_graph") as graph:
+            from lens.execution import execute_answer_run
+
+            with self.assertRaisesMessage(
+                LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"
+            ):
+                execute_answer_run(run)
+            graph.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual(run.status, Run.Status.FAILED)
+        self.assertEqual(run.error, "EXECUTION_IDENTITY_UNAVAILABLE")
+
+    def test_queued_run_rechecks_group_membership_before_dispatch(self):
+        """Removing a user's group grant blocks an already queued personal Run."""
+
+        group = Group.objects.create(name="queued-run-team")
+        self.member.groups.add(group)
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        AssistantAccess.objects.create(assistant=self.assistant, group=group)
+        client = self._client(self.member)
+        session_response = client.post(
+            "/api/lens/sessions/",
+            {"assistant_uuid": str(self.assistant.uuid)},
+            format="json",
+        )
+        self.assertEqual(session_response.status_code, 201, session_response.data)
+        session = Session.objects.get(uuid=session_response.data["uuid"])
+        run = create_execution_run(session, "queued with group access", enqueue=False)
+
+        self.member.groups.remove(group)
+        with self.assertRaisesMessage(
+            LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"
+        ):
+            validate_execution_authority(run)
+
+    def test_queued_run_rechecks_personal_account_status_before_dispatch(self):
+        """Disabling the owner blocks a queued personal Run."""
+
+        self.assistant.visibility = Assistant.Visibility.PUBLIC
+        self.assistant.save(update_fields=["visibility"])
+        client = self._client(self.member)
+        session_response = client.post(
+            "/api/lens/sessions/",
+            {"assistant_uuid": str(self.assistant.uuid)},
+            format="json",
+        )
+        self.assertEqual(session_response.status_code, 201, session_response.data)
+        session = Session.objects.get(uuid=session_response.data["uuid"])
+        run = create_execution_run(session, "queued before account disable", enqueue=False)
+
+        self.member.is_active = False
+        self.member.save(update_fields=["is_active"])
+        with self.assertRaisesMessage(
+            LensNodeDispatchError, "EXECUTION_IDENTITY_UNAVAILABLE"
+        ):
+            validate_execution_authority(run)
 
     def test_archived_assistant_cannot_start_new_conversations(self):
         self.assistant.visibility = Assistant.Visibility.PUBLIC
