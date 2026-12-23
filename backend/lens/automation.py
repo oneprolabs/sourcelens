@@ -1,4 +1,4 @@
-"""Schedule and authorize unattended assistant runs."""
+"""Schedule assistant runs and manage occurrence lifecycle."""
 
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from .assistant_lifecycle import AssistantNotRunnableError, create_assistant_session
 from .automation_schedule import next_occurrence
-from .lensnode_auth import requires_protected_run_start
 from .model_scope import authorized_model_ref
 from .models import (
     Assistant,
@@ -18,32 +17,18 @@ from .models import (
     AutomationExecution,
     AutomationTask,
     DataSource,
-    LensNode,
     Run,
     Session,
 )
-from .node_access import nodes_available_to_tenant
-from .plugins.registry import READ_ONLY_TOOL_CAPABILITIES
 from .services import (
     LensNodeDispatchError,
-    build_loaded_plugin_skills,
-    build_loaded_plugins,
-    build_loaded_skills,
     create_execution_run,
-    supports_acp_runtime,
-    task_names,
 )
+from .runtime_events import public_run_error
 from .session_deletion import delete_sessions
 
 LATE_GRACE = timedelta(minutes=5)
 BUSY_RUNS = (Run.Status.QUEUED, Run.Status.RUNNING, Run.Status.STREAMING)
-TESTPLANIT_TASK_NAMES = {"测试质量日报", "TestPlanIt Quality Report"}
-TESTPLANIT_PACKAGE = "testplanit-quality-dashboard"
-TESTPLANIT_PACKAGE_HASH = "c16d79433f048ae3727b4e215af5e1d7f617417af026dd2bf563ea93bb23470e"
-TESTPLANIT_ENV_NAMES = (
-    "TESTPLANIT_URL", "TESTPLANIT_TOKEN", "GITHUB_PROJECT", "GITHUB_TOKEN",
-    "JIRA_URL", "JIRA_NAME", "JIRA_PWD", "QUALITY_PROJECT_MAP",
-)
 
 
 class AutomationExecutionDeletionBlocked(Exception):
@@ -106,10 +91,25 @@ def configure_schedule(task, enabled, *, reset=False, now=None):
     task.save(update_fields=["enabled", "next_run_at", "schedule_armed_at", "updated_at"])
 
 
-def _execution_principal(task):
-    """Bind the task to a non-login machine identity scoped to exactly its assistant."""
+def _execution_scope(task):
+    """Scope a task to its Assistant and explicitly configured tenant collaborators."""
 
-    assistant_uuid = str(task.assistant.uuid)
+    assistant = task.assistant
+    selected = [str(assistant.uuid)]
+    if assistant.routing_mode == Assistant.Mode.SMART:
+        selected.extend(str(value) for value in assistant.collaboration_members.filter(
+            tenant_id=task.tenant_id,
+            status=Assistant.Status.ACTIVE,
+            is_enabled=True,
+            is_system=False,
+            routing_mode=Assistant.Mode.DIRECT,
+        ).order_by("uuid").values_list("uuid", flat=True))
+    return selected
+
+
+def _execution_principal(task, selected):
+    """Bind the task to a non-login machine identity with an explicit Assistant scope."""
+
     if task.execution_key_id is None:
         task.execution_key = TenantApiKey.objects.create(
             tenant=task.tenant,
@@ -118,47 +118,14 @@ def _execution_principal(task):
             key_prefix="automation",
             key_hash=f"automation:{task.uuid}",
             scope=TenantApiKey.Scope.SELECTED,
-            assistant_uuids=[assistant_uuid],
+            assistant_uuids=selected,
         )
         task.save(update_fields=["execution_key"])
     return task.execution_key
 
 
-def automation_testplanit_skill(task):
-    """Freeze the approved package and its active tenant credential binding."""
-
-    if task.name.strip() not in TESTPLANIT_TASK_NAMES:
-        return None
-    if task.assistant is None or task.assistant.capability != "general_chat" or task.assistant.use_acp:
-        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-
-    skills = [
-        skill for skill in build_loaded_skills(task.assistant)
-        if skill["skill_package_name"] == TESTPLANIT_PACKAGE and skill["package_hash"] == TESTPLANIT_PACKAGE_HASH
-    ]
-    if len(skills) != 1:
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    skill = skills[0]
-    if not task.assistant.skill_bindings.filter(
-        enabled=True,
-        skill__uuid=skill["skill_uuid"],
-        environment_variable_set__uuid=skill["environment_variable_set_uuid"],
-        environment_variable_set__tenant_id=task.tenant_id,
-        environment_variable_set__enabled=True,
-    ).exists():
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    return {
-        "skill_uuid": skill["skill_uuid"],
-        "skill_package_name": TESTPLANIT_PACKAGE,
-        "package_hash": TESTPLANIT_PACKAGE_HASH,
-        "content_hash": TESTPLANIT_PACKAGE_HASH,
-        "environment_variable_set_uuid": skill["environment_variable_set_uuid"],
-        "definition": {"environment": [{"name": name} for name in TESTPLANIT_ENV_NAMES]},
-    }
-
-
-def validate_automation_assistant(tenant, assistant, *, testplanit=False):
-    """Return the authorized model and bindings for unattended execution."""
+def _validate_task_assistant(tenant, assistant):
+    """Require an active Assistant owned by the task tenant."""
 
     if (
         tenant.status != "active"
@@ -169,13 +136,12 @@ def validate_automation_assistant(tenant, assistant, *, testplanit=False):
         or assistant.status != Assistant.Status.ACTIVE
     ):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
-    if assistant.routing_mode != Assistant.Mode.DIRECT or (assistant.use_acp and not assistant.can_use_acp):
-        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if assistant.mcp_bindings.filter(enabled=True).exists() or (
-        not assistant.use_acp and not testplanit
-        and (assistant.plugin_bindings.exists() or assistant.skill_bindings.exists())
-    ):
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
+
+
+def validate_automation_assistant(tenant, assistant):
+    """Resolve the configuration used by the task instruction editor."""
+
+    _validate_task_assistant(tenant, assistant)
     bindings = list(assistant.datasource_bindings.select_related("datasource", "item"))
     for binding in bindings:
         if (
@@ -194,47 +160,8 @@ def validate_automation_assistant(tenant, assistant, *, testplanit=False):
     return model_ref, bindings
 
 
-def build_automation_acp_resources(assistant):
-    """Freeze only tenant-bound read tools and Skill instructions, without Skill secrets."""
-
-    plugins = build_loaded_plugins(assistant, freeze_scope=True)
-    for plugin in plugins:
-        plugin["tools"] = [
-            tool for tool in plugin["tools"]
-            if tool["side_effect"] == "none" and tool["capability"] in READ_ONLY_TOOL_CAPABILITIES
-        ]
-    skills = build_loaded_skills(assistant)
-    for skill in skills:
-        skill.pop("environment_variable_set_uuid", None)
-        skill["definition"] = {
-            key: value for key, value in skill["definition"].items()
-            if key not in {"environment", "api", "transforms"}
-        }
-    skills.extend(build_loaded_plugin_skills(assistant, loaded_plugins=plugins))
-    return plugins, skills
-
-
-def automation_node_allowed(node, tenant_id, capability, *, use_acp=False):
-    """Require isolated storage, read-only execution and durable admission."""
-
-    return (
-        node is not None
-        and node.status == LensNode.Status.ONLINE
-        and node.is_approved
-        and not node.token_revoked
-        and (node.labels or {}).get("tenant_storage_v1") is True
-        and (node.labels or {}).get("chatgpt_read_only_v1") is True
-        and (not use_acp or (
-            (node.labels or {}).get("acp_automation_v1") is True and supports_acp_runtime(node, capability)
-        ))
-        and requires_protected_run_start(node.auth_token_hash)
-        and capability in task_names(node)
-        and nodes_available_to_tenant(tenant_id).filter(pk=node.pk).exists()
-    )
-
-
-def validate_automation_run(run):
-    """Recheck live authorization before preprocessing and before node start."""
+def validate_automation_run(run, *, check_schedule=True):
+    """Recheck occurrence state and the task credential before node start."""
 
     execution = (
         AutomationExecution.objects.select_related(
@@ -248,13 +175,12 @@ def validate_automation_run(run):
     if execution is None:
         raise LensNodeDispatchError("AUTOMATION_EXECUTION_UNAVAILABLE")
     task = execution.task
-    if execution.kind == AutomationExecution.Kind.SCHEDULED:
+    if check_schedule and execution.kind == AutomationExecution.Kind.SCHEDULED:
         if not task.enabled:
             raise LensNodeDispatchError("AUTOMATION_PAUSED")
         if task.schedule_armed_at and execution.scheduled_at <= task.schedule_armed_at:
             raise LensNodeDispatchError("AUTOMATION_SCHEDULE_CHANGED")
-    testplanit_skill = automation_testplanit_skill(task)
-    _, bindings = validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
+    _validate_task_assistant(task.tenant, task.assistant)
     principal = run.session.execution_principal
     if (
         run.tenant_id != task.tenant_id
@@ -267,33 +193,9 @@ def validate_automation_run(run):
         or not principal.is_active
         or principal.tenant.pk != task.tenant_id
         or principal.key.scope != TenantApiKey.Scope.SELECTED
-        or principal.key.assistant_uuids != [str(task.assistant.uuid)]
+        or principal.key.assistant_uuids != _execution_scope(task)
     ):
         raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
-    runtime = run.execution
-    snapshot = runtime.runtime_snapshot or {}
-    use_acp = snapshot.get("use_acp") is True
-    if (snapshot.get("testplanit_automation_v1") is True) != bool(testplanit_skill):
-        raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    if testplanit_skill:
-        if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
-            raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-        if runtime.loaded_skills != [testplanit_skill] or runtime.loaded_plugins or runtime.loaded_mcps:
-            raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    if task.assistant.use_acp != use_acp:
-        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
-    if not automation_node_allowed(run.lensnode, task.tenant_id, task.assistant.capability, use_acp=use_acp):
-        raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-    if use_acp:
-        plugins, skills = build_automation_acp_resources(task.assistant)
-        if runtime.loaded_plugins != plugins or runtime.loaded_skills != skills or runtime.loaded_mcps:
-            raise LensNodeDispatchError("AUTOMATION_TOOL_GRANT_REQUIRED")
-    allowed = {(binding.datasource_id, binding.item_id) for binding in bindings}
-    for source in run.session.datasource_snapshots.select_related("item"):
-        if ((source.datasource_id, source.item_id) not in allowed and (source.datasource_id, None) not in allowed) or (
-            source.item and source.item.status != "active"
-        ):
-            raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_REVOKED")
 
 
 def _record_end(execution, status, reason):
@@ -317,9 +219,9 @@ def _start(execution):
         with transaction.atomic():
             if task.assistant_id is not None:
                 task.assistant = Assistant.objects.select_for_update().get(pk=task.assistant_id)
-            testplanit_skill = automation_testplanit_skill(task)
-            validate_automation_assistant(task.tenant, task.assistant, testplanit=bool(testplanit_skill))
-            key = _execution_principal(task)
+            _validate_task_assistant(task.tenant, task.assistant)
+            selected = _execution_scope(task)
+            key = _execution_principal(task, selected)
             if (
                 key.tenant_id != task.tenant_id
                 or key.purpose != TenantApiKey.Purpose.AUTOMATION
@@ -328,29 +230,25 @@ def _start(execution):
                 or (key.expires_at and key.expires_at <= timezone.now())
             ):
                 raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
-            selected = [str(task.assistant.uuid)]
             if key.assistant_uuids != selected:
-                raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
+                if (
+                    task.assistant.routing_mode != Assistant.Mode.SMART
+                    or str(task.assistant.uuid) not in key.assistant_uuids
+                ):
+                    raise LensNodeDispatchError("AUTOMATION_IDENTITY_UNAVAILABLE")
+                key.assistant_uuids = selected
+                key.save(update_fields=["assistant_uuids", "updated_at"])
             principal = ApiKeyPrincipal(key)
             session = create_assistant_session(
                 task.assistant.uuid, principal, task.name, source=Session.Source.AUTOMATION
             )
-            run = create_execution_run(session, task.instruction, user=principal, enqueue=True)
             reference_time = execution.scheduled_at or execution.created_at
-            run.execution.runtime_snapshot.update(
-                automation_task_name=task.name,
-                automation_reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])).isoformat(),
+            run = create_execution_run(
+                session, task.instruction, user=principal, enqueue=True,
+                reference_time=reference_time.astimezone(ZoneInfo(task.schedule["time_zone"])),
             )
-            fields = ["runtime_snapshot"]
-            if testplanit_skill:
-                if (run.lensnode.labels or {}).get("testplanit_automation_v1") is not True:
-                    raise LensNodeDispatchError("AUTOMATION_NODE_UNAVAILABLE")
-                run.execution.runtime_snapshot["testplanit_automation_v1"] = True
-                run.execution.loaded_skills = [testplanit_skill]
-                run.execution.loaded_plugins = []
-                run.execution.loaded_mcps = []
-                fields += ["loaded_skills", "loaded_plugins", "loaded_mcps"]
-            run.execution.save(update_fields=fields)
+            run.execution.runtime_snapshot["automation_task_name"] = task.name
+            run.execution.save(update_fields=["runtime_snapshot"])
             execution.run = run
             execution.save(update_fields=["run", "updated_at"])
     except (AssistantNotRunnableError, Assistant.DoesNotExist):
@@ -421,7 +319,9 @@ def project_execution(execution):
     if run.status in (Run.Status.FAILED, Run.Status.CANCELLED, Run.Status.DONE):
         if run.error in {"AUTOMATION_PAUSED", "AUTOMATION_SCHEDULE_CHANGED"}:
             return AutomationExecution.Status.SKIPPED, run.error
-        reason = run.error if run.error.startswith("AUTOMATION_") else "AUTOMATION_RUN_FAILED"
+        reason = run.error if run.error.startswith("AUTOMATION_") else public_run_error(run.error)
+        if not reason or reason == "LENS_RUN_FAILED":
+            reason = "AUTOMATION_RUN_FAILED"
         return AutomationExecution.Status.FAILED, reason
     if run.status in (Run.Status.RUNNING, Run.Status.STREAMING):
         return AutomationExecution.Status.RUNNING, ""

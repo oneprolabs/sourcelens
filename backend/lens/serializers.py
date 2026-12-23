@@ -57,6 +57,7 @@ from .environment_variables import (
     validate_skill_api_policy,
 )
 from .model_checks import check_assistant_model_refs
+from .execution_profiles import EXECUTION_PROFILES, STANDARD
 from .models import (
     Assistant,
     AssistantAccess,
@@ -1429,6 +1430,10 @@ class AssistantSerializer(serializers.ModelSerializer):
         )
         if isinstance(settings, dict):
             settings = dict(settings)
+            if settings.get("execution_profile", STANDARD) not in EXECUTION_PROFILES:
+                raise serializers.ValidationError({
+                    "settings": f"execution_profile must be one of {', '.join(EXECUTION_PROFILES)}."
+                })
             if "execution_budget" in settings:
                 budget = settings["execution_budget"]
                 if (

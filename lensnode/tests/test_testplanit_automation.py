@@ -106,7 +106,7 @@ def test_unapproved_job_cannot_produce_deliverables(job, mode, monkeypatch):
             bundle.writestr("SKILL.md", "# Fixture")
             bundle.writestr("scripts/generate_daily_reports.py", ENTRYPOINT + "\nraise SystemExit(1)")
         monkeypatch.setattr(runner, "_download_skill_package", lambda *_: archive.getvalue())
-    with pytest.raises(runner.TestPlanItAutomationError, match="AUTOMATION_TOOL_GRANT_REQUIRED"):
+    with pytest.raises(runner.TestPlanItAutomationError, match="TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED"):
         run_job(job)
     assert not files
 

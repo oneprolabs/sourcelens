@@ -3350,7 +3350,7 @@ class LensApiTests(TestCase):
 
         validate_run_dispatch(run)
 
-    def test_dispatch_rejects_invalid_frozen_snapshot_after_assistant_edit(self):
+    def test_dispatch_allows_a_frozen_text_only_snapshot_after_assistant_edit(self):
         self.assistant.selected_task = "general_chat"
         self.assistant.selected_dirs = []
         self.assistant.save(update_fields=["selected_task", "selected_dirs"])
@@ -3367,13 +3367,8 @@ class LensApiTests(TestCase):
             "session__assistant",
         ).get(pk=run.pk)
 
-        with self.assertRaises(LensNodeDispatchError) as context:
-            validate_run_dispatch(run)
-
-        self.assertEqual(
-            str(context.exception),
-            "GENERAL_CHAT_SKILL_REQUIRED",
-        )
+        validate_run_dispatch(run)
+        self.assertEqual(run.execution.task, "general_chat")
 
     def test_runtime_resolves_environment_without_snapshot_plaintext(self):
         self.skill.definition = {

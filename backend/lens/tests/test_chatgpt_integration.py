@@ -267,8 +267,8 @@ class ChatGPTProtocolTests(TestCase):
         )
 
         with (
-            patch("lens.execution.build_loaded_plugins", return_value=[{"name": "private-plugin"}]),
-            patch("lens.execution.build_loaded_skills", return_value=[{"name": "private-skill"}]),
+            patch("lens.services.build_loaded_plugins", side_effect=AssertionError("Unexpected plugin load")),
+            patch("lens.services.build_loaded_skills", side_effect=AssertionError("Unexpected Skill load")),
             patch("lens.execution.dispatch_run_to_lensnode") as dispatch,
         ):
             _lensnode_dispatch({"run": run})

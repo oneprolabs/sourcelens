@@ -40,8 +40,11 @@ def script_arguments(payload):
     }
 
 
-@pytest.mark.parametrize("people", [[], ["张三", "李四"]])
-def test_scheduled_report_publishes_verified_template_only(monkeypatch, resources, people):
+@pytest.mark.parametrize(
+    ("people", "profile_fields"),
+    [([], {"automation_task_name": "研发日报"}), (["张三", "李四"], {"engineering_report_required": True})],
+)
+def test_acp_report_publishes_verified_template_only(monkeypatch, resources, people, profile_fields):
     """Different report data reaches staging with the CSS from the same template."""
 
     config = SimpleNamespace(
@@ -105,9 +108,9 @@ def test_scheduled_report_publishes_verified_template_only(monkeypatch, resource
     monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
     monkeypatch.setattr(acp_runtime, "ask", fake_ask)
     command = {
-        "task": "general_chat", "question": "Process the scheduled data.",
+        "task": "general_chat", "question": "Summarize the data.",
         "run_uuid": "report-run", "agent_model_ref": "model", "tenant_uuid": "tenant", "admission_id": "admission",
-        "automation_task_name": "研发日报", "automation_deliverables_v1": True, "chatgpt_read_only_v1": True,
+        **profile_fields, "automation_deliverables_v1": True, "chatgpt_read_only_v1": True,
     }
     result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
         command, lambda *_args: None, lambda *_args: None, lambda: None, threading.Event(),

@@ -476,7 +476,7 @@ class LensACPRuntime:
                     guidance += "\n\n" + str(command.get("workspace_guide") or "")
                     if automation:
                         guidance += (
-                            "\n\nThis is an unattended tenant automation. Read bound Skills for their "
+                            "\n\nThis Assistant uses the ACP report profile. Read bound Skills for their "
                             "reporting instructions. When run_skill_script is offered, use it for the approved "
                             "renderer required by the bound Skill. Correct invalid renderer inputs or report the failure; "
                             "do not hand-write HTML to replace a required renderer. Use save_automation_file "
@@ -486,7 +486,7 @@ class LensACPRuntime:
                             "requested files have been generated successfully, summarize the result and finish."
                         )
                         if command.get("automation_reference_time"):
-                            guidance += f" Scheduled time: {command['automation_reference_time']}."
+                            guidance += f" Report reference time: {command['automation_reference_time']}."
 
                     def validate(answer, validation_stage="candidate_validation"):
                         nonlocal last_validation_codes
