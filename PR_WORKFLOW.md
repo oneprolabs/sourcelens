@@ -1,7 +1,7 @@
 # SourceLens PR Review Policy
 
 This file describes how to review SourceLens pull requests. GitHub branch
-protection, CODEOWNERS, and required human approval still apply.
+protection and required human approval still apply.
 
 ## Objectives
 
@@ -39,7 +39,10 @@ verification ran without explicit evidence. If evidence is missing, identify
 what remains unverified without presenting the missing evidence as a code
 defect.
 
-The release build workflow does not validate pull requests.
+The release build workflow does not validate pull requests. The pull-request
+checks workflow runs script unit tests, the migration policy check, and
+frontend unit tests only; backend and LensNode suites still require explicit
+verification records.
 
 ## Mandatory Review Protocol
 
@@ -63,7 +66,10 @@ issues, the reviewer MUST:
    runtime use, response, and failure cleanup as applicable.
 5. For every added, changed, or deleted database migration, compare the entire
    pull request with the current target-branch migration graph and apply the
-   Database Migration Focus checks below.
+   Database Migration Focus checks below. Run
+   `python scripts/check_migration_policy.py --base <target> --head <head>`
+   when the context allows it; a passing script covers only the recorded
+   mechanical checks, not the full review.
 6. Apply every relevant mandatory invariant in this policy, including negative
    and partial-failure scenarios. Happy-path coverage alone is insufficient.
 7. State material evidence gaps. A successful Action, author-reported test, or
@@ -404,8 +410,9 @@ capability.
 
 - Builds must resolve the declared agentcore package versions from the
   configured Python package index.
-- Production builds create backend, frontend, and lensnode images. Shared
-  protocol changes require compatible image combinations and rollout order.
+- Production builds create backend, frontend, lensnode, and lensnode-acp
+  images. Shared protocol changes require compatible image combinations and
+  rollout order.
 - Development Compose uses source mounts and DEV_MODE=1. Production
   configuration must not introduce development mounts or test credentials.
 - Tag builds publish both the resolved version and latest tags.
@@ -421,21 +428,23 @@ author or CI should run the relevant checks.
 
 | Change scope | Minimum evidence |
 |---|---|
-| backend/accounts | pytest backend/accounts/tests |
-| backend/lens | pytest backend/lens/tests |
-| backend/core or cross-app | pytest or focused Django tests |
-| lensnode | pytest lensnode/tests |
-| Python style | Black at line length 79 and isort for affected Python roots |
-| frontend logic or styles | Non-fixing ESLint and npm run build |
-| Critical frontend flows | npm run test:e2e or explicit manual verification |
+| backend/accounts | `scripts/test-dev.sh accounts` or focused Django tests in the dev container |
+| backend/lens | `scripts/test-dev.sh lens` or focused Django tests in the dev container |
+| backend/core or cross-app | `scripts/test-dev.sh` or focused Django tests in the dev container |
+| lensnode | `cd lensnode && .venv/bin/python -m pytest tests` or `uv run pytest` |
+| Python style | Black and isort at line length 120 plus flake8 for affected Python roots (config: root `pyproject.toml`, `backend/.flake8`) |
+| frontend logic or styles | `npm run lint:check`, `npm run test:unit`, and `npm run build` |
+| Critical frontend flows | `npm run test:e2e` or explicit manual verification |
 | Agentcore dependency | Parent compatibility tests and backend image build |
-| Docker or deployment | Affected image builds and startup or health checks |
+| Docker or deployment | Affected image builds, script unit tests, and startup or health checks |
+| Migrations | `python scripts/check_migration_policy.py --base <target> --head <head>` |
+| Scripts and deployment policy | `python -m unittest scripts.test_migration_policy scripts.test_deployment_config scripts.test_devctl scripts.test_release_notes` |
 | GitHub workflow | Syntax validation and a safe non-production test run |
 
 Additional expectations:
 
-- npm run lint currently includes --fix. Read-only verification should use an
-  equivalent non-fixing ESLint command or confirm that no diff was produced.
+- `npm run lint` includes `--fix`. Use the read-only `npm run lint:check`
+  command for verification, or confirm that no diff was produced.
 - Model changes require migration review and existing-data impact.
 - Permission changes should cover relevant anonymous, regular, authorized,
   and administrator branches.

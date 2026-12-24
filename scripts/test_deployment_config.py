@@ -112,6 +112,53 @@ class DeploymentConfigTests(unittest.TestCase):
         self.assertEqual(config.control_ws_url, "wss://legacy.example.test/ws")
         self.assertEqual(config.ai_gateway_url, "https://legacy.example.test/ai")
 
+    def test_compose_projects_keep_dev_and_production_namespaces_separate(self):
+        projects = {
+            filename: self.render(filename)["name"]
+            for filename in ("docker-compose.dev.yml", "docker-compose.standalone.yml", "docker-compose.yml")
+        }
+        self.assertEqual(projects["docker-compose.dev.yml"], "sourcelens-dev")
+        self.assertEqual(projects["docker-compose.standalone.yml"], "sourcelens")
+        self.assertEqual(projects["docker-compose.yml"], "sourcelens")
+        self.assertNotEqual(projects["docker-compose.dev.yml"], projects["docker-compose.yml"])
+
+    def test_zero_downtime_profiles_are_not_referenced_by_other_services(self):
+        services = self.render("docker-compose.yml")["services"]
+        profiled = {name for name, service in services.items() if service.get("profiles")}
+        self.assertEqual(profiled, {
+            "sourcelens-api-blue",
+            "sourcelens-api-green",
+            "sourcelens-ui-blue",
+            "sourcelens-ui-green",
+        })
+        for name, service in services.items():
+            dependencies = service.get("depends_on") or {}
+            referenced = set(dependencies) if isinstance(dependencies, dict) else set(dependencies)
+            self.assertFalse(referenced & profiled, f"{name} must not depend on profiled services")
+
+    def test_nginx_mounts_the_whole_conf_directory(self):
+        volumes = self.render("docker-compose.yml")["services"]["nginx"]["volumes"]
+        conf_mounts = [
+            volume
+            for volume in volumes
+            if isinstance(volume, dict) and volume.get("target") == "/etc/nginx/conf.d"
+        ]
+        self.assertEqual(len(conf_mounts), 1)
+        self.assertTrue(conf_mounts[0]["source"].endswith("/docker/nginx/conf.d"))
+
+    def test_runtime_deploy_state_stays_ignored_and_untracked(self):
+        gitignore = (ROOT / ".gitignore").read_text().splitlines()
+        for entry in ("/.active_color", "/.rollback_version", "/docker/nginx/conf.d/upstream.conf"):
+            self.assertIn(entry, gitignore)
+        runtime_paths = [".active_color", ".rollback_version", "docker/nginx/conf.d/upstream.conf"]
+        tracked = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "--", *runtime_paths],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        self.assertEqual(tracked, "")
+
 
 if __name__ == "__main__":
     unittest.main()
