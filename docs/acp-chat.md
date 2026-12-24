@@ -91,17 +91,19 @@ The management command provisions or revokes the tenant-scoped node authorizatio
 
 The runtime v2 cutover requires migration `lens.0078_runtime_connections`. It
 converts existing assistant selections to real connections, removes the old
-selector, and adds model selection fields. Upgrading through
-`lens.0080_tenant_subscription_authorization` keeps existing connections on
-the gateway and does not reuse personal authorizations. Administrators must
-authorize a dedicated node and select **Tenant subscription** explicitly. The
-control plane and LensNodes require v2 contracts for all new Runs.
+selector, and adds tenant subscription and model selection fields. Existing
+connections stay on the platform-managed gateway, and personal authorizations
+are not copied. Administrators must authorize a dedicated node and select
+**Tenant subscription** explicitly. The control plane and LensNodes require v2
+contracts for all new Runs.
 
-The consolidated migration replaces the six pre-release migrations numbered
-0078 through 0083. On a database that applied the full sequence, `manage.py
-migrate` records the replacement without rerunning those operations. If a
-development database applied only part of the sequence, finish it with the
-previous checkout before switching to this one.
+The consolidated migration replaces the eight pre-release migrations: the
+original 0078 through 0083 runtime chain plus
+`0079_tenant_subscription_connections` and
+`0080_tenant_subscription_authorization`. On a database that applied the full
+sequence, `manage.py migrate` records the replacement without rerunning those
+operations. If a development database applied only part of the sequence, finish
+it with the previous checkout before switching to this one.
 
 Drain or cancel active Runs and evaluation batches, pause external submissions
 and automation, then stop nginx and the old API, worker, scheduler and

@@ -1,15 +1,15 @@
-"""Consolidate runtime connections, personal authorization, and model selection."""
+"""Consolidate runtime connections, tenant subscriptions, and model selection."""
 
 import uuid
 from uuid import UUID
 
 import django.db.models.deletion
-from django.conf import settings
 from django.db import migrations, models
 
 
 DEEP = UUID("00000000-0000-4000-8000-000000000001")
 CODEX = UUID("00000000-0000-4000-8000-000000000002")
+PLATFORM_MANAGED = "platform_managed"
 
 
 def seed_connections(apps, schema_editor):
@@ -17,8 +17,18 @@ def seed_connections(apps, schema_editor):
 
     connections = apps.get_model("lens", "RuntimeConnection").objects.using(schema_editor.connection.alias)
     assistants = apps.get_model("lens", "Assistant").objects.using(schema_editor.connection.alias)
-    connections.create(uuid=DEEP, name="Deep Agents", runtime_id="deep-agents")
-    connections.create(uuid=CODEX, name="Codex ACP", runtime_id="codex", allow_subscription=True)
+    connections.create(
+        uuid=DEEP,
+        name="Deep Agents",
+        runtime_id="deep-agents",
+        model_source=PLATFORM_MANAGED,
+    )
+    connections.create(
+        uuid=CODEX,
+        name="Codex ACP",
+        runtime_id="codex",
+        model_source=PLATFORM_MANAGED,
+    )
     assistants.filter(runtime_connection__isnull=True, use_acp=True).update(runtime_connection_id=CODEX)
     assistants.filter(runtime_connection__isnull=True).update(runtime_connection_id=DEEP)
     schema_editor.connection.check_constraints()
@@ -29,7 +39,6 @@ class Migration(migrations.Migration):
     dependencies = [
         ("accounts", "0011_automation"),
         ("lens", "0077_tenant_setting"),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     replaces = [
@@ -39,39 +48,30 @@ class Migration(migrations.Migration):
         ("lens", "0081_runtime_model_selection"),
         ("lens", "0082_session_model_selection"),
         ("lens", "0083_session_subscription_model_id"),
+        ("lens", "0079_tenant_subscription_connections"),
+        ("lens", "0080_tenant_subscription_authorization"),
     ]
 
     operations = [
         migrations.RemoveConstraint(model_name="assistant", name="lens_assistant_acp_private_code"),
         migrations.AddField(
-            model_name="assistant", name="runtime_model_mode",
-            field=models.CharField(max_length=24, default="platform_managed", db_default="platform_managed"),
-        ),
-        migrations.AddField(
-            model_name="assistant", name="subscription_model_id",
-            field=models.CharField(blank=True, db_default="", default="", max_length=120),
-        ),
-        migrations.AddField(
-            model_name="lensnode", name="acp_subscription_only",
+            model_name="lensnode",
+            name="acp_subscription_only",
             field=models.BooleanField(default=False, db_default=False),
         ),
         migrations.AddField(
-            model_name="lensnode", name="acp_subscription_user",
-            field=models.ForeignKey(
-                settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=django.db.models.deletion.SET_NULL,
-                related_name="+",
-            ),
-        ),
-        migrations.AddField(
-            model_name="lensnode", name="acp_subscription_authorization",
+            model_name="lensnode",
+            name="tenant_acp_subscription_authorization",
             field=models.UUIDField(null=True, blank=True, unique=True),
         ),
         migrations.AddField(
-            model_name="session", name="model_ref",
+            model_name="session",
+            name="model_ref",
             field=models.UUIDField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name="session", name="subscription_model_id",
+            model_name="session",
+            name="subscription_model_id",
             field=models.CharField(blank=True, db_default="", default="", max_length=120),
         ),
         migrations.CreateModel(
@@ -94,8 +94,15 @@ class Migration(migrations.Migration):
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 ("name", models.CharField(max_length=120)),
                 ("runtime_id", models.CharField(max_length=32)),
+                (
+                    "model_source",
+                    models.CharField(default=PLATFORM_MANAGED, db_default=PLATFORM_MANAGED, max_length=24),
+                ),
                 ("default_model_ref", models.UUIDField(blank=True, null=True)),
-                ("allow_subscription", models.BooleanField(default=False)),
+                (
+                    "subscription_model_id",
+                    models.CharField(blank=True, db_default="", default="", max_length=120),
+                ),
                 ("enabled", models.BooleanField(default=True)),
                 ("version", models.PositiveIntegerField(default=1)),
                 (
@@ -124,6 +131,11 @@ class Migration(migrations.Migration):
                     models.UniqueConstraint(fields=("tenant", "name"), name="lens_runtime_connection_name_uniq"),
                 ],
             },
+        ),
+        migrations.AddField(
+            model_name="assistant",
+            name="subscription_model_id",
+            field=models.CharField(blank=True, db_default="", default="", max_length=120),
         ),
         migrations.AddField(
             model_name="assistant",
