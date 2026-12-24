@@ -20,7 +20,7 @@ from django.utils.html import escape
 from .automation import project_execution
 from .models import Assistant, AutomationExecution, AutomationReport, AutomationTask, Run
 from .runtime_capabilities import SNAPSHOT_KEY
-from .runtime_catalog import TESTPLANIT
+from .runtime_catalog import runtime_automation_report_kind
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,10 @@ def is_testplanit_run(run):
 
     snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", None) or {}
     runtime = snapshot.get(SNAPSHOT_KEY) or {}
-    return runtime.get("runtime_id") == TESTPLANIT or snapshot.get("testplanit_automation_v1") is True
+    return (
+        runtime_automation_report_kind(runtime.get("runtime_id")) == "testplanit"
+        or snapshot.get("testplanit_automation_v1") is True
+    )
 
 
 class _ReportTextParser(HTMLParser):

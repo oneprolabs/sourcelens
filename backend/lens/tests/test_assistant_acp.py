@@ -1,7 +1,5 @@
 """Manage the connection directory and verify it is the assistant runtime source."""
 
-from unittest.mock import patch
-
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -15,7 +13,9 @@ from lens.runtime_catalog import (
     DEFAULT_CONNECTION,
     DEEP_AGENTS,
     PLATFORM_MANAGED,
-    RUNTIME_CATALOG,
+    RuntimeDescriptor,
+    register_runtime,
+    unregister_runtime,
 )
 from lens.services import (
     DOCUMENT_ATTACHMENT_CAPABILITY,
@@ -53,7 +53,12 @@ class RuntimeConnectionTests(TestCase):
         )
         self.assertTrue(RuntimeConnection.objects.filter(uuid=DEFAULT_CONNECTION, tenant__isnull=True).exists())
         url = "/api/lens/admin/runtime-connections/"
-        with patch.dict(RUNTIME_CATALOG, {"test-agent": {"name": "Test Agent", "model_modes": [PLATFORM_MANAGED]}}):
+        register_runtime(RuntimeDescriptor(
+            runtime_id="test-agent",
+            name="Test Agent",
+            model_modes=(PLATFORM_MANAGED,),
+        ))
+        try:
             catalog = client.get(f"{url}catalog/")
             self.assertEqual(catalog.status_code, 200, catalog.data)
             self.assertIn("test-agent", [item["runtime_id"] for item in catalog.data])
@@ -80,6 +85,8 @@ class RuntimeConnectionTests(TestCase):
             session = Session.objects.create(user=user, tenant=self.tenant, assistant=assistant)
             run = create_execution_run(session, "Hello", user=user, enqueue=False)
             self.assertEqual(run.execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "test-agent")
+        finally:
+            unregister_runtime("test-agent")
 
     def test_managed_connections_bind_and_keep_the_run_target_across_edits(self):
         user = get_user_model().objects.create_user(username="runtime-connection-admin")

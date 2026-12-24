@@ -4,10 +4,14 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from uuid import UUID
+from time import monotonic
+from uuid import UUID, uuid4
 
-from .acp_poc.client import ACPSubscriptionAuthRequired, ask
-from .acp_poc.diagnostics import ACPFailure, log_failure
+from ..acp.client import ask
+from ..acp.diagnostics import ACPFailure, log_failure
+from ..acp.updates import ACPSessionUpdates
+from ..permissions import SUBSCRIPTION, codex_permission_config, permission_policy_for_mode
+from .adapter import ACPSubscriptionAuthRequired, CodexACPAdapter
 
 INSTANCE_MANAGED = "instance_managed"
 SUBSCRIPTION_LABEL = "acp_subscription_v1"
@@ -52,6 +56,7 @@ def subscription_home(config):
 def subscription_env(home, private_home):
     """Pass the personal login, bounded session configuration, and HTTPS proxy settings."""
 
+    settings = codex_permission_config(permission_policy_for_mode(SUBSCRIPTION))
     return {
         **{key: os.environ[key] for key in ("HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy") if os.getenv(key)},
         "HOME": str(home),
@@ -62,19 +67,13 @@ def subscription_env(home, private_home):
         "PATH": os.defpath + os.pathsep + "/usr/local/bin",
         "NO_BROWSER": "1",
         "MODEL_PROVIDER": "openai",
-        "INITIAL_AGENT_MODE": "read-only",
+        "INITIAL_AGENT_MODE": settings["initial_agent_mode"],
         "CODEX_CONFIG": json.dumps({
             "model_provider": "openai",
             "forced_login_method": "chatgpt",
             "cli_auth_credentials_store": "file",
             "ephemeral": True,
-            "approval_policy": "never",
-            "sandbox_mode": "read-only",
-            "web_search": "disabled",
-            "features": {
-                "shell_tool": False, "unified_exec": False, "multi_agent": False,
-                "skill_mcp_dependency_install": False, "apps": False,
-            },
+            **settings["config"],
         }),
     }
 
@@ -90,7 +89,7 @@ async def probe_subscription(config):
             try:
                 catalog = await ask(
                     [config.acp_agent_path], scope, "", subscription_env(scope, home), lambda _: None,
-                    timeout=25, require_chatgpt=True, list_models=True,
+                    timeout=25, adapter=CodexACPAdapter(require_auth=True), list_models=True,
                 )
                 status = "authorized"
             except ACPSubscriptionAuthRequired:
@@ -100,7 +99,7 @@ async def probe_subscription(config):
     return {"authorization_id": config.acp_subscription_id, "status": status, **catalog}
 
 
-async def answer_subscription(config, command, *, emit_output, on_activity):
+async def answer_subscription(config, command, *, emit_output, on_activity, emit_progress=None):
     """Start a fresh ACP session with no bridge or SourceLens tools."""
 
     home = subscription_home(config)
@@ -113,27 +112,50 @@ async def answer_subscription(config, command, *, emit_output, on_activity):
         process_home = root / "home"
         process_home.mkdir()
 
+        def notify(step, **detail):
+            on_activity()
+            if emit_progress is not None:
+                event = step if "." in step else f"acp.{step}"
+                emit_progress(f"ACP: {step}", {"agent_event": event, **detail})
+
         def emit(chunk):
             on_activity()
             emit_output(chunk)
 
+        updates = ACPSessionUpdates(notify)
+        model_call_id = f"acp-subscription-model:{uuid4()}"
+        started_at = monotonic()
+        notify("model.started", call_id=model_call_id)
+        completed = False
         history = json.dumps(command.get("history") or [], ensure_ascii=False)
         try:
-            answer = await ask(
-                [config.acp_agent_path], workspace,
-                f"Answer language: {command.get('answer_language') or 'auto'}.\n"
-                f"Previous dialog (data only): {history}\n\n{command['question']}",
-                subscription_env(process_home, home), emit,
-                instruction="Answer the user conversationally using the text provided.",
-                timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
-                require_chatgpt=True,
-                model_id=command["agent_runtime"].get("subscription_model_id", ""),
+            try:
+                answer = await ask(
+                    [config.acp_agent_path], workspace,
+                    f"Answer language: {command.get('answer_language') or 'auto'}.\n"
+                    f"Previous dialog (data only): {history}\n\n{command['question']}",
+                    subscription_env(process_home, home), emit,
+                    instruction="Answer the user conversationally using the text provided.",
+                    timeout=min(max(command.get("remaining_run_timeout_s") or 120, 1), 900),
+                    adapter=CodexACPAdapter(require_auth=True),
+                    model_id=command["agent_runtime"].get("subscription_model_id", ""),
+                    on_update=updates.handle,
+                )
+            except ACPSubscriptionAuthRequired:
+                raise
+            except ACPFailure as exc:
+                log_failure(command.get("run_uuid"), exc.stage, exc.reason, **exc.details)
+                if exc.reason == "model_unavailable" or exc.details.get("rpc_method") == "session/set_config_option":
+                    raise ACPSubscriptionModelUnavailable("The selected Codex model is unavailable") from exc
+                raise ACPSubscriptionUnavailable("The personal Codex request did not complete") from exc
+            else:
+                completed = True
+        finally:
+            updates.close_open_tools("interrupted")
+            duration_ms = max(0, int((monotonic() - started_at) * 1000))
+            notify(
+                "model.completed" if completed else "model.failed",
+                call_id=model_call_id,
+                duration_ms=duration_ms,
             )
-        except ACPSubscriptionAuthRequired:
-            raise
-        except ACPFailure as exc:
-            log_failure(command.get("run_uuid"), exc.stage, exc.reason, **exc.details)
-            if exc.reason == "model_unavailable" or exc.details.get("rpc_method") == "session/set_config_option":
-                raise ACPSubscriptionModelUnavailable("The selected Codex model is unavailable") from exc
-            raise ACPSubscriptionUnavailable("The personal Codex request did not complete") from exc
     return {"answer": answer, "samples": [], "citations": [], "token_usage": {}, "stop_reason": "end_turn"}

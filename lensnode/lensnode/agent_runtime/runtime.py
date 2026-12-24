@@ -57,6 +57,13 @@ from ..plugin_agent import AgentExtensions, prepare_agent_extensions
 from ..plugin_tools import (
     build_plugin_tools,
 )
+from ..plugins.runtime.permissions import (
+    AUTOMATION,
+    EXTERNAL_READ_ONLY,
+    NATIVE_READ_ONLY_TOOL_NAMES,
+    permission_policy_for_mode,
+    runtime_permission_policy,
+)
 from ..runtime_modes import runtime_mode_for
 from .assembly import _agent_middleware, _fast_subagent
 from .automation_tools import (
@@ -165,20 +172,37 @@ from ..runtime_resources import (
 
 LOGGER = logging.getLogger("lensnode")
 SCOPED_SOURCE_TOOLS = frozenset({"search_workspace", "find_files", "read_workspace_file"})
-CHATGPT_READ_ONLY_TOOLS = SCOPED_SOURCE_TOOLS | {"ls", "read_file", "glob", "grep", "write_todos"}
+CHATGPT_READ_ONLY_TOOLS = permission_policy_for_mode(EXTERNAL_READ_ONLY).filter_tool_names(
+    NATIVE_READ_ONLY_TOOL_NAMES
+)
 
 
 def _read_only_tools(state):
-    """Give automations their authorized tools without changing the ChatGPT allowlist."""
+    """Return the host tools admitted by this Run's canonical permission policy."""
 
     command = state.command
-    if command.get("automation_deliverables_v1") is not True:
-        return CHATGPT_READ_ONLY_TOOLS
-    return CHATGPT_READ_ONLY_TOOLS | automation_tool_names(
-        command,
-        getattr(state, "resources", None),
-        getattr(state, "plugin_tools", ()),
-        getattr(state, "agent_extensions", None),
+    policy = getattr(state, "permission_policy", None) or runtime_permission_policy(command)
+    plugin_tools = tuple(getattr(state, "plugin_tools", ()) or ())
+    plugin_names = {
+        tool.name for tool in plugin_tools if isinstance(getattr(tool, "name", None), str)
+    }
+    candidates = set(NATIVE_READ_ONLY_TOOL_NAMES)
+    helper_names = set()
+    if policy.mode == AUTOMATION:
+        extensions = getattr(state, "agent_extensions", None)
+        helper_names = {tool.name for tool in automation_helper_tools(extensions)}
+        candidates.update(automation_tool_names(
+            command,
+            getattr(state, "resources", None),
+            plugin_tools,
+            extensions,
+        ))
+    if policy.full_access:
+        return frozenset(candidates | plugin_names)
+    return policy.filter_tool_names(
+        candidates,
+        plugin_tool_names=plugin_names,
+        helper_tool_names=helper_names,
     )
 
 
@@ -674,6 +698,9 @@ class LensDeepAgentRuntime:
         Smart Collaboration uses the configured local subagents.
         """
 
+        policy = getattr(state, "permission_policy", None)
+        if policy is not None and not policy.allow_subagents:
+            return False
         if not getattr(getattr(state, "agent_extensions", None), "subagents_allowed", True):
             return False
         if self._is_smart_collaboration(state.command):
@@ -815,6 +842,7 @@ class LensDeepAgentRuntime:
             resume_state=resume_state,
             scenario=scenario,
             runtime_mode=runtime_mode,
+            permission_policy=runtime_permission_policy(command),
             model_ref=model_ref,
             trace_context=trace_context,
             root_observation_id=root_observation_id,
@@ -1199,21 +1227,33 @@ class LensDeepAgentRuntime:
         )
         if state.agent_extensions.extensions:
             state.command["_validate_deliverable"] = state.agent_extensions.completion_checks
-        state.plugin_tools = build_plugin_tools(
-            state.command,
-            self.config,
-            self.http_client,
-            emit_event=state.emit_agent_event,
-            plugin_http_pool=self.plugin_http_pool,
-            agent_extensions=state.agent_extensions,
+        permission = getattr(state, "permission_policy", None) or runtime_permission_policy(state.command)
+        plugin_tools = (
+            build_plugin_tools(
+                state.command,
+                self.config,
+                self.http_client,
+                emit_event=state.emit_agent_event,
+                plugin_http_pool=self.plugin_http_pool,
+                agent_extensions=state.agent_extensions,
+            )
+            if permission.allows_category("plugin")
+            else []
         )
+        state.plugin_tools = [
+            tool for tool in plugin_tools
+            if permission.allows_host_tool(
+                getattr(tool, "name", None),
+                plugin=not (
+                    isinstance(getattr(tool, "metadata", None), dict)
+                    and tool.metadata.get("capability_family") == "decision"
+                ),
+            )
+        ]
         state.tools.extend(state.plugin_tools)
-        if (
-            state.command.get("chatgpt_read_only_v1") is True
-            and state.command.get("automation_deliverables_v1") is True
-        ):
+        if permission.mode == AUTOMATION:
             state.tools.extend(automation_helper_tools(state.agent_extensions))
-        else:
+        elif permission.full_access:
             state.tools.extend(state.agent_extensions.tools)
         state.decision_policy = build_decision_policy(
             state.command,
@@ -1225,34 +1265,39 @@ class LensDeepAgentRuntime:
             inner=_model_decision_policy(),
             attempt=_decision_attempt(state),
         )
-        state.tools.extend(state.decision_ranker.as_tools())
-        score_tool = build_decision_score_tool(
-            state.command,
-            self.config,
-            self.http_client,
-            emit_event=state.emit_agent_event,
-            runtime_state=state.runtime_evidence.setdefault("_decision_score", {}),
-        )
-        if score_tool is not None:
-            state.tools.append(score_tool)
-        state.mcp_tools = load_mcp_tools(
-            state.resources.mcp_configs,
-            discovery_timeout_s=getattr(
+        if permission.allows_category("decision"):
+            state.tools.extend(state.decision_ranker.as_tools())
+            score_tool = build_decision_score_tool(
+                state.command,
                 self.config,
-                "mcp_discovery_timeout_s",
-                30,
-            ),
-            tool_timeout_s=getattr(
-                self.config,
-                "mcp_tool_timeout_s",
-                60,
-            ),
-            emit_event=state.emit_agent_event,
-            stdio_allowlist=getattr(
-                self.config,
-                "mcp_stdio_allowlist",
-                (),
-            ),
+                self.http_client,
+                emit_event=state.emit_agent_event,
+                runtime_state=state.runtime_evidence.setdefault("_decision_score", {}),
+            )
+            if score_tool is not None:
+                state.tools.append(score_tool)
+        state.mcp_tools = (
+            load_mcp_tools(
+                state.resources.mcp_configs,
+                discovery_timeout_s=getattr(
+                    self.config,
+                    "mcp_discovery_timeout_s",
+                    30,
+                ),
+                tool_timeout_s=getattr(
+                    self.config,
+                    "mcp_tool_timeout_s",
+                    60,
+                ),
+                emit_event=state.emit_agent_event,
+                stdio_allowlist=getattr(
+                    self.config,
+                    "mcp_stdio_allowlist",
+                    (),
+                ),
+            )
+            if permission.allows_category("mcp")
+            else []
         )
         runtime_contributions = collect_agent_runtime_contributions(
             self.config,
@@ -1285,18 +1330,21 @@ class LensDeepAgentRuntime:
             for contribution in runtime_contributions
             for prefix in contribution.always_visible_tool_prefixes
         )
-        state.registered_mcp_tools, state.mcp_middleware = (
-            build_deferred_mcp_tools(
-                state.mcp_tools,
-                threshold=getattr(
-                    self.config,
-                    "mcp_defer_threshold",
-                    12,
-                ),
-                always_visible_prefixes=always_visible_tool_prefixes,
-                additional_tools=state.plugin_tools,
+        if permission.allows_category("mcp"):
+            state.registered_mcp_tools, state.mcp_middleware = (
+                build_deferred_mcp_tools(
+                    state.mcp_tools,
+                    threshold=getattr(
+                        self.config,
+                        "mcp_defer_threshold",
+                        12,
+                    ),
+                    always_visible_prefixes=always_visible_tool_prefixes,
+                    additional_tools=state.plugin_tools,
+                )
             )
-        )
+        else:
+            state.registered_mcp_tools, state.mcp_middleware = [], None
         state.tools.extend(state.registered_mcp_tools)
         if state.agent_extensions.extensions:
             state.agent_extensions.validate_tool_names(state.tools)
@@ -1312,8 +1360,10 @@ class LensDeepAgentRuntime:
 
     def _build_runtime_tools(self, state):
         """Expose scoped retrieval for bound General Chat sources and ChatGPT."""
-        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
-        if state.runtime_mode.general_chat and not chatgpt_read_only:
+        policy = getattr(state, "permission_policy", None) or runtime_permission_policy(state.command)
+        if not policy.allow_host_tools:
+            return []
+        if state.runtime_mode.general_chat and policy.full_access:
             tools = build_general_chat_tools(
                 state.command,
                 state.resources,
@@ -1341,9 +1391,9 @@ class LensDeepAgentRuntime:
             source_recorder=state.consulted_sources,
             evidence_reranker=state.decision_ranker,
         )
-        if chatgpt_read_only:
+        if not policy.full_access:
             tools = [tool for tool in tools if tool.name in SCOPED_SOURCE_TOOLS]
-            if state.command.get("automation_deliverables_v1") is True:
+            if policy.mode == AUTOMATION:
                 tools.extend(build_automation_tools(state.resources, self.config, state.command))
         return tools
 
@@ -1376,9 +1426,10 @@ class LensDeepAgentRuntime:
         """Select and handle the general-chat execution route."""
 
         extensions = getattr(state, "agent_extensions", AgentExtensions())
+        permission = getattr(state, "permission_policy", None) or runtime_permission_policy(state.command)
         implicit_route = self._is_smart_collaboration(state.command) or not state.runtime_mode.execution_gates
         if implicit_route and not extensions.extensions:
-            if state.command.get("chatgpt_read_only_v1") is True:
+            if not permission.full_access:
                 state.evidence_requirement = "none"
                 state.required_capabilities = []
                 state.capability_middleware = CapabilityBoundaryMiddleware(
@@ -1438,8 +1489,8 @@ class LensDeepAgentRuntime:
                 image_data_urls=state.command.get("image_data_urls"),
             )
         if (
-            state.command.get("chatgpt_read_only_v1") is True
-            and (state.command.get("target_dirs") or state.command.get("automation_deliverables_v1") is True)
+            not permission.full_access
+            and (state.command.get("target_dirs") or permission.mode == AUTOMATION)
             and state.route_decision["route"] == "direct_answer"
         ):
             # Keep read-only source and automation output tools available to the answer loop.
@@ -1608,7 +1659,7 @@ class LensDeepAgentRuntime:
             required_capabilities=state.required_capabilities,
             allowed_tools=(
                 _read_only_tools(state)
-                if state.command.get("chatgpt_read_only_v1") is True else None
+                if not permission.full_access else None
             ),
             require_initial_plan=(
                 state.route_decision["route"] == "plan_execute" and state.runtime_mode.general_chat
@@ -1642,8 +1693,9 @@ class LensDeepAgentRuntime:
     def _build_agent(self, state):
         """Build the Deep Agents graph and configure its checkpoint."""
 
+        permission = getattr(state, "permission_policy", None) or runtime_permission_policy(state.command)
         required_filename = None
-        if state.command.get("automation_deliverables_v1") is True:
+        if permission.mode == AUTOMATION:
             _, required_filename = automation_delivery_requirements(state.resources, state.command)
         state.deliverable_collector = AutomaticDeliverables(
             state.command, state.resources, self.config, state.emit_agent_event, evidence=state.runtime_evidence,
@@ -1659,12 +1711,11 @@ class LensDeepAgentRuntime:
             if state.root_observation_id or state.trajectory is not None
             else None
         )
-        chatgpt_read_only = state.command.get("chatgpt_read_only_v1") is True
-        use_subagents = not chatgpt_read_only and self._subagents_enabled(state)
+        use_subagents = permission.allow_subagents and self._subagents_enabled(state)
         dynamic_subagents = self._build_configured_subagents(state) if use_subagents else []
         backend = (
             FilesystemBackend(root_dir=str(state.resources.root), virtual_mode=True)
-            if chatgpt_read_only
+            if not permission.allow_write
             else _build_execution_backend(self.config, state.resources.root)
         )
         state.kwargs = {

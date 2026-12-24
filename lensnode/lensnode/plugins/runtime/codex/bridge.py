@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 
-from .diagnostics import ACPFailure, log_failure
+from ..acp.diagnostics import ACPFailure, log_failure
 from .responses import gateway_payload, response_events
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024

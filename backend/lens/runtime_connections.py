@@ -12,12 +12,12 @@ from .models import Assistant, LensNode, RuntimeConnection
 from .node_access import nodes_available_to_tenant
 from .runtime_capabilities import SNAPSHOT_KEY, match_runtime, runtime_requirement
 from .runtime_catalog import (
-    CODEX,
     DEFAULT_CONNECTION,
     INSTANCE_MANAGED,
     PLATFORM_MANAGED,
-    RUNTIME_CATALOG,
+    get_runtime_descriptor,
     runtime_descriptor,
+    subscription_descriptor,
     supports_model_source,
 )
 
@@ -159,7 +159,16 @@ def subscription_authorization(node):
 def subscription_requirement():
     """Expose only the verified text chat profile on a tenant subscription node."""
 
-    return runtime_requirement("general_chat", runtime_id=CODEX, profile="interactive", model_mode=INSTANCE_MANAGED)
+    descriptor = subscription_descriptor()
+    if descriptor is None or descriptor.subscription is None:
+        return {}
+    policy = descriptor.subscription
+    return runtime_requirement(
+        policy.capability,
+        runtime_id=descriptor.runtime_id,
+        profile=policy.profile,
+        model_mode=policy.model_mode,
+    )
 
 
 def subscription_model_options(node):
@@ -211,9 +220,10 @@ def connection_catalog(tenant_id):
     rows = connection_available_to(tenant_id).filter(enabled=True).select_related("lensnode")
     items = []
     for row in rows:
-        descriptor = runtime_descriptor(row.runtime_id)
-        if not descriptor:
+        registered = get_runtime_descriptor(row.runtime_id)
+        if registered is None or not registered.selectable:
             continue
+        descriptor = runtime_descriptor(row.runtime_id)
         subscription_source = row.model_source == INSTANCE_MANAGED
         subscription, models = subscription_catalog(tenant_id, row) if subscription_source else ("unavailable", {})
         items.append({
@@ -268,7 +278,8 @@ def validate_connection_change(data, *, assistant=None, tenant=None):
         return
     tenant_id = assistant.tenant_id if assistant else getattr(tenant, "pk", None)
     locked = connection_available_to(tenant_id).filter(uuid=connection.uuid, enabled=True).select_related("lensnode").first()
-    if not locked or locked.runtime_id not in RUNTIME_CATALOG:
+    resolved = get_runtime_descriptor(locked.runtime_id) if locked else None
+    if not locked or resolved is None or not resolved.selectable:
         raise serializers.ValidationError({"runtime_connection_ref": "This runtime connection is unavailable."})
     data["runtime_connection"] = locked
 

@@ -17,7 +17,7 @@ from ..runtime_catalog import (
     INSTANCE_MANAGED,
     MODEL_MODES,
     PLATFORM_MANAGED,
-    RUNTIME_CATALOG,
+    get_runtime_descriptor,
     runtime_catalog,
     runtime_descriptor,
     supports_model_source,
@@ -119,7 +119,8 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
         runtime_id = attrs.get("runtime_id", getattr(self.instance, "runtime_id", None))
         if self.instance and runtime_id != self.instance.runtime_id:
             raise serializers.ValidationError({"runtime_id": "Create another connection to change its runtime."})
-        if runtime_id not in RUNTIME_CATALOG:
+        descriptor = get_runtime_descriptor(runtime_id)
+        if descriptor is None or not descriptor.selectable:
             raise serializers.ValidationError({"runtime_id": "Unknown runtime."})
         model_source = attrs.get("model_source", getattr(self.instance, "model_source", PLATFORM_MANAGED))
         source_changed = bool(self.instance and "model_source" in attrs and model_source != self.instance.model_source)

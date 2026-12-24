@@ -2,11 +2,11 @@
 
 import re
 
-from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED
+from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED, RUNTIME_API_VERSION
 
 CAPABILITY_LABEL = "agent_runtimes_v2"
 SNAPSHOT_KEY = "agent_runtime"
-API_VERSION = 2
+API_VERSION = RUNTIME_API_VERSION
 _REVISION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 
 

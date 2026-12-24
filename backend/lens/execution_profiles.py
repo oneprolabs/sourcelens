@@ -6,11 +6,15 @@ import re
 from .lensnode_auth import requires_protected_run_start
 from .models import Run
 from .runtime_capabilities import match_runtime, runtime_requirement
-from .runtime_catalog import CODEX, TESTPLANIT
+from .runtime_catalog import (
+    ACP_REPORT,
+    REPORT_NODE_TASKS,
+    TESTPLANIT_REPORT,
+    automation_profiles,
+    profile_policies,
+)
 
 STANDARD = "standard"
-ACP_REPORT = "acp_report"
-TESTPLANIT_REPORT = "testplanit_report"
 EXECUTION_PROFILES = (STANDARD, ACP_REPORT, TESTPLANIT_REPORT)
 TESTPLANIT_PACKAGE = "testplanit-quality-dashboard"
 TESTPLANIT_PACKAGE_HASH = "989e5918aa49c373972fdd67b6bbd5fcab8a6b84aff06c626e308be94ae72f32"
@@ -34,7 +38,7 @@ def run_uses_report_delivery(run, snapshot):
     """Read the frozen profile, including snapshots from before profile selection."""
 
     if "execution_profile" in snapshot:
-        return snapshot["execution_profile"] in {ACP_REPORT, TESTPLANIT_REPORT}
+        return snapshot["execution_profile"] in automation_profiles()
     return run.source == Run.Source.AUTOMATION and snapshot.get("chatgpt_read_only_v1") is True
 
 
@@ -48,13 +52,17 @@ def report_node_supported(node, profile):
         or not requires_protected_run_start(node.auth_token_hash)
     ):
         return False
-    runtime_id = CODEX if profile == ACP_REPORT else TESTPLANIT
     return any(
         match_runtime(
             node,
-            runtime_requirement(task, runtime_id=runtime_id, profile="automation"),
+            runtime_requirement(
+                task,
+                runtime_id=descriptor.runtime_id,
+                profile=policy.runtime_profile,
+            ),
         )
-        for task in ("code_analysis", "general_chat", "knowledge_qa")
+        for descriptor, policy in profile_policies(profile)
+        for task in REPORT_NODE_TASKS
     )
 
 

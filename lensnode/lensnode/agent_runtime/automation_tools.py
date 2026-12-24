@@ -5,7 +5,7 @@ from pathlib import Path
 
 from langchain_core.tools import tool
 
-from ..acp_poc.workspace_tools import SourceWorkspace
+from ..plugins.runtime.tools.workspace_tools import SourceWorkspace
 from ..tool_evidence import ToolEvidenceExtension
 from .automation_report import (
     FILENAME as ENGINEERING_REPORT_FILENAME,

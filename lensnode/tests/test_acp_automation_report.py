@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lensnode import acp_runtime
+from lensnode.plugins.runtime.codex import runtime as acp_runtime
 from lensnode.runtime_resources import RuntimeResources
 
 SKILL = Path(__file__).resolve().parents[2] / "skills" / "engineering-report"
@@ -80,7 +80,8 @@ def test_acp_report_publishes_verified_template_only(monkeypatch, resources, peo
             latest = request["messages"][-1]["content"]
             if step == 1:
                 names = {entry["function"]["name"] for entry in request["tools"]}
-                assert {"run_skill_script", "save_automation_file", "append_file", "call_skill_api"} <= names
+                assert {"run_skill_script", "save_automation_file"} <= names
+                assert {"append_file", "call_skill_api"}.isdisjoint(names)
                 return tool_reply("save_automation_file", {"filename": "alternative.html", "content": "<h1>Draft</h1>"})
             if step == 2:
                 assert json.loads(latest)["ok"] is False

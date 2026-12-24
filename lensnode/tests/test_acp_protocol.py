@@ -1,4 +1,4 @@
-"""Behavior tests for the isolated ACP PoC."""
+"""Behavior tests for the ACP protocol client and bridge."""
 
 import asyncio
 import gzip
@@ -10,11 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import httpx
 import pytest
 
-from lensnode.acp_poc import bridge
-from lensnode.acp_poc.client import ask
-from lensnode.acp_poc.responses import gateway_payload, response_events
-from lensnode.acp_poc.workspace_tools import SourceWorkspace
-from lensnode.acp_runtime import complete_with_sources
+from lensnode.plugins.runtime.acp.client import ask
+from lensnode.plugins.runtime.codex import bridge
+from lensnode.plugins.runtime.codex.responses import gateway_payload, response_events
+from lensnode.plugins.runtime.codex.runtime import complete_with_sources
+from lensnode.plugins.runtime.tools.workspace_tools import SourceWorkspace
 
 
 def test_generic_stdio_agent_streams_and_cannot_request_client_writes(tmp_path):
@@ -49,6 +49,49 @@ reply(prompt, stopReason="end_turn")
     assert output == ["Answer"]
 
 
+def test_generic_agent_forwards_current_session_updates_to_observer(tmp_path):
+    agent = tmp_path / "agent.py"
+    agent.write_text("""
+import json
+def read():
+    return json.loads(input())
+def send(**message):
+    print(json.dumps(dict(jsonrpc="2.0", **message)), flush=True)
+def reply(request, **result):
+    send(id=request["id"], result=result)
+reply(read(), protocolVersion=1)
+reply(read(), sessionId="test")
+prompt = read()
+send(method="session/update", params={"sessionId":"other", "update":{
+    "sessionUpdate":"tool_call", "toolCallId":"other-call", "kind":"execute", "status":"in_progress"}})
+send(method="session/update", params={"sessionId":"test", "update":{
+    "sessionUpdate":"tool_call", "toolCallId":"call-1", "kind":"execute", "status":"in_progress",
+    "title":"private command", "rawInput":{"token":"private-token"}}})
+send(method="session/update", params={"sessionId":"test", "update":{
+    "sessionUpdate":"plan_update", "plan":{"type":"markdown", "planId":"plan-1", "content":"Plan"}}})
+send(method="session/update", params={"sessionId":"test", "update":{
+    "sessionUpdate":"agent_message_chunk", "content":{"type":"text", "text":"Answer"}}})
+reply(prompt, stopReason="end_turn")
+""")
+    output = []
+    observed = []
+
+    def observe(update):
+        observed.append(update)
+        raise RuntimeError("observer failure")
+
+    result = asyncio.run(ask(
+        [sys.executable, str(agent)], tmp_path, "Question", {}, output.append, on_update=observe,
+    ))
+
+    assert result == "Answer"
+    assert output == ["Answer"]
+    assert [update["sessionUpdate"] for update in observed] == [
+        "tool_call", "plan_update", "agent_message_chunk",
+    ]
+    assert all(update.get("toolCallId") != "other-call" for update in observed)
+
+
 def test_gateway_translates_tool_roundtrip_and_binds_identity():
     params = {
         "model": "ignored",
@@ -64,7 +107,7 @@ def test_gateway_translates_tool_roundtrip_and_binds_identity():
     assert (payload["model_ref"], payload["run_uuid"]) == ("bound-model", "bound-run")
     assert payload["messages"][-1] == {"role": "tool", "tool_call_id": "call_1", "content": "Read result"}
     assert payload["tools"][0]["function"]["name"] == "shell_command"
-    events = list(response_events({"message": {"content": "Answer"}, "usage": {"prompt_tokens": 7}}, "poc"))
+    events = list(response_events({"message": {"content": "Answer"}, "usage": {"prompt_tokens": 7}}, "channel"))
     assert events[-1]["type"] == "response.completed"
     assert events[-1]["response"]["usage"]["input_tokens"] == 7
     assert any(event.get("delta") == "Answer" for event in events)
@@ -342,7 +385,7 @@ def test_gateway_translates_custom_tools_and_emits_custom_tool_events():
             "id": "call_custom_new",
             "function": {"name": "apply_patch", "arguments": json.dumps({"input": "SECOND PATCH"})},
         }]}},
-        "poc",
+        "channel",
         custom_tool_names=["apply_patch"],
     ))
     done = next(event for event in events if event["type"] == "response.output_item.done")
@@ -391,3 +434,80 @@ def test_bridge_strips_private_custom_metadata_before_upstream_and_emits_custom_
     assert "_acp_custom_tools" not in requests[0]
     assert "custom_tool_call" in result.text
     assert "response.custom_tool_call_input.delta" in result.text
+
+
+def test_generic_stdio_agent_forwards_current_session_updates_without_replacing_chunks(tmp_path):
+    agent = tmp_path / "agent.py"
+    agent.write_text("""
+import json
+def read():
+    return json.loads(input())
+def send(**message):
+    print(json.dumps(dict(jsonrpc="2.0", **message)), flush=True)
+reply = lambda request, **result: send(id=request["id"], result=result)
+reply(read(), protocolVersion=1, agentCapabilities={})
+reply(read(), sessionId="test")
+prompt = read()
+send(method="session/update", params={"sessionId": "other", "update": {
+    "sessionUpdate": "tool_call", "toolCallId": "other-tool", "kind": "execute"}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "tool_call", "toolCallId": "call-1", "kind": "execute",
+    "status": "in_progress", "rawInput": {"command": "SECRET_COMMAND"}}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "tool_call_update", "toolCallId": "call-1", "status": "completed"}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Answer"}}})
+reply(prompt, stopReason="end_turn")
+""")
+    output = []
+    updates = []
+    result = asyncio.run(ask(
+        [sys.executable, str(agent)], tmp_path, "Question", {}, output.append, on_update=updates.append,
+    ))
+    assert result == "Answer"
+    assert output == ["Answer"]
+    assert [item["sessionUpdate"] for item in updates] == [
+        "tool_call", "tool_call_update", "agent_message_chunk",
+    ]
+    assert all(item.get("toolCallId") != "other-tool" for item in updates)
+
+
+def test_ask_observes_only_current_session_updates_and_suppresses_observer_errors(tmp_path):
+    agent = tmp_path / "agent.py"
+    agent.write_text("""
+import json
+def read():
+    return json.loads(input())
+def send(**message):
+    print(json.dumps(dict(jsonrpc="2.0", **message)), flush=True)
+def reply(request, **result):
+    send(id=request["id"], result=result)
+reply(read(), protocolVersion=1, agentCapabilities={})
+reply(read(), sessionId="test")
+prompt = read()
+send(method="session/update", params={"sessionId": "other", "update": {
+    "sessionUpdate": "tool_call", "toolCallId": "other-call", "kind": "execute"}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "tool_call", "toolCallId": "tool-1", "kind": "execute", "status": "in_progress"}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "plan_update", "plan": {"type": "markdown", "content": "Plan"}}})
+send(method="session/update", params={"sessionId": "test", "update": {
+    "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Answer"}}})
+reply(prompt, stopReason="end_turn")
+""")
+    observed = []
+    output = []
+
+    def observe(update):
+        observed.append(update)
+        raise RuntimeError("observer failure")
+
+    result = asyncio.run(ask(
+        [sys.executable, str(agent)], tmp_path, "Question", {}, output.append, on_update=observe,
+    ))
+    assert result == "Answer"
+    assert output == ["Answer"]
+    assert [update["sessionUpdate"] for update in observed] == [
+        "tool_call", "plan_update", "agent_message_chunk",
+    ]
+    assert all(update.get("toolCallId") != "other-call" for update in observed)

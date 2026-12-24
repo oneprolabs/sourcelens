@@ -10,8 +10,8 @@ from pathlib import Path
 
 from wcmatch import glob
 
-from ..path_rules import SIDECAR_SUFFIX
-from ..workspace import (
+from ....path_rules import SIDECAR_SUFFIX
+from ....workspace import (
     converted_source_path,
     is_retrieval_path_allowed,
     retrieval_path,

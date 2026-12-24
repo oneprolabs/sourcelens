@@ -5,8 +5,8 @@ import threading
 
 import pytest
 
-from lensnode.acp_poc.workspace_tools import SourceWorkspace
-from lensnode.acp_runtime import SOURCE_GUIDANCE, complete_with_sources, normalize_source_references
+from lensnode.plugins.runtime.codex.runtime import SOURCE_GUIDANCE, complete_with_sources, normalize_source_references
+from lensnode.plugins.runtime.tools.workspace_tools import SourceWorkspace
 
 
 @pytest.fixture(autouse=True)
@@ -197,8 +197,8 @@ def test_acp_read_pages_past_the_old_byte_limit_and_distinguishes_eof(tmp_path):
 @pytest.mark.parametrize("content", [b"first\rsecond\rthird\rfourth", b"first\r\nsecond\rthird\r\nfourth"])
 def test_acp_reads_cr_lines_and_crlf_across_chunk_boundaries(tmp_path, monkeypatch, content):
     """Page through CR and mixed newline styles, including an unterminated last line."""
-    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.READ_CHUNK_BYTES", 6)
-    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_LINE_COUNT", 2)
+    monkeypatch.setattr("lensnode.plugins.runtime.tools.workspace_tools.READ_CHUNK_BYTES", 6)
+    monkeypatch.setattr("lensnode.plugins.runtime.tools.workspace_tools.MAX_LINE_COUNT", 2)
     (tmp_path / "source.py").write_bytes(content)
     workspace = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
 
@@ -217,7 +217,7 @@ def test_acp_reads_cr_lines_and_crlf_across_chunk_boundaries(tmp_path, monkeypat
 
 
 def test_acp_read_reports_scan_limit_without_inventing_a_partial_line(tmp_path, monkeypatch):
-    monkeypatch.setattr("lensnode.acp_poc.workspace_tools.MAX_SCAN_BYTES", 8000)
+    monkeypatch.setattr("lensnode.plugins.runtime.tools.workspace_tools.MAX_SCAN_BYTES", 8000)
     (tmp_path / "large.py").write_bytes(b"FIRST\n" + b"x" * 9000 + b"\nLAST")
     source = SourceWorkspace({"target_dirs": [{"name": "repo", "path": str(tmp_path)}]})
 
@@ -404,7 +404,7 @@ def test_acp_bridge_executes_bound_skill_script(tmp_path):
 @pytest.mark.parametrize("automation", [False, True])
 def test_acp_resource_tools_enforce_plugin_execution_policy(tmp_path, automation):
     from langchain_core.tools import tool
-    from lensnode.acp_runtime import prepare_acp_tools
+    from lensnode.plugins.runtime.codex.runtime import prepare_acp_tools
     from lensnode.plugin_agent import AgentExecutionPolicy, AgentExtension, AgentExtensions
     from lensnode.runtime_resources import RuntimeResources
     from types import SimpleNamespace
@@ -516,7 +516,7 @@ def test_acp_unlimited_tool_budget_does_not_stop_after_default_limit(tmp_path):
 
 def test_acp_skill_read_is_limited_to_bound_regular_files(tmp_path):
     from types import SimpleNamespace
-    from lensnode.acp_runtime import prepare_acp_tools
+    from lensnode.plugins.runtime.codex.runtime import prepare_acp_tools
     from lensnode.plugin_agent import AgentExtensions
     from lensnode.runtime_resources import RuntimeResources
 
@@ -544,7 +544,7 @@ def test_acp_skill_read_is_limited_to_bound_regular_files(tmp_path):
 
 def test_acp_candidate_rejects_unread_or_incomplete_required_sources():
     from types import SimpleNamespace
-    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.plugins.runtime.codex.runtime import validate_acp_candidate
     from lensnode.plugin_agent import AgentExtension, AgentExtensions
 
     class Evidence(AgentExtension):
@@ -570,7 +570,7 @@ def test_acp_candidate_rejects_unread_or_incomplete_required_sources():
 
 def test_acp_candidate_rejects_missing_artifact_and_unsupported_answer():
     from types import SimpleNamespace
-    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.plugins.runtime.codex.runtime import validate_acp_candidate
     from lensnode.plugin_agent import AgentExtensions
 
     class Collector:
@@ -600,7 +600,7 @@ def test_acp_candidate_rejects_missing_artifact_and_unsupported_answer():
 
 def test_acp_candidate_marks_incomplete_plugin_evidence_partial():
     from types import SimpleNamespace
-    from lensnode.acp_runtime import assess_acp_coverage, validate_acp_candidate
+    from lensnode.plugins.runtime.codex.runtime import assess_acp_coverage, validate_acp_candidate
     from lensnode.plugin_agent import AgentExtension, AgentExtensions
 
     class PartialSource(AgentExtension):
@@ -628,7 +628,7 @@ def test_acp_candidate_marks_incomplete_plugin_evidence_partial():
 
 def test_acp_rejected_candidate_withdraws_real_staged_attachment(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from lensnode.acp_runtime import validate_acp_candidate
+    from lensnode.plugins.runtime.codex.runtime import validate_acp_candidate
     from lensnode.agent_runtime.deliverable import AutomaticDeliverables
     from lensnode.plugin_agent import AgentExtension, AgentExtensions
 
@@ -682,7 +682,7 @@ def test_acp_general_chat_run_delivers_with_scoped_tools(monkeypatch, tmp_path, 
     import asyncio
     from contextlib import contextmanager
     from types import SimpleNamespace
-    from lensnode import acp_runtime
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     script = tmp_path / "skills" / "report" / "scripts" / "run.sh"
@@ -736,11 +736,13 @@ def test_acp_general_chat_run_delivers_with_scoped_tools(monkeypatch, tmp_path, 
                 assert "Use report skill" in guidance
                 names = {entry["function"]["name"] for entry in request["tools"]}
                 assert "run_skill_script" in names
-                assert "append_file" in names
                 if automation:
                     assert "save_automation_file" in names
                     assert "2026-12-16T08:30:00+08:00" in guidance
+                    assert "append_file" not in names
+                    assert "call_skill_api" not in names
                 else:
+                    assert "append_file" in names
                     assert "save_automation_file" not in names
                 return {"message": {"tool_calls": [{"id": "read", "function": {
                     "name": "read_skill_file", "arguments": '{"path":"report/OUTPUT_FORMAT.md"}',
@@ -811,8 +813,8 @@ def test_acp_runtime_logs_rpc_method_and_code_without_adapter_details(tmp_path, 
     import sys
     from types import SimpleNamespace
 
-    from lensnode import acp_runtime
-    from lensnode.acp_poc.client import ask
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
+    from lensnode.plugins.runtime.acp.client import ask
 
     adapter = tmp_path / "agent.py"
     adapter.write_text("""
@@ -903,13 +905,13 @@ def test_acp_records_failed_reads_and_gateway_calls(tmp_path):
     ("读取报告文件并总结内容", False),
 ])
 def test_acp_explicit_artifact_request(question, expected):
-    from lensnode.acp_runtime import requires_artifact
+    from lensnode.plugins.runtime.codex.runtime import requires_artifact
 
     assert requires_artifact(question, {}) is expected
 
 
 def test_acp_routed_artifact_request():
-    from lensnode.acp_runtime import requires_artifact
+    from lensnode.plugins.runtime.codex.runtime import requires_artifact
 
     assert requires_artifact("revise this", {"evidence_requirement": "artifact"})
 
@@ -1077,7 +1079,8 @@ def test_acp_runtime_seeds_checkpoint_and_injects_subject_guidance_and_images(
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from lensnode import acp_runtime, checkpoint
+    from lensnode import checkpoint
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     doc_root = tmp_path / "subject"
@@ -1179,7 +1182,8 @@ def test_acp_runtime_resume_restores_final_general_chat_state_without_bridge(
     import asyncio
     from types import SimpleNamespace
 
-    from lensnode import acp_runtime, checkpoint
+    from lensnode import checkpoint
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     resources = RuntimeResources(
@@ -1268,7 +1272,7 @@ def test_acp_runtime_resume_missing_checkpoint_fails_closed(monkeypatch, tmp_pat
     import asyncio
     from types import SimpleNamespace
 
-    from lensnode import acp_runtime
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     doc_root = tmp_path / "subject"
@@ -1329,7 +1333,8 @@ def test_acp_runtime_resume_continues_unfinished_tool_calls(monkeypatch, tmp_pat
     from contextlib import contextmanager
     from types import SimpleNamespace
 
-    from lensnode import acp_runtime, checkpoint
+    from lensnode import checkpoint
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     doc_root = tmp_path / "subject"
@@ -1528,7 +1533,7 @@ def test_acp_runtime_streams_chunks_and_resets_final_answer(monkeypatch, tmp_pat
     import asyncio
     from contextlib import contextmanager
     from types import SimpleNamespace
-    from lensnode import acp_runtime
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
     from lensnode.runtime_resources import RuntimeResources
 
     resources = RuntimeResources(
@@ -1583,3 +1588,97 @@ def test_acp_runtime_streams_chunks_and_resets_final_answer(monkeypatch, tmp_pat
     assert str(tmp_path) in seen["kwargs"]["additional_directories"]
     assert seen["kwargs"]["instruction"] == acp_runtime.ACP_INSTRUCTION
     assert outputs == [("partial ", False), ("Final answer", True)]
+
+
+def test_acp_runtime_records_codex_session_tool_updates(monkeypatch, tmp_path):
+    import asyncio
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
+    from lensnode.runtime_resources import RuntimeResources
+
+    resources = RuntimeResources(
+        root=tmp_path, skill_paths=[], context_skill_contents=[], skill_environments={},
+        mcp_config_path=tmp_path / "mcp.json",
+    )
+    config = SimpleNamespace(
+        acp_agent_path="/bin/true", workspace_path=str(tmp_path), tool_budget_max_calls=8,
+        ai_gateway_url="http://gateway", token="private", request_timeout_s=20,
+        deliverable_max_bytes=10000,
+    )
+    monkeypatch.setattr(acp_runtime, "prepare_runtime_resources", lambda *_args, **_kwargs: resources)
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda *_args: True)
+    monkeypatch.setattr(acp_runtime, "cleanup_runtime_resources", lambda *_args: None)
+    monkeypatch.setattr(acp_runtime, "create_config_ssl_context", lambda *_args: True)
+    bridge_state = {}
+
+    @contextmanager
+    def bridge(*_args, complete, observe, **_kwargs):
+        bridge_state.update(complete=complete, observe=observe)
+        yield "http://localhost/v1", "temporary"
+
+    async def fake_ask(_command, _workspace, prompt, _env, emit, **kwargs):
+        on_update = kwargs["on_update"]
+        on_update({
+            "sessionUpdate": "tool_call", "toolCallId": "codex-1",
+            "title": "cat /private/secret.txt", "kind": "execute", "status": "in_progress",
+            "rawInput": {"command": "cat /private/secret.txt", "token": "sk-private-token"},
+        })
+        on_update({
+            "sessionUpdate": "tool_call_update", "toolCallId": "codex-1",
+            "status": "completed", "rawOutput": {"stdout": "PRIVATE OUTPUT"},
+        })
+        on_update({
+            "sessionUpdate": "tool_call", "toolCallId": "codex-2",
+            "title": "Editing files", "kind": "edit", "status": "in_progress",
+            "rawInput": {"input": "PRIVATE DIFF"},
+        })
+
+        def model(_request):
+            return {"message": {"content": "Final answer"}}
+
+        result = bridge_state["complete"]({"messages": [{"role": "user", "content": prompt}]}, model)
+        bridge_state["observe"](200)
+        await asyncio.sleep(0)
+        return result["message"]["content"]
+
+    monkeypatch.setattr(acp_runtime, "serve_gateway", bridge)
+    monkeypatch.setattr(acp_runtime, "ask", fake_ask)
+    progress = []
+    outputs = []
+    command = {
+        "task": "general_chat", "question": "Question", "run_uuid": "acp-updates-run",
+        "agent_model_ref": "model", "target_dirs": [{"name": "repo", "path": str(tmp_path)}],
+    }
+    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+        command,
+        lambda message, detail: progress.append((message, detail)),
+        outputs.append,
+        lambda: None,
+        threading.Event(),
+    ))
+
+    assert result["answer"] == "Final answer"
+    assert outputs == ["Final answer"]
+    events = [(detail["agent_event"], detail) for _message, detail in progress]
+    model_events = [(event, detail) for event, detail in events if event.startswith("model.")]
+    assert [event for event, _detail in model_events] == ["model.started", "model.completed"]
+    assert model_events[0][1]["call_id"] == model_events[1][1]["call_id"]
+    tool_events = [(event, detail) for event, detail in events if event.startswith("tool.")]
+    started = {detail["call_id"]: detail for event, detail in tool_events if event == "tool.started"}
+    assert set(started) == {"codex-1", "codex-2"}
+    assert started["codex-1"]["name"] == "execute"
+    assert started["codex-2"]["name"] == "edit"
+    assert [
+        (detail["call_id"], detail["status"])
+        for event, detail in tool_events if event == "tool.completed"
+    ] == [("codex-1", "completed")]
+    assert [
+        (detail["call_id"], detail["status"])
+        for event, detail in tool_events if event == "tool.failed"
+    ] == [("codex-2", "interrupted")]
+    rendered = repr(progress)
+    assert all(
+        private not in rendered
+        for private in ("PRIVATE", "/private/secret.txt", "sk-private-token", "cat ")
+    )

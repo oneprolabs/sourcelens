@@ -99,7 +99,12 @@ from .plugins.decisions import (
 from .plugins.registry import RETIRED_PLUGIN_KEYS, installed_plugin
 from .routing_descriptions import build_routing_description
 from .runtime_capabilities import SNAPSHOT_KEY, frozen_runtime, match_runtime, runtime_requirement
-from .runtime_catalog import CODEX, INSTANCE_MANAGED, RUNTIME_CATALOG, TESTPLANIT
+from .runtime_catalog import (
+    INSTANCE_MANAGED,
+    execution_profile_for_snapshot,
+    missing_platform_model_error,
+    resolve_execution_profile,
+)
 from .runtime_connections import (
     CONNECTION_UNAVAILABLE,
     SUBSCRIPTION_LABEL,
@@ -1357,27 +1362,33 @@ def create_execution_run(
     previous_execution = getattr(retry_of_run, "execution", None)
     previous = (previous_execution.runtime_snapshot or {}) if previous_execution else {}
     task = execution_task_for_capability(assistant.capability)
-    if run_source == Run.Source.EVALUATION:
-        runtime_profile = "evaluation"
-    elif profile in {ACP_REPORT, TESTPLANIT_REPORT}:
-        runtime_profile = "automation"
-    elif chatgpt_read_only:
-        runtime_profile = "external_read_only"
-    else:
-        runtime_profile = "interactive"
+    resolved_profile = resolve_execution_profile(assistant.runtime_id, profile) if profile != STANDARD else None
     if profile != STANDARD and (
         assistant.tenant_id != session.tenant_id
         or not session.tenant_id
         or session.routing_mode != Session.RoutingMode.DIRECT
-        or (profile == ACP_REPORT and assistant.runtime_id != CODEX)
+        or resolved_profile is None
         or (
-            profile == TESTPLANIT_REPORT
-            and (assistant.runtime_id == CODEX or assistant.capability != "general_chat")
+            resolved_profile[1].requires_capability is not None
+            and assistant.capability != resolved_profile[1].requires_capability
         )
     ):
         raise LensNodeDispatchError("EXECUTION_PROFILE_UNAVAILABLE")
-    if selected_context and profile == TESTPLANIT_REPORT:
+    if selected_context and resolved_profile is not None and not resolved_profile[1].attachments:
         raise LensNodeDispatchError("EXECUTION_PROFILE_ATTACHMENTS_UNSUPPORTED")
+    if run_source == Run.Source.EVALUATION:
+        runtime_profile = "evaluation"
+    elif resolved_profile is not None:
+        runtime_profile = resolved_profile[1].runtime_profile
+    elif chatgpt_read_only:
+        runtime_profile = "external_read_only"
+    else:
+        runtime_profile = "interactive"
+    internal_override = (
+        resolved_profile[0].runtime_id
+        if resolved_profile is not None and resolved_profile[1].overrides_connection
+        else None
+    )
     if run_source == Run.Source.EVALUATION:
         agent_runtime = (evaluation_snapshot or {}).get(SNAPSHOT_KEY)
     elif retry_of_run:
@@ -1388,7 +1399,7 @@ def create_execution_run(
         agent_runtime = admitted_runtime(
             assistant, session.tenant_id, task, runtime_profile,
             features=attachment_features,
-            internal_runtime_id=internal_runtime_id or (TESTPLANIT if profile == TESTPLANIT_REPORT else None),
+            internal_runtime_id=internal_runtime_id or internal_override,
             session_model_ref=session.model_ref,
             session_subscription_model_id=session.subscription_model_id,
         )
@@ -2846,11 +2857,7 @@ def validate_execution_authority(run):
 
     profile = snapshot.get("execution_profile")
     if profile is None and run_uses_report_delivery(run, snapshot):
-        contract = snapshot.get(SNAPSHOT_KEY) or {}
-        if contract.get("runtime_id") == CODEX:
-            profile = ACP_REPORT
-        elif snapshot.get("testplanit_automation_v1") is True or contract.get("runtime_id") == TESTPLANIT:
-            profile = TESTPLANIT_REPORT
+        profile = execution_profile_for_snapshot(snapshot)
     if profile in {ACP_REPORT, TESTPLANIT_REPORT}:
         from .model_scope import authorized_model_ref
 
@@ -3995,7 +4002,7 @@ def dispatch_run_to_lensnode(
         raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     agent_model_ref = model_refs.get("multimodal" if image_data_urls else "agent") or ""
     if not subscription and not agent_model_ref:
-        missing_model_error = RUNTIME_CATALOG.get(agent_runtime["runtime_id"], {}).get("missing_platform_model_error")
+        missing_model_error = missing_platform_model_error(agent_runtime["runtime_id"])
         if missing_model_error:
             raise LensNodeDispatchError(missing_model_error)
     rewritten_question = build_clarification_continuation_question(

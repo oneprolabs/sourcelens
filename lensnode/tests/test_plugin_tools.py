@@ -397,8 +397,8 @@ def test_github_read_file_uses_snapshot_lease_and_bounded_result():
 def test_acp_bridge_invokes_github_tool_with_snapshot_lease(tmp_path):
     import threading
 
-    from lensnode.acp_poc.workspace_tools import SourceWorkspace
-    from lensnode.acp_runtime import complete_with_sources
+    from lensnode.plugins.runtime.codex.runtime import complete_with_sources
+    from lensnode.plugins.runtime.tools.workspace_tools import SourceWorkspace
 
     client = GitHubRuntimeClient()
     registered = build_plugin_tools(_command("github_read_file"), _config(), client)

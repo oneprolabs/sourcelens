@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 import httpx
 from websockets.asyncio.client import connect
 
-from .acp_subscription import SUBSCRIPTION_LABEL, dedicated_subscription_node, probe_subscription
+from .plugins.runtime.codex.subscription import SUBSCRIPTION_LABEL, dedicated_subscription_node, probe_subscription
 from .checkpoint import (
     checkpoint_enabled,
     checkpoint_ttl_hours,

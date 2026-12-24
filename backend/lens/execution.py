@@ -33,7 +33,7 @@ from .protected_run_delivery import (
 )
 from .execution_profiles import run_uses_report_delivery
 from .runtime_capabilities import SNAPSHOT_KEY, frozen_runtime
-from .runtime_catalog import TESTPLANIT
+from .runtime_catalog import allows_query_rewrite
 from .runtime_connections import is_subscription_snapshot
 from .services import (
     LensNodeDispatchError,
@@ -323,10 +323,7 @@ def _lensnode_dispatch(state):
         raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     subscription = is_subscription_snapshot(snapshot)
     report_delivery = run_uses_report_delivery(run, snapshot)
-    testplanit_automation = (
-        contract["runtime_id"] == TESTPLANIT
-        or snapshot.get("testplanit_automation_v1") is True
-    )
+    query_rewrite = allows_query_rewrite(contract["runtime_id"], snapshot)
     preprocess_model = snapshot.get("model_refs", {}).get("preprocess")
     selected_image_uuids = set(snapshot.get("session_attachment_uuids", []))
     has_images = MessageAttachment.objects.filter(
@@ -364,7 +361,7 @@ def _lensnode_dispatch(state):
             }
             if analysis.get("usage"):
                 step.detail["usage"] = analysis["usage"]
-    elif not subscription and not testplanit_automation and preprocess_model and (question or "").strip():
+    elif not subscription and query_rewrite and preprocess_model and (question or "").strip():
         with run_step(run, RunStep.StepType.QUERY_REWRITE, 0) as step:
             rewrite = rewrite_query(run)
             question = rewrite["question"]

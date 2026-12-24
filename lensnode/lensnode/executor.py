@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 import math
 import re
@@ -10,7 +11,7 @@ from .checkpoint import cleanup_run_checkpoint
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
 from .run_stop import RunStopStore
 from .runtime_registry import (
-    DEEP_AGENTS_RUNTIME, RUNTIME_REGISTRY, RuntimeSelectionError, select_runtime, verify_runtime_contract,
+    RuntimeSelectionError, default_runtime, select_runtime, verify_runtime_contract,
 )
 from .runtime_resources import cleanup_run_runtime_resources
 from .tenant_storage import scoped_config
@@ -276,13 +277,90 @@ class LensNodeExecutor:
     """Translate LensNode protocol commands into registered Runtime execution."""
 
     def __init__(self, config, http_client=None, plugin_http_pool=None):
-        self.agent = RUNTIME_REGISTRY[DEEP_AGENTS_RUNTIME].factory(
+        self._default_runtime_id, self._default_registration = default_runtime()
+        self.agent = self._default_registration.factory(
             config,
             http_client=http_client,
             plugin_http_pool=plugin_http_pool,
         )
+        self._runtime_agents = {}
         self._pending_workers = {}
         self._pending_cleanup_runs = set()
+
+    @classmethod
+    def _cache_value(cls, value):
+        """Freeze a config value into a stable, bounded cache key component."""
+
+        if isinstance(value, dict):
+            return tuple(sorted((key, cls._cache_value(item)) for key, item in value.items()))
+        if isinstance(value, (list, tuple, set, frozenset)):
+            items = [cls._cache_value(item) for item in value]
+            return tuple(sorted(items, key=repr)) if isinstance(value, (set, frozenset)) else tuple(items)
+        try:
+            hash(value)
+        except TypeError:
+            if hasattr(value, "__dict__"):
+                return tuple(sorted(
+                    (key, cls._cache_value(item)) for key, item in vars(value).items()
+                ))
+            return ("id", id(value))
+        return value
+
+    @classmethod
+    def _config_cache_key(cls, config):
+        """Identify a runtime configuration by value when it can be inspected."""
+
+        if dataclasses.is_dataclass(config):
+            return (
+                "dataclass",
+                type(config),
+                tuple(
+                    (field.name, cls._cache_value(getattr(config, field.name)))
+                    for field in dataclasses.fields(config)
+                ),
+            )
+        if hasattr(config, "__dict__"):
+            return (
+                "object",
+                type(config),
+                tuple(sorted(
+                    (key, cls._cache_value(item)) for key, item in vars(config).items()
+                )),
+            )
+        return ("id", id(config))
+
+    def _agent_for(self, runtime_id, runtime, config):
+        """Reuse the declared default agent or a cached runtime for this config."""
+
+        agent = getattr(self, "agent", None)
+        default_runtime_id = getattr(self, "_default_runtime_id", None)
+        if default_runtime_id is None:
+            try:
+                default_runtime_id, _ = default_runtime()
+            except RuntimeSelectionError:
+                default_runtime_id = None
+        default_registration = getattr(self, "_default_registration", None)
+        if (
+            runtime_id == default_runtime_id
+            and (default_registration is None or default_registration is runtime)
+            and config is getattr(agent, "config", None)
+        ):
+            return agent
+        cache = getattr(self, "_runtime_agents", None)
+        if cache is None:
+            cache = {}
+            self._runtime_agents = cache
+        key = (runtime_id, id(runtime), self._config_cache_key(config))
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+        instance = runtime.factory(
+            config,
+            http_client=getattr(agent, "http_client", None),
+            plugin_http_pool=getattr(agent, "plugin_http_pool", None),
+        )
+        cache[key] = instance
+        return instance
 
     def _track_pending_worker(self, run_uuid, worker_task):
         """Track a timed-out agent task until its worker has stopped."""
@@ -388,11 +466,7 @@ class LensNodeExecutor:
                 "detail": {"message": str(exc)},
             })
             return
-        agent = self.agent
-        if runtime_id != DEEP_AGENTS_RUNTIME or config is not agent.config:
-            agent = runtime.factory(
-                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-            )
+        agent = self._agent_for(runtime_id, runtime, config)
         answer = agent.answer
         runtime_name = runtime.label
         cancel_task_on_stop = runtime.cancel_task_on_stop

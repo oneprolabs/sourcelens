@@ -2,14 +2,17 @@
 
 import asyncio
 import sys
+import threading
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
-from lensnode import acp_subscription, runtime_registry
-from lensnode.acp_poc.client import ACPSubscriptionAuthRequired, ask
-from lensnode.acp_poc.diagnostics import ACPFailure
+from lensnode import runtime_registry
+from lensnode.plugins.runtime.acp.client import ask
+from lensnode.plugins.runtime.acp.diagnostics import ACPFailure
+from lensnode.plugins.runtime.codex import subscription as acp_subscription
+from lensnode.plugins.runtime.codex.adapter import ACPSubscriptionAuthRequired, CodexACPAdapter
 
 
 def test_subscription_keeps_https_proxy_without_platform_credentials(tmp_path, monkeypatch):
@@ -63,7 +66,8 @@ send(id=prompt["id"], result={"stopReason": "end_turn"})
     output = []
     run = ask(
         [sys.executable, str(adapter), account, str(received)], tmp_path, "Question",
-        acp_subscription.subscription_env(tmp_path, tmp_path), output.append, require_chatgpt=True,
+        acp_subscription.subscription_env(tmp_path, tmp_path), output.append,
+        adapter=CodexACPAdapter(require_auth=True),
     )
     if account == "ChatGPT Plus":
         assert asyncio.run(run) == "Answer"
@@ -139,7 +143,8 @@ send(id=prompt["id"], result={"stopReason": "end_turn"})
     def request(**kwargs):
         return asyncio.run(ask(
             [sys.executable, str(adapter)], tmp_path, "Question",
-            acp_subscription.subscription_env(tmp_path, tmp_path), lambda _: None, require_chatgpt=True, **kwargs,
+            acp_subscription.subscription_env(tmp_path, tmp_path), lambda _: None,
+            adapter=CodexACPAdapter(require_auth=True), **kwargs,
         ))
 
     assert request(list_models=True) == {
@@ -149,3 +154,283 @@ send(id=prompt["id"], result={"stopReason": "end_turn"})
     assert request(model_id="other-model") == "Selected"
     with pytest.raises(ACPFailure, match="selected Codex model is unavailable"):
         request(model_id="not-reported")
+
+
+def test_subscription_runtime_emits_model_and_tool_trajectory_events(tmp_path, monkeypatch):
+    import threading
+
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
+    from lensnode.plugins.runtime.codex.subscription import ACPSubscriptionModelUnavailable, ACPSubscriptionUnavailable
+
+    config = SimpleNamespace(
+        acp_agent_path=sys.executable,
+        acp_subscription_home=str(tmp_path),
+        acp_subscription_id=str(uuid4()),
+        token="slv2.private",
+    )
+    monkeypatch.setattr(acp_subscription, "subscription_home", lambda _config: tmp_path)
+    command = {
+        "run_uuid": "subscription-run",
+        "question": "Question",
+        "history": [],
+        "agent_runtime": {"subscription_model_id": "gpt-test"},
+    }
+    seen = {}
+
+    async def fake_ask(_command, _workspace, _prompt, _env, emit, **kwargs):
+        seen.update(kwargs)
+        on_update = kwargs["on_update"]
+        on_update({
+            "sessionUpdate": "tool_call", "toolCallId": "tool-1", "kind": "execute",
+            "title": "cat /private/PRIVATE_FILE", "status": "in_progress",
+            "rawInput": {"command": "PRIVATE_COMMAND"},
+        })
+        on_update({"sessionUpdate": "tool_call_update", "toolCallId": "tool-1", "status": "completed"})
+        emit("Answer")
+        return "Answer"
+
+    monkeypatch.setattr(acp_subscription, "ask", fake_ask)
+    output = []
+    progress = []
+    result = asyncio.run(acp_subscription.answer_subscription(
+        config,
+        command,
+        emit_output=output.append,
+        on_activity=lambda: None,
+        emit_progress=lambda message, detail: progress.append((message, detail)),
+    ))
+    assert result["answer"] == "Answer"
+    assert output == ["Answer"]
+    assert isinstance(seen["adapter"], CodexACPAdapter)
+    assert seen["adapter"].require_auth is True
+    assert seen["model_id"] == "gpt-test"
+    events = [detail["agent_event"] for _, detail in progress]
+    assert events == [
+        "model.started", "tool.started", "tool.completed", "model.completed",
+    ]
+    starts = [detail for event, detail in (
+        (item["agent_event"], item) for _, item in progress
+    ) if event.endswith(".started")]
+    assert len({detail["call_id"] for detail in starts}) == 2
+    completed = [
+        (item["agent_event"], item["call_id"]) for _, item in progress
+        if item["agent_event"].endswith(".completed")
+    ]
+    assert completed == [
+        ("tool.completed", "tool-1"),
+        ("model.completed", [detail["call_id"] for detail in starts if detail["agent_event"] == "model.started"][0]),
+    ]
+    assert "PRIVATE" not in repr(progress)
+    assert "cat " not in repr(progress)
+
+    async def fail_ask(_command, _workspace, _prompt, _env, emit, **kwargs):
+        kwargs["on_update"]({
+            "sessionUpdate": "tool_call", "toolCallId": "open", "kind": "execute", "status": "in_progress",
+        })
+        raise ACPFailure("adapter_rpc", "model_unavailable", "The selected Codex model is unavailable")
+
+    monkeypatch.setattr(acp_subscription, "ask", fail_ask)
+    failed = []
+    with pytest.raises(ACPSubscriptionModelUnavailable, match="The selected Codex model is unavailable"):
+        asyncio.run(acp_subscription.answer_subscription(
+            config, command, emit_output=lambda _chunk: None, on_activity=lambda: None,
+            emit_progress=lambda message, detail: failed.append(detail["agent_event"]),
+        ))
+    assert failed == ["model.started", "tool.started", "tool.failed", "model.failed"]
+
+    async def cancel_ask(_command, _workspace, _prompt, _env, emit, **kwargs):
+        kwargs["on_update"]({
+            "sessionUpdate": "tool_call", "toolCallId": "open-cancel", "kind": "execute", "status": "in_progress",
+        })
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(acp_subscription, "ask", cancel_ask)
+    cancelled = []
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(acp_subscription.answer_subscription(
+            config, command, emit_output=lambda _chunk: None, on_activity=lambda: None,
+            emit_progress=lambda message, detail: cancelled.append(detail["agent_event"]),
+        ))
+    assert cancelled == ["model.started", "tool.started", "tool.failed", "model.failed"]
+
+    async def unavailable_ask(*_args, **_kwargs):
+        raise ACPFailure("adapter_rpc", "timeout", "ACP request timed out")
+
+    monkeypatch.setattr(acp_subscription, "ask", unavailable_ask)
+    with pytest.raises(ACPSubscriptionUnavailable, match="The personal Codex request did not complete"):
+        asyncio.run(acp_subscription.answer_subscription(
+            config, command, emit_output=lambda _chunk: None, on_activity=lambda: None,
+        ))
+
+    async def fake_subscription(_config, _command, *, emit_output, on_activity, emit_progress=None):
+        assert emit_output is not None and on_activity is not None
+        emit_progress("ACP: model.started", {"agent_event": "model.started", "call_id": "model-1"})
+        return {"answer": "delegated", "samples": [], "citations": [], "token_usage": {}, "stop_reason": "end_turn"}
+
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda _config: True)
+    monkeypatch.setattr(acp_runtime, "answer_subscription", fake_subscription)
+    dequeued = []
+    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+        {**command, "agent_runtime": {"model_mode": "instance_managed"}},
+        lambda message, detail: dequeued.append((message, detail)),
+        lambda *_args: None,
+        lambda: None,
+        threading.Event(),
+    ))
+    assert result["answer"] == "delegated"
+    assert dequeued == [("ACP: model.started", {"agent_event": "model.started", "call_id": "model-1"})]
+
+
+def test_subscription_run_emits_matched_model_and_codex_tool_events(tmp_path, monkeypatch):
+    import threading
+
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
+
+    adapter = tmp_path / "adapter.py"
+    adapter.write_text(f"""#!{sys.executable}
+import json
+import sys
+
+def read():
+    return json.loads(input())
+def send(**fields):
+    print(json.dumps(dict(jsonrpc="2.0", **fields)), flush=True)
+def reply(request, **result):
+    send(id=request["id"], result=result)
+
+request = read()
+reply(request, protocolVersion=1)
+send(method="_auth/status_update", params={{"authStatus": {{
+    "state": "authenticated", "accounts": [{{"label": "ChatGPT Plus", "active": True}}],
+}}}})
+request = read()
+assert request["method"] == "session/new"
+reply(request, sessionId="fresh")
+prompt = read()
+assert prompt["method"] == "session/prompt"
+send(method="session/update", params={{"sessionId": "fresh", "update": {{
+    "sessionUpdate": "tool_call", "toolCallId": "codex-1",
+    "title": "cat /private/PRIVATE_FILE", "kind": "execute", "status": "in_progress",
+    "rawInput": {{"command": "cat /private/PRIVATE_FILE"}}, "rawOutput": {{"stdout": "PRIVATE_OUTPUT"}},
+}}}})
+send(method="session/update", params={{"sessionId": "fresh", "update": {{
+    "sessionUpdate": "tool_call_update", "toolCallId": "codex-1", "status": "completed",
+    "rawOutput": {{"stdout": "PRIVATE_OUTPUT"}},
+}}}})
+send(method="session/update", params={{"sessionId": "fresh", "update": {{
+    "sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Answer"}},
+}}}})
+reply(prompt, stopReason="end_turn")
+""")
+    adapter.chmod(0o755)
+    monkeypatch.setattr(acp_subscription, "subscription_home", lambda _config: tmp_path)
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda _config: True)
+    config = SimpleNamespace(acp_agent_path=str(adapter))
+    command = {
+        "task": "general_chat", "question": "Question", "run_uuid": "subscription-run",
+        "agent_runtime": {"model_mode": "instance_managed", "subscription_model_id": ""},
+        "remaining_run_timeout_s": 30,
+    }
+    progress = []
+    output = []
+    result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+        command,
+        lambda message, detail: progress.append((message, detail)),
+        output.append,
+        lambda: None,
+        threading.Event(),
+    ))
+
+    assert result["answer"] == "Answer"
+    assert output == ["Answer"]
+    events = [(detail["agent_event"], detail) for _message, detail in progress]
+    assert [event for event, _detail in events] == [
+        "model.started", "tool.started", "tool.completed", "model.completed",
+    ]
+    model_start = events[0][1]["call_id"]
+    tool_start = events[1][1]["call_id"]
+    assert model_start.startswith("acp-subscription-model:")
+    assert tool_start == "codex-1"
+    assert events[1][1] == {"agent_event": "tool.started", "call_id": "codex-1", "name": "execute", "kind": "execute"}
+    assert events[2][1]["call_id"] == tool_start
+    assert events[2][1]["status"] == "completed"
+    assert events[3][1]["call_id"] == model_start
+    assert events[3][1]["duration_ms"] >= 0
+    assert all(secret not in repr(progress) for secret in ("PRIVATE", "/private"))
+
+
+def test_subscription_failure_and_cancellation_close_open_tool_spans(tmp_path, monkeypatch):
+    import threading
+
+    from lensnode.plugins.runtime.codex import runtime as acp_runtime
+
+    adapter = tmp_path / "adapter.py"
+    adapter.write_text(f"""#!{sys.executable}
+import json
+
+def read():
+    return json.loads(input())
+def send(**fields):
+    print(json.dumps(dict(jsonrpc="2.0", **fields)), flush=True)
+def reply(request, **result):
+    send(id=request["id"], result=result)
+
+request = read()
+reply(request, protocolVersion=1)
+send(method="_auth/status_update", params={{"authStatus": {{
+    "state": "authenticated", "accounts": [{{"label": "ChatGPT Plus", "active": True}}],
+}}}})
+request = read()
+reply(request, sessionId="fresh")
+prompt = read()
+send(method="session/update", params={{"sessionId": "fresh", "update": {{
+    "sessionUpdate": "tool_call", "toolCallId": "open-tool", "kind": "execute", "status": "in_progress",
+}}}})
+send(id=prompt["id"], error={{"code": -32603, "message": "PRIVATE_ERROR"}})
+""")
+    adapter.chmod(0o755)
+    monkeypatch.setattr(acp_subscription, "subscription_home", lambda _config: tmp_path)
+    monkeypatch.setattr(acp_runtime, "acp_runtime_available", lambda _config: True)
+    config = SimpleNamespace(acp_agent_path=str(adapter))
+    command = {
+        "task": "general_chat", "question": "Question", "run_uuid": "subscription-fail",
+        "agent_runtime": {"model_mode": "instance_managed", "subscription_model_id": ""},
+        "remaining_run_timeout_s": 30,
+    }
+    progress = []
+    with pytest.raises(acp_subscription.ACPSubscriptionUnavailable, match="The personal Codex request did not complete"):
+        asyncio.run(acp_runtime.LensACPRuntime(config).answer(
+            command,
+            lambda message, detail: progress.append((message, detail)),
+            lambda *_args: None,
+            lambda: None,
+            threading.Event(),
+        ))
+    details = [detail for _message, detail in progress]
+    assert [detail["agent_event"] for detail in details] == [
+        "model.started", "tool.started", "tool.failed", "model.failed",
+    ]
+    assert details[1]["call_id"] == details[2]["call_id"] == "open-tool"
+    assert details[2]["status"] == "interrupted"
+    assert details[0]["call_id"] == details[3]["call_id"]
+    assert "PRIVATE_ERROR" not in repr(progress)
+
+    async def cancel_ask(*_args, **kwargs):
+        kwargs["on_update"]({
+            "sessionUpdate": "tool_call", "toolCallId": "cancel-tool", "kind": "execute", "status": "in_progress",
+        })
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(acp_subscription, "ask", cancel_ask)
+    cancelled = []
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(acp_subscription.answer_subscription(
+            config, command,
+            emit_output=lambda *_args: None,
+            on_activity=lambda: None,
+            emit_progress=lambda message, detail: cancelled.append(detail),
+        ))
+    assert [detail["agent_event"] for detail in cancelled] == [
+        "model.started", "tool.started", "tool.failed", "model.failed",
+    ]
+    assert cancelled[1]["call_id"] == cancelled[2]["call_id"] == "cancel-tool"
