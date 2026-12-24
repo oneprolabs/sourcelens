@@ -1736,16 +1736,15 @@ def select_execution_lensnode(
         if not report_candidates:
             raise LensNodeDispatchError("REPORT_NODE_UNAVAILABLE")
         candidates = report_candidates
-    if require_document_attachments and not any(
-        supports_document_attachments(node) and match_runtime(node, agent_runtime) for node in candidates
-    ):
-        raise AttachmentError("DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE")
     candidates = [
         node for node in candidates
         if (not require_document_attachments or supports_document_attachments(node))
         and match_runtime(node, agent_runtime)
-        and (agent_runtime["profile"] != "external_read_only" or supports_chatgpt_read_only(node))
     ]
+    if require_document_attachments and not candidates:
+        raise AttachmentError("DOCUMENT_ATTACHMENTS_UNSUPPORTED_BY_LENSNODE")
+    if agent_runtime["profile"] == "external_read_only":
+        candidates = [node for node in candidates if supports_chatgpt_read_only(node)]
     if not candidates:
         raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
     return min(candidates, key=lambda item: (item.active_runs, item.created_at))

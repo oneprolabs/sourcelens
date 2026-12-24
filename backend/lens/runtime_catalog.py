@@ -61,6 +61,12 @@ def runtime_catalog():
     return [runtime_descriptor(runtime_id) for runtime_id in RUNTIME_CATALOG]
 
 
+def supports_model_source(runtime_id, model_source):
+    """Return whether a trusted runtime accepts a connection model source."""
+
+    return model_source in RUNTIME_CATALOG.get(runtime_id, {}).get("model_modes", ())
+
+
 def ensure_builtin_connections(sender, using, apps=django_apps, **kwargs):
     """Restore the built-in directory on a database reset."""
 

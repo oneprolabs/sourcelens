@@ -18,6 +18,7 @@ from .runtime_catalog import (
     PLATFORM_MANAGED,
     RUNTIME_CATALOG,
     runtime_descriptor,
+    supports_model_source,
 )
 
 SUBSCRIPTION_LABEL = "acp_subscription_v1"
@@ -47,7 +48,9 @@ def connection_available_to(tenant_id):
     """Include system connections and managed connections belonging to this tenant."""
 
     shared = Q(tenant__isnull=True)
-    return RuntimeConnection.objects.filter(shared | Q(tenant_id=tenant_id) if tenant_id else shared)
+    if tenant_id:
+        shared |= Q(tenant_id=tenant_id)
+    return RuntimeConnection.objects.filter(shared)
 
 
 def load_admitted_connection(ref, tenant_id):
@@ -79,7 +82,7 @@ def admitted_runtime(
     if row is None:
         return None
     mode = row.model_source
-    if mode not in RUNTIME_CATALOG.get(row.runtime_id, {}).get("model_modes", ()):
+    if not supports_model_source(row.runtime_id, mode):
         return None
     requirement = {
         **runtime_requirement(task, runtime_id=internal_runtime_id or row.runtime_id, profile=profile,
@@ -114,9 +117,7 @@ def connection_allows_run(requirement, tenant_id):
         row = load_admitted_connection(requirement["connection_ref"], tenant_id)
     except (ValueError, ValidationError):
         return False
-    return bool(
-        row and row.model_source == mode and mode in RUNTIME_CATALOG.get(row.runtime_id, {}).get("model_modes", ())
-    )
+    return bool(row and row.model_source == mode and supports_model_source(row.runtime_id, mode))
 
 
 def is_subscription_node(node):

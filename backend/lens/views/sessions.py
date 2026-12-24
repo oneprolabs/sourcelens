@@ -493,7 +493,7 @@ class SessionViewSet(BaseAuthenticatedViewSet):
         """List models that the current conversation may select."""
 
         session = self.get_object()
-        if session.assistant.runtime_model_mode == "instance_managed":
+        if session.assistant.runtime_model_mode == INSTANCE_MANAGED:
             status_value, models = subscription_catalog(session.tenant_id, session.assistant.runtime_connection)
             return Response({
                 "source": "subscription",
