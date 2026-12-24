@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from lens.tests.runtime_fixtures import runtime_node
+from lens.tests.runtime_fixtures import runtime_node, runtime_snapshot
 from lens.evaluation.engine.batch import (
     advance_evaluation_run,
     cancel_evaluation_run,
@@ -539,6 +539,9 @@ class EvaluationEngineTests(TestCase):
             question="Evaluation question",
             enqueue=False,
             run_source=Run.Source.EVALUATION,
+            evaluation_snapshot=runtime_snapshot(
+                self.assistant, profile="evaluation", node=self.node,
+            ),
         )
         user_session = Session.objects.create(
             assistant=self.assistant,

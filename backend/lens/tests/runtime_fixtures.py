@@ -1,7 +1,7 @@
 """Explicit runtime reports and frozen contracts for independent test fixtures."""
 
 from lens.models import LensNode
-from lens.runtime_capabilities import CAPABILITY_LABEL, runtime_requirement
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, match_runtime, runtime_requirement
 
 TASKS = ("general_chat", "knowledge_qa", "code_analysis")
 PROFILES = ("interactive", "evaluation", "automation", "external_read_only")
@@ -45,3 +45,29 @@ def runtime_contract(run, *, profile="interactive", features=()):
         "connection_version": connection.version,
         "target_node_uuid": str(run.lensnode.uuid),
     }
+
+
+def runtime_snapshot(assistant, *, profile="interactive", node=None, features=(), model_mode=None):
+    """Freeze a valid runtime contract and model snapshot for an Assistant fixture."""
+
+    from lens.services import freeze_runtime_models
+
+    connection = assistant.runtime_connection
+    requirement = runtime_requirement(
+        assistant.capability,
+        runtime_id=connection.runtime_id,
+        profile=profile,
+        features=features,
+        model_mode=model_mode or assistant.runtime_model_mode,
+    )
+    if node is not None:
+        matched = match_runtime(node, requirement)
+        requirement["revision"] = matched["revision"] if matched else "fixture-r1"
+        requirement["target_node_uuid"] = str(node.uuid)
+    else:
+        requirement["revision"] = "fixture-r1"
+        requirement["target_node_uuid"] = str(connection.lensnode.uuid) if connection.lensnode_id else None
+    requirement["connection_ref"] = str(connection.uuid)
+    requirement["connection_version"] = connection.version
+    tenant = assistant.tenant if assistant.tenant_id else None
+    return {SNAPSHOT_KEY: requirement, **freeze_runtime_models(assistant, tenant, requirement)}

@@ -23,7 +23,7 @@ from lens.models import (
 from lens.runtime_capabilities import runtime_requirement
 from lens.services import create_execution_run, select_execution_lensnode
 from lens.tasks import run_retention_task
-from lens.tests.runtime_fixtures import runtime_node
+from lens.tests.runtime_fixtures import runtime_node, runtime_snapshot
 
 User = get_user_model()
 
@@ -106,6 +106,9 @@ class EvaluationFoundationTests(TestCase):
             question="Question",
             enqueue=False,
             run_source=Run.Source.EVALUATION,
+            evaluation_snapshot=runtime_snapshot(
+                self.assistant, profile="evaluation", node=self.evaluation_node,
+            ),
         )
         source_run.status = Run.Status.DONE
         source_run.finished_at = timezone.now() - timedelta(days=40)
@@ -131,6 +134,9 @@ class EvaluationFoundationTests(TestCase):
             question="Question",
             enqueue=False,
             run_source=Run.Source.EVALUATION,
+            evaluation_snapshot=runtime_snapshot(
+                self.assistant, profile="evaluation", node=self.evaluation_node,
+            ),
         )
         run.status = Run.Status.DONE
         run.outcome = Run.Outcome.PARTIAL

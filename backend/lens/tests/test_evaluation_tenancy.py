@@ -13,7 +13,6 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
-from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.comparison import compare_batches
 from lens.evaluation.engine.batch import (
     _reenqueue_stuck_case_runs,
@@ -42,6 +41,8 @@ from lens.models import (
     RunTraceEvent,
     Session,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.tests.runtime_fixtures import runtime_node, runtime_snapshot
 
 
 class EvaluationTenancyTests(TestCase):
@@ -85,7 +86,13 @@ class EvaluationTenancyTests(TestCase):
         case = EvaluationCase.objects.create(dataset=dataset, input=f"Question for {assistant.slug}")
         record_dataset_revision(dataset)
         batch = EvaluationRun.objects.create(
-            dataset=dataset, requested_by=user, status="completed", config_snapshot={"requested_by": str(user.pk)}
+            dataset=dataset,
+            requested_by=user,
+            status="completed",
+            config_snapshot={
+                "requested_by": str(user.pk),
+                SNAPSHOT_KEY: runtime_snapshot(assistant, profile="evaluation", node=self.node)[SNAPSHOT_KEY],
+            },
         )
         result = EvaluationResult.objects.create(
             evaluation_run=batch, case=case, output_snapshot=f"Answer for {assistant.slug}", scores={"answer": 1}

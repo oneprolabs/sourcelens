@@ -19,6 +19,7 @@ from lens.models import (
     Skill,
 )
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class AssistantDataSourceTenantScopeTests(TestCase):
@@ -28,7 +29,7 @@ class AssistantDataSourceTenantScopeTests(TestCase):
         user_model = get_user_model()
         self.tenant_a = Tenant.objects.create(name="Tenant A", slug="tenant-a")
         self.tenant_b = Tenant.objects.create(name="Tenant B", slug="tenant-b")
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Tenant scope node",
             workspace_path="/workspace",
             status=LensNode.Status.ONLINE,

@@ -26,6 +26,7 @@ from lens.models import (
     SecretVersion,
     Session,
 )
+from lens.tests.runtime_fixtures import runtime_snapshot
 
 
 class BuiltinDecisionTests(TestCase):
@@ -257,7 +258,10 @@ class BuiltinDecisionTests(TestCase):
 
         self.assistant.decision_model_ref = None
         self.assistant.decision_analyses = {"plan_quality": {}}
-        snapshot = _build_run_runtime_snapshot(self.assistant, self.node, "en", self.session)
+        snapshot = {
+            **_build_run_runtime_snapshot(self.assistant, self.node, "en", self.session),
+            **runtime_snapshot(self.assistant, node=self.node),
+        }
         self.assertEqual(snapshot["decision_model"], {})
         self.assertEqual(snapshot["model_refs"]["decision"], "")
         self.execution.runtime_snapshot = snapshot
