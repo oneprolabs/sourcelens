@@ -76,6 +76,37 @@ def _custom_tool_definition(tool):
     }
 
 
+def _append_tool(tool, tools, custom_names):
+    """Translate one Responses tool definition and flatten namespace groups."""
+    if not isinstance(tool, dict):
+        return
+    kind = tool.get("type")
+    if kind == "namespace":
+        nested = tool.get("tools")
+        if not isinstance(nested, list):
+            raise ValueError("Unsupported Responses namespace tool")
+        for item in nested:
+            _append_tool(item, tools, custom_names)
+        return
+    if kind == "function":
+        function = tool.get("function") if isinstance(tool.get("function"), dict) else tool
+        tools.append(
+            {
+                "type": "function",
+                "function": {
+                    key: function[key]
+                    for key in ("name", "description", "parameters", "strict")
+                    if key in function
+                },
+            }
+        )
+    elif kind == "custom":
+        if not isinstance(tool.get("name"), str) or not tool["name"]:
+            raise ValueError("Unsupported Responses custom tool")
+        tools.append(_custom_tool_definition(tool))
+        custom_names.append(tool["name"])
+
+
 def gateway_payload(params, model_ref, run_uuid):
     """Pin the gateway identity outside the agent request and translate stateless input."""
     if params.get("previous_response_id") or not isinstance(params.get("input"), (list, str)):
@@ -86,11 +117,17 @@ def gateway_payload(params, model_ref, run_uuid):
     transcript = params["input"]
     if isinstance(transcript, str):
         transcript = [{"role": "user", "content": transcript}]
+    additional_tools = []
     for item in transcript:
         kind = item.get("type", "message")
         if kind == "message" and item.get("role") in {"system", "developer", "user", "assistant"}:
             role = "system" if item["role"] == "developer" else item["role"]
             messages.append({"role": role, "content": _text(item["content"])})
+        elif kind == "additional_tools":
+            nested = item.get("tools")
+            if not isinstance(nested, list):
+                raise ValueError("Unsupported Responses additional tools")
+            additional_tools.extend(nested)
         elif kind == "function_call":
             message = _tool_call_message(messages)
             message.setdefault("tool_calls", []).append(
@@ -123,27 +160,8 @@ def gateway_payload(params, model_ref, run_uuid):
             raise ValueError(f"Unsupported Responses input item: {kind}")
     tools = []
     custom_names = []
-    for tool in params.get("tools", []):
-        if not isinstance(tool, dict):
-            continue
-        kind = tool.get("type")
-        if kind == "function":
-            function = tool.get("function") if isinstance(tool.get("function"), dict) else tool
-            tools.append(
-                {
-                    "type": "function",
-                    "function": {
-                        key: function[key]
-                        for key in ("name", "description", "parameters", "strict")
-                        if key in function
-                    },
-                }
-            )
-        elif kind == "custom":
-            if not isinstance(tool.get("name"), str) or not tool["name"]:
-                raise ValueError("Unsupported Responses custom tool")
-            tools.append(_custom_tool_definition(tool))
-            custom_names.append(tool["name"])
+    for tool in (*params.get("tools", []), *additional_tools):
+        _append_tool(tool, tools, custom_names)
     payload = {"model_ref": model_ref, "run_uuid": run_uuid, "messages": messages, "return_message": True}
     if tools:
         payload["tools"] = tools

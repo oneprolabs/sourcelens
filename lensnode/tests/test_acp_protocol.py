@@ -114,6 +114,61 @@ def test_gateway_translates_tool_roundtrip_and_binds_identity():
     json.dumps(events)
 
 
+def test_gateway_harvests_namespaced_additional_tools_from_input():
+    payload = gateway_payload(
+        {
+            "input": [
+                {
+                    "type": "additional_tools",
+                    "role": "developer",
+                    "tools": [
+                        {
+                            "type": "namespace",
+                            "name": "functions",
+                            "description": "",
+                            "tools": [
+                                {"type": "custom", "name": "exec", "description": "Run code"},
+                                {
+                                    "type": "function",
+                                    "name": "wait",
+                                    "description": "Wait for code",
+                                    "parameters": {"type": "object", "properties": {}},
+                                },
+                            ],
+                        }
+                    ],
+                },
+                {"role": "user", "content": [{"type": "input_text", "text": "Question"}]},
+            ],
+            "tools": [{"type": "function", "name": "direct", "parameters": {}}],
+        },
+        "bound-model",
+        "bound-run",
+    )
+    assert payload["messages"] == [{"role": "user", "content": "Question"}]
+    assert [tool["function"]["name"] for tool in payload["tools"]] == ["direct", "exec", "wait"]
+    assert payload["_acp_custom_tools"] == ["exec"]
+    assert payload["tools"][1]["function"]["parameters"]["required"] == ["input"]
+
+
+def test_gateway_rejects_invalid_additional_tools():
+    with pytest.raises(ValueError, match="Unsupported Responses additional tools"):
+        gateway_payload({"input": [{"type": "additional_tools", "tools": "invalid"}]}, "model", "run")
+    with pytest.raises(ValueError, match="Unsupported Responses namespace tool"):
+        gateway_payload(
+            {
+                "input": [
+                    {
+                        "type": "additional_tools",
+                        "tools": [{"type": "namespace", "name": "functions", "tools": "invalid"}],
+                    }
+                ]
+            },
+            "model",
+            "run",
+        )
+
+
 def test_gateway_translates_responses_images_and_merges_adjacent_text():
     payload = gateway_payload(
         {
@@ -239,6 +294,111 @@ def test_bridge_forwards_to_pinned_gateway_and_handles_tool_results():
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_bridge_isolates_codex_out_of_band_title_request(caplog):
+    started = threading.Event()
+    release = threading.Event()
+    completed = []
+    observed = []
+
+    def complete(payload, call_model):
+        completed.append(payload)
+        started.set()
+        assert release.wait(timeout=5)
+        return {"message": {"content": "Main answer"}}
+
+    main_body = {
+        "client_metadata": {"thread_id": "main-thread", "session_id": "main-thread"},
+        "input": [{"role": "user", "content": [{"type": "input_text", "text": "Question"}]}],
+        "tools": [{"type": "function", "name": "shell_command", "parameters": {}}],
+    }
+    title_body = {
+        "client_metadata": {"thread_id": "title-thread", "session_id": "title-thread"},
+        "input": [
+            {
+                "type": "additional_tools",
+                "role": "developer",
+                "tools": [{
+                    "type": "namespace",
+                    "name": "functions",
+                    "tools": [{"type": "custom", "name": "exec", "description": "Run code"}],
+                }],
+            },
+            {
+                "role": "user",
+                "content": [{"type": "input_text", "text": "Your task is to generate a very short title"}],
+            },
+        ],
+    }
+
+    with bridge.serve_gateway(
+        "http://gateway.test", "private-token", "model", "run-isolation", "catalog",
+        observe=lambda *args: observed.append(args), complete=complete,
+    ) as (base, key), httpx.Client(trust_env=False) as client:
+        main_result = {}
+
+        def run_main():
+            main_result["response"] = client.post(
+                f"{base}/responses", json=main_body, headers={"Authorization": f"Bearer {key}"},
+            )
+
+        worker = threading.Thread(target=run_main)
+        worker.start()
+        assert started.wait(timeout=5)
+        title_response = client.post(
+            f"{base}/responses", json=title_body, headers={"Authorization": f"Bearer {key}"},
+        )
+        assert title_response.status_code == 200
+        assert "response.completed" in title_response.text
+        assert "Conversation" in title_response.text
+        assert len(completed) == 1
+        release.set()
+        worker.join(timeout=5)
+        assert main_result["response"].status_code == 200
+        assert "Main answer" in main_result["response"].text
+
+    assert len(completed) == 1
+    assert observed == [(200, 1, 1)]
+    assert not caplog.records
+
+
+def test_bridge_does_not_claim_primary_identity_from_out_of_band_request_first(caplog):
+    completed = []
+    observed = []
+
+    def complete(payload, call_model):
+        completed.append(payload)
+        return {"message": {"content": "Main answer"}}
+
+    title_body = {
+        "client_metadata": {"thread_id": "title-thread", "session_id": "title-thread"},
+        "input": [
+            {"type": "additional_tools", "tools": [{"type": "custom", "name": "exec", "description": "Run code"}]},
+            {"role": "user", "content": "Your task is to generate a very short title"},
+        ],
+    }
+    main_body = {
+        "client_metadata": {"thread_id": "main-thread", "session_id": "main-thread"},
+        "input": [{"role": "user", "content": "Question"}],
+        "tools": [{"type": "function", "name": "shell_command", "parameters": {}}],
+    }
+
+    with bridge.serve_gateway(
+        "http://gateway.test", "private-token", "model", "run-first-title", "catalog",
+        observe=lambda *args: observed.append(args), complete=complete,
+    ) as (base, key), httpx.Client(trust_env=False) as client:
+        headers = {"Authorization": f"Bearer {key}"}
+        title_response = client.post(f"{base}/responses", json=title_body, headers=headers)
+        main_response = client.post(f"{base}/responses", json=main_body, headers=headers)
+
+    assert title_response.status_code == 200
+    assert main_response.status_code == 200
+    assert "Main answer" in main_response.text
+    assert len(completed) == 1
+    assert completed[0]["messages"] == [{"role": "user", "content": "Question"}]
+    assert observed == [(200, 1, 1)]
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(

@@ -15,6 +15,30 @@ from .responses import gateway_payload, response_events
 MAX_REQUEST_BYTES = 16 * 1024 * 1024
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 MAX_MODEL_CALLS = 16
+OUT_OF_BAND_TITLE = "Conversation"
+
+
+def _request_identity(params):
+    """Return the stable conversation identity Codex attaches to Responses calls."""
+    metadata = params.get("client_metadata")
+    if not isinstance(metadata, dict):
+        return None
+    for key in ("thread_id", "session_id"):
+        value = metadata.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def _looks_out_of_band(params):
+    """Detect Codex side-channel requests that carry their own tool transcript."""
+    if params.get("tools"):
+        return False
+    transcript = params.get("input")
+    return isinstance(transcript, list) and any(
+        isinstance(item, dict) and item.get("type") == "additional_tools"
+        for item in transcript
+    )
 
 
 @contextlib.contextmanager
@@ -34,7 +58,9 @@ def serve_gateway(
     """Expose only Responses on loopback; never pass the node token to the agent."""
     key = secrets.token_urlsafe(32)
     call_lock = threading.Lock()
+    identity_lock = threading.Lock()
     calls = 0
+    primary_identity = None
     with httpx.Client(timeout=timeout, trust_env=False, verify=verify) as upstream:
 
         def call_model(payload):
@@ -74,18 +100,23 @@ def serve_gateway(
             def log_message(self, *_args):
                 pass
 
-            def error(self, status, message, *, stage=None, reason=None, **details):
-                if stage is not None:
+            def error(self, status, message, *, stage=None, reason=None, auxiliary=False, **details):
+                if stage is not None and not auxiliary:
                     log_failure(run_uuid, stage, reason, bridge_status=status, **details)
-                observe(status, 0, 0)
+                if not auxiliary:
+                    observe(status, 0, 0)
                 data = json.dumps({"error": {"message": message}}).encode()
-                self.send_response(status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.send_response(status)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                except OSError:
+                    pass
 
             def do_POST(self):
+                nonlocal primary_identity
                 self.connection.settimeout(10)
                 if self.path != "/v1/responses":
                     return self.error(404, "Unknown endpoint")
@@ -98,15 +129,37 @@ def serve_gateway(
                             413, "Invalid Responses request size", stage="bridge_request", reason="invalid_size",
                         )
                     params = json.loads(self.rfile.read(length))
-                    payload = gateway_payload(params, model_ref, run_uuid)
-                    custom_tool_names = list(payload.get("_acp_custom_tools") or [])
+                    if not isinstance(params, dict):
+                        raise ValueError("Responses request must be an object")
                 except (ValueError, AttributeError, KeyError, TypeError, TimeoutError):
                     return self.error(
                         400, "Unsupported Responses request", stage="bridge_request", reason="invalid_request",
                     )
+                identity = _request_identity(params)
+                with identity_lock:
+                    if primary_identity is None:
+                        if identity is not None and _looks_out_of_band(params):
+                            auxiliary = True
+                        else:
+                            if identity is not None:
+                                primary_identity = identity
+                            auxiliary = False
+                    else:
+                        auxiliary = identity is not None and identity != primary_identity
+                try:
+                    payload = gateway_payload(params, model_ref, run_uuid)
+                    custom_tool_names = list(payload.get("_acp_custom_tools") or [])
+                except (ValueError, AttributeError, KeyError, TypeError):
+                    return self.error(
+                        400, "Unsupported Responses request", stage="bridge_request", reason="invalid_request",
+                        auxiliary=auxiliary,
+                    )
                 stage = "model_completion"
                 try:
-                    reply = complete(payload, call_model) if complete is not None else call_model(payload)
+                    if auxiliary:
+                        reply = {"message": {"content": OUT_OF_BAND_TITLE}}
+                    else:
+                        reply = complete(payload, call_model) if complete is not None else call_model(payload)
                     stage = "response_encoding"
                     if isinstance(reply, dict) and isinstance(reply.get("custom_tool_names"), list):
                         custom_tool_names = list(reply["custom_tool_names"])
@@ -122,21 +175,25 @@ def serve_gateway(
                     return self.error(
                         status, f"LensNode gateway returned HTTP {upstream_status}",
                         stage="model_gateway", reason="http_error", upstream_status=upstream_status,
+                        auxiliary=auxiliary,
                     )
                 except httpx.HTTPError:
                     return self.error(
                         502, "LensNode gateway unavailable", stage="model_gateway", reason="transport_error",
+                        auxiliary=auxiliary,
                     )
                 except ACPFailure as exc:
                     return self.error(
                         502, "Unsupported LensNode gateway response",
-                        stage=exc.stage, reason=exc.reason, **exc.details,
+                        stage=exc.stage, reason=exc.reason, auxiliary=auxiliary, **exc.details,
                     )
                 except (AttributeError, KeyError, TypeError, ValueError):
                     return self.error(
                         502, "Unsupported LensNode gateway response", stage=stage, reason="invalid_response",
+                        auxiliary=auxiliary,
                     )
-                observe(200, len(payload["messages"]), len(payload.get("tools", [])))
+                if not auxiliary:
+                    observe(200, len(payload["messages"]), len(payload.get("tools", [])))
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
@@ -144,7 +201,8 @@ def serve_gateway(
                     self.end_headers()
                     self.wfile.write(body)
                 except OSError as exc:
-                    log_failure(run_uuid, "response_delivery", "io_error", bridge_status=200, errno=exc.errno)
+                    if not auxiliary:
+                        log_failure(run_uuid, "response_delivery", "io_error", bridge_status=200, errno=exc.errno)
 
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
