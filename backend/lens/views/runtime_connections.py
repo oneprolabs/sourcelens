@@ -1,7 +1,7 @@
 """Manage tenant connections without accepting executable or credential input."""
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -56,6 +56,7 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
     runtime_label_key = serializers.SerializerMethodField()
     runtime_description_key = serializers.SerializerMethodField()
     built_in = serializers.SerializerMethodField()
+    assistant_count = serializers.SerializerMethodField()
 
     class Meta:
         model = RuntimeConnection
@@ -78,6 +79,7 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
             "enabled",
             "version",
             "built_in",
+            "assistant_count",
         )
         read_only_fields = ("uuid", "version")
 
@@ -101,6 +103,17 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
 
     def get_built_in(self, obj):
         return obj.tenant_id is None
+
+    def get_assistant_count(self, obj):
+        """Count active assistants in this tenant bound to the connection."""
+
+        annotated = getattr(obj, "assistant_count", None)
+        if annotated is not None:
+            return annotated
+        tenant = self.context.get("tenant")
+        rows = obj.assistants.exclude(status=Assistant.Status.ARCHIVED)
+        rows = rows.filter(tenant=tenant) if tenant is not None else rows.filter(tenant__isnull=True)
+        return rows.count()
 
     def get_subscription_status(self, obj):
         if obj.model_source != INSTANCE_MANAGED:
@@ -184,7 +197,17 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
         scope = Q(tenant=tenant)
         if self.action == "list" and self.request.query_params.get("include_builtin") == "true":
             scope |= Q(tenant__isnull=True)
-        rows = RuntimeConnection.objects.filter(scope).select_related("lensnode").order_by("name", "uuid")
+        rows = RuntimeConnection.objects.filter(scope).select_related("lensnode")
+        if self.request.method != "PATCH":
+            # PostgreSQL rejects FOR UPDATE with aggregate annotations used by locked updates.
+            rows = rows.annotate(
+                assistant_count=Count(
+                    "assistants",
+                    filter=Q(assistants__tenant=tenant) & ~Q(assistants__status=Assistant.Status.ARCHIVED),
+                    distinct=True,
+                ),
+            )
+        rows = rows.order_by("name", "uuid")
         runtime_id = self.request.query_params.get("runtime_id")
         if runtime_id:
             rows = rows.filter(runtime_id=runtime_id)
@@ -244,10 +267,15 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
         """List active tenant gateway models without exposing provider credentials."""
 
         tenant = management_tenant(request)
-        rows = gateway_models(tenant).order_by("provider", "uuid")
+        rows = gateway_models(tenant).order_by("-is_default", "created_at", "pk")
         return Response([
-            {"uuid": uuid, "provider": provider, "model": config.get("model") if isinstance(config, dict) else ""}
-            for uuid, provider, config in rows.values_list("uuid", "provider", "config")
+            {
+                "uuid": uuid,
+                "provider": provider,
+                "model": config.get("model") if isinstance(config, dict) else "",
+                "is_default": is_default,
+            }
+            for uuid, provider, config, is_default in rows.values_list("uuid", "provider", "config", "is_default")
         ])
 
     @action(detail=False, methods=["get"], url_path="targets")

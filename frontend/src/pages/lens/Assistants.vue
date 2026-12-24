@@ -14,7 +14,7 @@
         <BaseButton
           v-if="!showArchived"
           :disabled="readonly"
-          @click="startCreate"
+          @click="startCreate()"
         >
           <Plus :size="14" aria-hidden="true" />{{
             t('lensAdmin.pages.assistants.action')
@@ -40,7 +40,7 @@
         </span>
         <h2>{{ t('lensAdmin.pages.assistants.emptyDirectory') }}</h2>
         <p>{{ t('lensAdmin.pages.assistants.emptyDirectoryHint') }}</p>
-        <BaseButton :disabled="readonly" @click="startCreate">
+        <BaseButton :disabled="readonly" @click="startCreate()">
           <Plus :size="14" aria-hidden="true" />{{
             t('lensAdmin.pages.assistants.action')
           }}
@@ -740,6 +740,7 @@ import {
   watch
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import apiClient from '@/api/index'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
@@ -813,6 +814,8 @@ const emit = defineEmits(['saved', 'close'])
 
 const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
+const route = useRoute()
+const router = useRouter()
 
 const userStore = useUserStore()
 const showNodeDetails = computed(() => isPlatformAdmin(userStore.userInfo))
@@ -893,6 +896,7 @@ const mcps = ref([])
 const pluginConnections = ref([])
 const runtimeConnections = ref([])
 const runtimeConnectionsError = ref(false)
+const requestedConnectionRef = ref('')
 const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
@@ -1427,6 +1431,12 @@ async function loadGlobalSettings() {
   await globalSettingsPromise
 }
 
+function resolveRuntimeConnectionRef(preferred = '') {
+  const rows = runtimeConnections.value
+  if (preferred && rows.some(({ ref }) => ref === preferred)) return preferred
+  return rows.find((item) => item.default)?.ref || ''
+}
+
 async function loadFormResources() {
   if (formResourcesPromise) {
     await formResourcesPromise
@@ -1440,8 +1450,12 @@ async function loadFormResources() {
   const runtimeCatalog = listAssistantRuntimeConnections()
     .then((rows) => {
       runtimeConnections.value = normalizeList(rows)
-      if (mode.value === 'create' && !form.value.runtime_connection_ref) {
-        form.value.runtime_connection_ref = runtimeConnections.value.find((item) => item.default)?.ref || ''
+      if (mode.value !== 'create') return
+      if (requestedConnectionRef.value) {
+        form.value.runtime_connection_ref = resolveRuntimeConnectionRef(requestedConnectionRef.value)
+        requestedConnectionRef.value = ''
+      } else if (!form.value.runtime_connection_ref) {
+        form.value.runtime_connection_ref = resolveRuntimeConnectionRef()
       }
     })
     .catch(() => {
@@ -1871,7 +1885,7 @@ function defaultForm() {
     slug: '',
     lensnode_uuid: '',
     datasource_bindings: [],
-    runtime_connection_ref: runtimeConnections.value.find((item) => item.default)?.ref || '',
+    runtime_connection_ref: resolveRuntimeConnectionRef(requestedConnectionRef.value),
     runtime_connection_name: '',
     runtime_model_mode: 'platform_managed',
     subscription_model_id: '',
@@ -2227,7 +2241,22 @@ watch(showDrawer, (visible, previous) => {
 onMounted(async () => {
   window.addEventListener('focus', refreshModelsAfterSettings)
   await load()
-  if (props.embedded) await startCreate()
+  if (props.embedded) {
+    await startCreate()
+    return
+  }
+  if (route.query.create === '1') {
+    const connection = typeof route.query.connection === 'string' ? route.query.connection : ''
+    await router.replace({
+      path: route.path,
+      query: { ...route.query, create: undefined, connection: undefined },
+      hash: route.hash
+    })
+    if (!readonly.value && !listError.value) {
+      requestedConnectionRef.value = connection
+      await startCreate()
+    }
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshModelsAfterSettings)

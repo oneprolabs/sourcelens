@@ -16,6 +16,7 @@
           :connection-name="assistant.runtime_connection_name || ''"
           :model-source="draft.runtime_model_mode"
           :model-override="Boolean(draft.agent_model_ref)"
+          :model-label="currentModelLabel"
           variant="unstyled"
           :connections="connections"
           :disabled="locked || loadingConnections || connectionsError"
@@ -234,6 +235,34 @@ const missingModel = computed(
       (model) => model.uuid === baseline.value.agent_model_ref
     )
 )
+const currentModelLabel = computed(() => {
+  if (personal.value) {
+    const selected = (selectedConnection.value?.subscription_models || []).find(
+      ({ id }) => id === draft.value.subscription_model_id
+    )
+    return (
+      selected?.name ||
+      t('lensAdmin.assistantRuntime.subscriptionDefaultModel')
+    )
+  }
+  if (draft.value.agent_model_ref) {
+    return modelLabel(draft.value.agent_model_ref)
+  }
+  const connectionDefault = selectedConnection.value?.default_model_ref
+  if (connectionDefault) {
+    const model = models.value?.find(
+      ({ uuid }) => uuid === connectionDefault
+    )
+    return model
+      ? formatLLMConfigLabel(model)
+      : t('lensAdmin.assistantRuntime.defaultConnectionModel')
+  }
+  const tenantDefault =
+    models.value?.find((model) => model.is_default) || models.value?.[0]
+  return tenantDefault
+    ? formatLLMConfigLabel(tenantDefault)
+    : t('lensAdmin.assistantRuntime.defaultModel')
+})
 const changes = computed(() =>
   Object.fromEntries(
     Object.entries(draft.value).filter(

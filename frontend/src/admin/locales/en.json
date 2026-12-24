@@ -3863,7 +3863,29 @@
       "nameExists": "This connection name is already in use. Choose a different name.",
       "targetUnavailable": "That node is unavailable. Select another node or use automatic routing.",
       "created": "Runtime connection created.",
-      "updated": "Runtime connection updated."
+      "updated": "Runtime connection updated.",
+      "flowLabel": "Setup flow",
+      "flowModels": "Models",
+      "flowModelsReady": "{count} available · Default {model}",
+      "flowModelsMissing": "No platform models configured",
+      "flowConnections": "Execution environments",
+      "flowConnectionsReady": "{enabled} of {total} enabled · {builtIn} built in",
+      "flowAssistants": "Assistants",
+      "flowAssistantsReady": "{count} assistants linked",
+      "flowAssistantsEmpty": "Create an assistant for an environment",
+      "assistantCount": "No assistants | {count} assistant | {count} assistants",
+      "createAssistant": "New assistant",
+      "createAssistantFor": "Create an assistant with {name}",
+      "connectionDefaultModel": "Connection default",
+      "tenantDefaultModel": "Tenant default model",
+      "tenantDefaultBadge": "Tenant default",
+      "subscriptionModelChosen": "Selected subscription model",
+      "noGatewayModel": "No platform model configured",
+      "noGatewayModelHint": "Add an active platform gateway model in LLM configuration before assistants use this environment.",
+      "modelInEffect": "Model in effect",
+      "tenantDefaultPreview": "Tenant default · {model}",
+      "manageModels": "Manage models (opens in a new tab)",
+      "configureModels": "Configure models (opens in a new tab)"
     },
     "runtimePlugins": {
       "deepAgents": "Deep Agents",
@@ -3910,7 +3932,10 @@
       "otherSettings": "Other runtime settings",
       "modelsFailed": "Could not load available models.",
       "conflict": "This assistant changed. Refresh to discard this draft and load the latest settings.",
-      "reloadFailed": "Could not load the latest settings. Try again."
+      "reloadFailed": "Could not load the latest settings. Try again.",
+      "modelInUse": "Model in use",
+      "noConnections": "No runtime connections are available.",
+      "configureConnections": "Configure environments (opens in a new tab)"
     },
     "assistantUsage": {
       "title": "Usage",
@@ -4460,7 +4485,9 @@
       "noDecisionModel": "None (keep the existing flow)",
       "decisionAutomatic": "Automatic (based on assistant capability)",
       "decisionModelHint": "Optional. Configure a dedicated model for evidence checks and candidate ranking, or leave it unset to keep the existing processing flow.",
-      "configureDecisionModel": "Configure a decision model (opens in a new tab)"
+      "configureDecisionModel": "Configure a decision model (opens in a new tab)",
+      "noChatModel": "No chat model is available.",
+      "configureModel": "Configure models (opens in a new tab)"
     },
     "thinkingModes": {
       "normal": "Normal thinking",

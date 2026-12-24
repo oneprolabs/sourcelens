@@ -100,6 +100,11 @@ class ACPSubscriptionTests(TestCase):
         url = "/api/lens/admin/runtime-connections/"
         catalog = self.client.get(f"{url}models/")
         self.assertEqual({row["model"] for row in catalog.data}, set(models) - {"foreign"})
+        self.assertEqual(
+            [row["model"] for row in catalog.data],
+            ["tenant-default", "connection-default", "assistant-override"],
+        )
+        self.assertEqual([row["is_default"] for row in catalog.data], [True, False, False])
         self.assertNotIn("fixture-secret", str(catalog.data))
         connection = self.client.post(url, {
             "name": "Gateway", "runtime_id": "codex", "default_model_ref": models["connection-default"],

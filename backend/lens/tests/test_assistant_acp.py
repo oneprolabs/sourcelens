@@ -270,3 +270,33 @@ class RuntimeConnectionTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400, response.data)
         self.assertEqual(response.data["lensnode_uuid"][0], "RUNTIME_TARGET_UNAVAILABLE")
+
+    def test_connection_list_reports_active_assistant_counts_within_tenant(self):
+        user = get_user_model().objects.create_user(username="runtime-count-admin")
+        TenantMembership.objects.create(user=user, tenant=self.tenant, role=TenantMembership.Role.TENANT_ADMIN)
+        connection = self.tenant.runtime_connections.create(name="Counted runtime", runtime_id=DEEP_AGENTS)
+        Assistant.objects.create(
+            name="Active tenant assistant", slug="active-count", tenant=self.tenant, runtime_connection=connection,
+        )
+        Assistant.objects.create(
+            name="Archived tenant assistant", slug="archived-count", tenant=self.tenant,
+            runtime_connection=connection, status=Assistant.Status.ARCHIVED,
+        )
+        foreign_tenant = Tenant.objects.create(name="Count foreign", slug="count-foreign")
+        Assistant.objects.create(
+            name="Foreign assistant", slug="foreign-count", tenant=foreign_tenant, runtime_connection=connection,
+        )
+        client = APIClient()
+        client.force_authenticate(user)
+        url = "/api/lens/admin/runtime-connections/"
+        rows = lambda response: response.data["results"] if isinstance(response.data, dict) else response.data
+
+        listed = client.get(url)
+        self.assertEqual(listed.status_code, 200, listed.data)
+        counts = {row["uuid"]: row["assistant_count"] for row in rows(listed)}
+        self.assertEqual(counts, {str(connection.uuid): 1})
+
+        with_builtins = client.get(url, {"include_builtin": "true"})
+        self.assertEqual(with_builtins.status_code, 200, with_builtins.data)
+        builtins = {row["uuid"]: row["assistant_count"] for row in rows(with_builtins)}
+        self.assertEqual(builtins[str(DEFAULT_CONNECTION)], 0)

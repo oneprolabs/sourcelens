@@ -3863,7 +3863,29 @@
       "nameExists": "Ya hay una conexión con ese nombre. Elige otro nombre.",
       "targetUnavailable": "El nodo no está disponible. Selecciona otro nodo o usa la selección automática.",
       "created": "Conexión de ejecución creada.",
-      "updated": "Conexión de ejecución actualizada."
+      "updated": "Conexión de ejecución actualizada.",
+      "flowLabel": "Flujo de configuración",
+      "flowModels": "Modelos",
+      "flowModelsReady": "{count} disponibles · Predeterminado {model}",
+      "flowModelsMissing": "No hay modelos de plataforma configurados",
+      "flowConnections": "Entornos de ejecución",
+      "flowConnectionsReady": "{enabled} de {total} habilitados · {builtIn} integrados",
+      "flowAssistants": "Asistentes",
+      "flowAssistantsReady": "{count} asistentes vinculados",
+      "flowAssistantsEmpty": "Crea un asistente para un entorno",
+      "assistantCount": "Sin asistentes | {count} asistente | {count} asistentes",
+      "createAssistant": "Nuevo asistente",
+      "createAssistantFor": "Crear un asistente con {name}",
+      "connectionDefaultModel": "Predeterminado de la conexión",
+      "tenantDefaultModel": "Modelo predeterminado del espacio",
+      "tenantDefaultBadge": "Predeterminado del espacio",
+      "subscriptionModelChosen": "Modelo de suscripción seleccionado",
+      "noGatewayModel": "No hay modelo de plataforma configurado",
+      "noGatewayModelHint": "Añade un modelo de pasarela de plataforma activo en la configuración de LLM antes de que los asistentes usen este entorno.",
+      "modelInEffect": "Modelo efectivo",
+      "tenantDefaultPreview": "Predeterminado del espacio · {model}",
+      "manageModels": "Gestionar modelos (se abre en una pestaña nueva)",
+      "configureModels": "Configurar modelos (se abre en una pestaña nueva)"
     },
     "runtimePlugins": {
       "deepAgents": "Deep Agents",
@@ -3910,7 +3932,10 @@
       "otherSettings": "Otros ajustes de ejecución",
       "modelsFailed": "No se pudieron cargar los modelos disponibles.",
       "conflict": "El asistente ha cambiado. Actualiza para descartar el borrador y cargar los ajustes actuales.",
-      "reloadFailed": "No se pudieron cargar los ajustes actuales. Inténtalo de nuevo."
+      "reloadFailed": "No se pudieron cargar los ajustes actuales. Inténtalo de nuevo.",
+      "modelInUse": "Modelo en uso",
+      "noConnections": "No hay conexiones de ejecución disponibles.",
+      "configureConnections": "Configurar entornos (se abre en una pestaña nueva)"
     },
     "assistantUsage": {
       "title": "Uso",
@@ -4460,7 +4485,9 @@
       "noDecisionModel": "Ninguno (mantener el flujo existente)",
       "decisionAutomatic": "Automático (según la capacidad del asistente)",
       "decisionModelHint": "Opcional. Configure un modelo dedicado para comprobar evidencias y ordenar candidatos, o déjelo sin configurar para mantener el flujo existente.",
-      "configureDecisionModel": "Configurar un modelo de decisión (se abre en una pestaña nueva)"
+      "configureDecisionModel": "Configurar un modelo de decisión (se abre en una pestaña nueva)",
+      "noChatModel": "No hay ningún modelo de chat disponible.",
+      "configureModel": "Configurar modelos (se abre en una pestaña nueva)"
     },
     "thinkingModes": {
       "normal": "Pensamiento normal",

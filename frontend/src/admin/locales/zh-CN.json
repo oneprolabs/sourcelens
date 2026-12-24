@@ -3863,7 +3863,29 @@
       "nameExists": "已存在同名连接，请换一个名称。",
       "targetUnavailable": "所选节点已不可用，请选择其他节点或使用自动调度。",
       "created": "运行时连接已创建。",
-      "updated": "运行时连接已更新。"
+      "updated": "运行时连接已更新。",
+      "flowLabel": "配置流程",
+      "flowModels": "大模型",
+      "flowModelsReady": "{count} 个可用模型 · 默认 {model}",
+      "flowModelsMissing": "尚未配置平台模型",
+      "flowConnections": "执行环境",
+      "flowConnectionsReady": "{enabled}/{total} 已启用 · 内置 {builtIn}",
+      "flowAssistants": "助手",
+      "flowAssistantsReady": "{count} 个助手已关联",
+      "flowAssistantsEmpty": "选择执行环境后创建助手",
+      "assistantCount": "{count} 个助手",
+      "createAssistant": "新建助手",
+      "createAssistantFor": "使用 {name} 新建助手",
+      "connectionDefaultModel": "连接默认模型",
+      "tenantDefaultModel": "跟随租户默认模型",
+      "tenantDefaultBadge": "租户默认",
+      "subscriptionModelChosen": "连接选定模型",
+      "noGatewayModel": "尚未配置平台模型",
+      "noGatewayModelHint": "先在「大模型配置」中添加可用的平台网关模型，助手才能使用此执行环境。",
+      "modelInEffect": "当前生效模型",
+      "tenantDefaultPreview": "租户默认 · {model}",
+      "manageModels": "管理大模型（在新标签页打开）",
+      "configureModels": "配置大模型（在新标签页打开）"
     },
     "runtimePlugins": {
       "deepAgents": "Deep Agents",
@@ -3910,7 +3932,10 @@
       "otherSettings": "其他运行设置",
       "modelsFailed": "无法加载可选模型。",
       "conflict": "助手配置已更改。请刷新以放弃此处的草稿并读取最新配置。",
-      "reloadFailed": "无法读取最新配置，请重试。"
+      "reloadFailed": "无法读取最新配置，请重试。",
+      "modelInUse": "当前模型",
+      "noConnections": "暂无可用的运行时连接。",
+      "configureConnections": "配置执行环境（在新标签页打开）"
     },
     "assistantUsage": {
       "title": "使用情况",
@@ -4460,7 +4485,9 @@
       "noDecisionModel": "不配置（沿用原有链路）",
       "decisionAutomatic": "自动（按助手能力启用）",
       "decisionModelHint": "可选。配置后使用独立模型执行证据校验和候选排序；不配置时沿用原有处理链路。",
-      "configureDecisionModel": "配置决策模型（在新标签页打开）"
+      "configureDecisionModel": "配置决策模型（在新标签页打开）",
+      "noChatModel": "尚未配置可用的对话模型。",
+      "configureModel": "配置大模型（在新标签页打开）"
     },
     "thinkingModes": {
       "normal": "常规思考",

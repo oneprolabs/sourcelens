@@ -14,6 +14,52 @@
       {{ t('common.loading') }}
     </p>
     <template v-else>
+      <nav class="runtime-flow" :aria-label="label('flowLabel')">
+        <router-link to="/management/llm/config" class="runtime-flow-step">
+          <span class="runtime-flow-icon"><BrainCircuit :size="16" aria-hidden="true" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="runtime-flow-title">{{ label('flowModels') }}</span>
+            <span class="runtime-flow-copy" :data-state="flow.modelCount ? 'ready' : 'attention'">
+              {{
+                flow.modelCount
+                  ? label('flowModelsReady', { count: flow.modelCount, model: flow.defaultModelLabel })
+                  : label('flowModelsMissing')
+              }}
+            </span>
+          </span>
+          <ChevronRight :size="16" class="runtime-flow-arrow" aria-hidden="true" />
+        </router-link>
+        <span class="runtime-flow-step" aria-current="step" data-current>
+          <span class="runtime-flow-icon"><SquareTerminal :size="16" aria-hidden="true" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="runtime-flow-title">{{ label('flowConnections') }}</span>
+            <span class="runtime-flow-copy">
+              {{
+                label('flowConnectionsReady', {
+                  enabled: flow.enabledConnectionCount,
+                  total: flow.connectionCount,
+                  builtIn: flow.builtInCount
+                })
+              }}
+            </span>
+          </span>
+        </span>
+        <router-link to="/management/lens/assistants" class="runtime-flow-step">
+          <span class="runtime-flow-icon"><Bot :size="16" aria-hidden="true" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="runtime-flow-title">{{ label('flowAssistants') }}</span>
+            <span class="runtime-flow-copy">
+              {{
+                flow.assistantCount
+                  ? label('flowAssistantsReady', { count: flow.assistantCount })
+                  : label('flowAssistantsEmpty')
+              }}
+            </span>
+          </span>
+          <ChevronRight :size="16" class="runtime-flow-arrow" aria-hidden="true" />
+        </router-link>
+      </nav>
+
       <div class="mb-3 flex flex-wrap items-center gap-3">
         <BaseSelect v-model="runtimeFilter" :full-width="false" class="w-48 max-w-full" :aria-label="label('runtimeFilter')">
           <option value="">{{ label('allRuntimes') }}</option>
@@ -42,31 +88,42 @@
               </div>
               <p class="break-words text-xs text-theme-muted">
                 {{ row.built_in ? runtimeDescription(row) : runtimeLabel(row) }}
+                <span aria-hidden="true"> · </span>
+                {{ label('assistantCount', { count: row.assistant_count || 0 }) }}
               </p>
             </div>
           </div>
-          <div class="min-w-0 text-sm">
-            <p class="break-words text-theme">{{ row.lensnode_name || label('automatic') }}</p>
-            <p class="text-xs text-theme-muted">
-              {{ label(row.model_source === 'instance_managed' ? 'subscriptionSource' : 'platformSource') }}
+          <div class="min-w-0">
+            <p class="break-words text-sm font-medium text-theme">{{ modelSummary(row).label }}</p>
+            <p class="break-words text-xs text-theme-muted">
+              {{ modelSummary(row).scope }} · {{ modelSummary(row).source }} ·
+              {{ row.lensnode_name || label('automatic') }}
             </p>
-            <p v-if="row.model_source === 'instance_managed' && row.subscription_model_id" class="break-words text-xs text-theme-muted">
-              {{ row.subscription_model_id }}
-            </p>
-            <p v-else-if="row.default_model_ref" class="break-words text-xs text-theme-muted">
-              {{ modelNames.get(row.default_model_ref) || label('configuredModel') }}
+            <p v-if="modelSummary(row).warning" class="runtime-warning">
+              {{ modelSummary(row).warning }}
             </p>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 sm:grid sm:grid-cols-[1fr_4.25rem]">
-            <span class="runtime-status sm:justify-self-end" :data-enabled="row.enabled">
+          <div class="flex flex-wrap items-center justify-between gap-3 sm:flex-col sm:items-end sm:justify-center">
+            <span class="runtime-status" :data-enabled="row.enabled">
               {{ label(row.enabled ? 'enabled' : 'disabled') }}
             </span>
-            <BaseButton
-              v-if="!readonly && !row.built_in" size="sm" variant="outline" class="sm:justify-self-end"
-              :aria-label="`${t('common.edit')}: ${row.name}`" @click="open(row)"
-            >
-              {{ t('common.edit') }}
-            </BaseButton>
+            <div v-if="!readonly" class="flex flex-wrap items-center gap-2">
+              <router-link
+                v-if="row.enabled"
+                class="runtime-action"
+                :to="assistantCreateRoute(row)"
+                :aria-label="label('createAssistantFor', { name: connectionLabel(row) })"
+              >
+                <Bot :size="14" aria-hidden="true" />
+                {{ label('createAssistant') }}
+              </router-link>
+              <BaseButton
+                v-if="!row.built_in" size="sm" variant="outline"
+                :aria-label="`${t('common.edit')}: ${row.name}`" @click="open(row)"
+              >
+                {{ t('common.edit') }}
+              </BaseButton>
+            </div>
           </div>
         </li>
       </ul>
@@ -127,10 +184,12 @@
             :disabled="saving || loadingModels || modelsError"
           >
             <option value="">{{ t('lensAdmin.assistantRuntime.defaultModel') }}</option>
-            <option v-if="draft.default_model_ref && !modelNames.has(draft.default_model_ref)" :value="draft.default_model_ref" disabled>
+            <option v-if="draft.default_model_ref && !models.some(({ uuid }) => uuid === draft.default_model_ref)" :value="draft.default_model_ref" disabled>
               {{ label('modelUnavailable') }}
             </option>
-            <option v-for="[uuid, name] in modelNames" :key="uuid" :value="uuid">{{ name }}</option>
+            <option v-for="model in models" :key="model.uuid" :value="model.uuid">
+              {{ formatLLMConfigLabel(model) }}{{ model.is_default ? ` · ${label('tenantDefaultBadge')}` : '' }}
+            </option>
           </BaseSelect>
           <BaseSelect
             v-else
@@ -144,9 +203,47 @@
               {{ model.name }}
             </option>
           </BaseSelect>
+
           <div v-if="modelsError" class="flex flex-wrap items-center gap-2 text-sm" role="alert">
             {{ t('lensAdmin.assistantRuntime.modelsFailed') }}
             <BaseButton size="sm" variant="outline" @click="loadModels">{{ t('common.tryAgain') }}</BaseButton>
+          </div>
+          <div
+            v-else-if="draft.model_source !== 'instance_managed' && !loadingModels && !models.length"
+            class="runtime-model-empty"
+            role="status"
+          >
+            <p>{{ label('noGatewayModelHint') }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <router-link
+                to="/management/llm/config" target="_blank" rel="noopener" class="runtime-inline-link"
+              >
+                {{ label('configureModels') }}
+              </router-link>
+              <BaseButton size="sm" variant="outline" @click="loadModels">
+                {{ t('common.refresh') }}
+              </BaseButton>
+            </div>
+          </div>
+          <p
+            v-if="draft.model_source === 'instance_managed' && draft.subscription_status && draft.subscription_status !== 'authorized'"
+            class="runtime-warning"
+            role="status"
+          >
+            {{ t(`lensAdmin.assistantRuntime.subscriptionStatus.${draft.subscription_status}`) }}
+          </p>
+
+          <div class="runtime-model-card">
+            <div class="min-w-0">
+              <p class="text-xs text-theme-muted">{{ label('modelInEffect') }}</p>
+              <p class="mt-1 break-words text-sm font-medium text-theme">{{ draftModelSummary }}</p>
+            </div>
+            <router-link
+              v-if="draft.model_source !== 'instance_managed'"
+              to="/management/llm/config" target="_blank" rel="noopener" class="runtime-inline-link shrink-0"
+            >
+              {{ label('manageModels') }}
+            </router-link>
           </div>
 
           <details class="group rounded-lg border border-line">
@@ -198,7 +295,7 @@
 </template>
 
 <script setup>
-import { Check, ChevronDown, Plus } from '@lucide/vue'
+import { Bot, BrainCircuit, Check, ChevronDown, ChevronRight, Plus, SquareTerminal } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -215,6 +312,7 @@ import { readApiErrorDetail } from '@/utils/api'
 
 import ListResultState from './components/ListResultState.vue'
 import { formatLLMConfigLabel } from './adminHelpers'
+import { runtimeConnectionFlowSummary, runtimeModelSummary } from './runtimeConnectionSummary'
 
 const props = defineProps({ readonly: Boolean })
 const { t } = useI18n()
@@ -223,9 +321,9 @@ const { runtimeLabel, runtimeDescription, connectionLabel } = useRuntimeLabels()
 const label = (key, params = {}) => t(`lensAdmin.runtimeConnections.${key}`, params)
 const runtimes = ref([])
 const rows = ref([])
+const models = ref([])
 const runtimeFilter = ref('')
 const targets = ref([])
-const modelNames = ref(new Map())
 const draft = ref(null)
 const loading = ref(true)
 const loadingTargets = ref(false)
@@ -239,9 +337,34 @@ let targetRequest = 0
 
 const selectedRuntime = computed(() => runtimes.value.find(({ runtime_id }) => runtime_id === draft.value?.runtime_id))
 const filteredRows = computed(() => rows.value.filter((row) => !runtimeFilter.value || row.runtime_id === runtimeFilter.value))
+const flow = computed(() => runtimeConnectionFlowSummary(rows.value, models.value))
+const modelSummaries = computed(() => new Map(rows.value.map((row) => [row.uuid, runtimeModelSummary(row, models.value, t)])))
+const tenantDefaultModel = computed(() => models.value.find((model) => model.is_default) || models.value[0])
+const draftModelSummary = computed(() => {
+  if (!draft.value) return ''
+  if (draft.value.model_source === 'instance_managed') {
+    const selected = (draft.value.subscription_models || []).find(({ id }) => id === draft.value.subscription_model_id)
+    return selected?.name || label('subscriptionDefaultModel')
+  }
+  if (draft.value.default_model_ref) {
+    const configured = models.value.find(({ uuid }) => uuid === draft.value.default_model_ref)
+    return configured ? formatLLMConfigLabel(configured) : label('configuredModel')
+  }
+  return tenantDefaultModel.value
+    ? label('tenantDefaultPreview', { model: formatLLMConfigLabel(tenantDefaultModel.value) })
+    : label('noGatewayModel')
+})
 const missingTarget = computed(() => !loadingTargets.value && draft.value?.lensnode_uuid &&
   !targets.value.some(({ uuid }) => uuid === draft.value.lensnode_uuid))
 const canSave = computed(() => !props.readonly && !saving.value && selectedRuntime.value && Boolean(draft.value?.name.trim()))
+
+function modelSummary(row) {
+  return modelSummaries.value.get(row.uuid) || runtimeModelSummary(row, models.value, t)
+}
+
+function assistantCreateRoute(row) {
+  return { path: '/management/lens/assistants', query: { create: '1', connection: row.uuid } }
+}
 
 async function load() {
   loading.value = true
@@ -271,6 +394,7 @@ async function loadTargets() {
       if (draft.value?.model_source === 'instance_managed') {
         const selected = result.find(({ uuid }) => uuid === draft.value.lensnode_uuid)
         draft.value.subscription_models = selected?.subscription_models || []
+        if (selected?.subscription_status) draft.value.subscription_status = selected.subscription_status
       }
     }
   } catch {
@@ -284,8 +408,7 @@ async function loadModels() {
   loadingModels.value = true
   modelsError.value = false
   try {
-    const models = await listRuntimeConnectionModels()
-    modelNames.value = new Map(models.map((model) => [model.uuid, formatLLMConfigLabel(model)]))
+    models.value = await listRuntimeConnectionModels()
   } catch {
     modelsError.value = true
   } finally {
@@ -298,6 +421,7 @@ function changeRuntime() {
   draft.value.model_source = 'platform_managed'
   draft.value.subscription_model_id = ''
   draft.value.subscription_models = []
+  draft.value.subscription_status = ''
   saveError.value = ''
   loadTargets()
 }
@@ -307,6 +431,7 @@ function changeSource() {
   draft.value.default_model_ref = ''
   draft.value.subscription_model_id = ''
   draft.value.subscription_models = []
+  draft.value.subscription_status = ''
   saveError.value = ''
   loadTargets()
 }
@@ -315,6 +440,7 @@ function selectTarget(uuid) {
   draft.value.lensnode_uuid = uuid
   const target = targets.value.find((item) => item.uuid === uuid)
   draft.value.subscription_models = target?.subscription_models || []
+  draft.value.subscription_status = target?.subscription_status || ''
   if (
     draft.value.model_source === 'instance_managed' &&
     !draft.value.subscription_models.some(({ id }) => id === draft.value.subscription_model_id)
@@ -332,13 +458,16 @@ function open(row) {
         lensnode_uuid: row.lensnode_uuid || '',
         default_model_ref: row.default_model_ref || '',
         subscription_model_id: row.subscription_model_id || '',
-        subscription_models: row.subscription_models || []
+        subscription_models: row.subscription_models || [],
+        subscription_status: row.subscription_status || ''
       }
     : {
         name: '', runtime_id: runtimeFilter.value, model_source: 'platform_managed', lensnode_uuid: '',
-        default_model_ref: '', subscription_model_id: '', subscription_models: [], enabled: true
+        default_model_ref: '', subscription_model_id: '', subscription_models: [], subscription_status: '',
+        enabled: true
       }
   saveError.value = ''
+  if (!loadingModels.value) loadModels()
   loadTargets()
 }
 
@@ -389,8 +518,44 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.runtime-flow {
+  @apply mb-4 grid gap-2 md:grid-cols-3;
+}
+
+.runtime-flow-step {
+  @apply flex min-w-0 items-center gap-3 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-left;
+}
+
+a.runtime-flow-step {
+  @apply transition-colors hover:border-primary-300 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500;
+}
+
+.runtime-flow-step[data-current] {
+  @apply border-primary-300 bg-surface;
+}
+
+.runtime-flow-icon {
+  @apply grid size-8 shrink-0 place-items-center rounded-md bg-surface text-theme-secondary;
+}
+
+.runtime-flow-title {
+  @apply block text-sm font-medium text-theme;
+}
+
+.runtime-flow-copy {
+  @apply mt-0.5 block text-xs leading-relaxed text-theme-muted;
+}
+
+.runtime-flow-copy[data-state='attention'] {
+  @apply text-warning-700;
+}
+
+.runtime-flow-arrow {
+  @apply hidden shrink-0 text-theme-subtle md:block;
+}
+
 .runtime-row {
-  @apply grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_10rem];
+  @apply grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.5fr)_minmax(11rem,auto)];
 }
 
 .runtime-icon {
@@ -412,6 +577,26 @@ onMounted(() => {
 
 .runtime-status[data-enabled='true']::before {
   @apply text-success-600;
+}
+
+.runtime-action {
+  @apply inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-ink-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 md:h-8 md:min-w-0;
+}
+
+.runtime-warning {
+  @apply mt-1 text-xs leading-relaxed text-warning-700;
+}
+
+.runtime-model-card {
+  @apply flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface-sunken px-3 py-2.5;
+}
+
+.runtime-model-empty {
+  @apply grid gap-2 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-700;
+}
+
+.runtime-inline-link {
+  @apply text-xs font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800;
 }
 
 .runtime-option {

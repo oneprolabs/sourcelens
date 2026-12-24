@@ -28,11 +28,30 @@
         <span v-else>{{ option.label }}</span>
       </template>
     </BaseSelect>
-    <p v-if="selectedRuntime" class="mt-2 text-xs leading-relaxed text-theme-muted">
-      {{ t(`lensAdmin.assistantRuntime.${modelSourceHint}`) }}
-    </p>
+    <div v-if="selectedRuntime" class="mt-2 grid gap-1 text-xs leading-relaxed text-theme-muted">
+      <p>{{ t(`lensAdmin.assistantRuntime.${modelSourceHint}`) }}</p>
+      <p v-if="modelLabel" class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+        <span>{{ t('lensAdmin.assistantRuntime.modelInUse') }}</span>
+        <span class="break-words font-medium text-theme-secondary">{{ modelLabel }}</span>
+      </p>
+    </div>
     <p v-else-if="modelValue && !disabled" class="mt-2 text-xs text-theme-muted" role="status">
       {{ t('lensAdmin.assistantRuntime.connectionUnavailable') }}
+    </p>
+    <p
+      v-if="!disabled && !connections.length"
+      class="mt-2 text-xs leading-relaxed text-warning-700"
+      role="status"
+    >
+      {{ t('lensAdmin.assistantRuntime.noConnections') }}
+      <router-link
+        to="/management/lens/resources/connections?view=runtime"
+        target="_blank"
+        rel="noopener"
+        class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+      >
+        {{ t('lensAdmin.assistantRuntime.configureConnections') }}
+      </router-link>
     </p>
   </div>
 </template>
@@ -50,6 +69,7 @@ const props = defineProps({
   connectionName: { type: String, default: '' },
   modelSource: { type: String, default: 'platform_managed' },
   modelOverride: Boolean,
+  modelLabel: { type: String, default: '' },
   connections: { type: Array, default: () => [] },
   disabled: Boolean,
   variant: { type: String, default: 'default' }

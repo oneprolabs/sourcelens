@@ -103,6 +103,7 @@
         :connection-name="form.runtime_connection_name"
         :model-source="form.runtime_model_mode"
         :model-override="Boolean(form.agent_model_ref)"
+        :model-label="currentModelLabel"
         :connections="runtimeConnections"
         :disabled="formResourcesLoading || runtimeConnectionsError"
         @update:model-value="selectConnection"
@@ -113,6 +114,20 @@
           {{ t('common.tryAgain') }}
         </BaseButton>
       </div>
+      <p v-if="modelConfigMissing" class="text-xs leading-relaxed text-warning-700" role="status">
+        {{ t('lensAdmin.wizard.noChatModel') }}
+        <router-link
+          v-if="isAdmin"
+          to="/management/llm/config"
+          target="_blank"
+          rel="noopener"
+          class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+          @click="emit('model-settings-opened')"
+          @auxclick.middle="emit('model-settings-opened')"
+        >
+          {{ t('lensAdmin.wizard.configureModel') }}
+        </router-link>
+      </p>
       <details class="space-y-3 rounded-lg border border-line p-3">
         <summary class="cursor-pointer text-sm font-medium">
           {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
@@ -356,6 +371,7 @@
             @update:model-value="selectConnection"
             :model-source="form.runtime_model_mode"
             :model-override="Boolean(form.agent_model_ref)"
+            :model-label="currentModelLabel"
             :connections="runtimeConnections"
             :disabled="formResourcesLoading || runtimeConnectionsError"
           />
@@ -365,6 +381,20 @@
               {{ t('common.tryAgain') }}
             </BaseButton>
           </div>
+          <p v-if="modelConfigMissing" class="text-xs leading-relaxed text-warning-700" role="status">
+            {{ t('lensAdmin.wizard.noChatModel') }}
+            <router-link
+              v-if="isAdmin"
+              to="/management/llm/config"
+              target="_blank"
+              rel="noopener"
+              class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+              @click="emit('model-settings-opened')"
+              @auxclick.middle="emit('model-settings-opened')"
+            >
+              {{ t('lensAdmin.wizard.configureModel') }}
+            </router-link>
+          </p>
           <details class="space-y-4 rounded-lg border border-line p-3">
             <summary
               class="cursor-pointer text-sm font-medium"
@@ -3015,6 +3045,55 @@ const chatModelOptions = computed(() =>
       config.is_active !== false &&
       (!config.model_type || config.model_type === 'llm')
   )
+)
+const selectedRuntimeConnection = computed(() =>
+  props.runtimeConnections.find(
+    ({ ref }) => ref === props.form.runtime_connection_ref
+  )
+)
+const currentModelLabel = computed(() => {
+  if (personalSubscription.value) {
+    const selected = (
+      selectedRuntimeConnection.value?.subscription_models || []
+    ).find(({ id }) => id === props.form.subscription_model_id)
+    return (
+      selected?.name ||
+      t('lensAdmin.assistantRuntime.subscriptionDefaultModel')
+    )
+  }
+  if (props.form.agent_model_ref) {
+    const override = props.llmConfigOptions.find(
+      ({ uuid }) => uuid === props.form.agent_model_ref
+    )
+    return override
+      ? formatLLMConfigLabel(override)
+      : t('lensAdmin.assistantRuntime.unavailable')
+  }
+  const connectionDefault = selectedRuntimeConnection.value?.default_model_ref
+  if (connectionDefault) {
+    const model = props.llmConfigOptions.find(
+      ({ uuid }) => uuid === connectionDefault
+    )
+    return model
+      ? formatLLMConfigLabel(model)
+      : t('lensAdmin.assistantRuntime.defaultConnectionModel')
+  }
+  const tenantDefault =
+    props.llmConfigOptions.find(
+      (config) =>
+        config.is_default &&
+        config.is_active !== false &&
+        (!config.model_type || config.model_type === 'llm')
+    ) || chatModelOptions.value[0]
+  return tenantDefault
+    ? formatLLMConfigLabel(tenantDefault)
+    : t('lensAdmin.assistantRuntime.defaultModel')
+})
+const modelConfigMissing = computed(
+  () =>
+    !props.formResourcesLoading &&
+    !personalSubscription.value &&
+    !chatModelOptions.value.length
 )
 const decisionModelOptions = computed(() =>
   props.llmConfigOptions.filter(
