@@ -4404,7 +4404,7 @@
       "sharePublicUnavailable": "Solo los enlaces de asistentes públicos pueden abrirse sin iniciar sesión.",
       "shareLoginDetail": "Para ver el enlace hay que iniciar sesión y tener acceso al asistente. El enlace sigue los permisos del asistente.",
       "shareInheritDetail": "Usa la política global. Si no está definida, decide quien comparte.",
-      "skillsSection": "Habilidades",
+      "skillsSection": "Skills",
       "generalChatSkillsHint": "Opcional. El Chat General necesita al menos una Skill habilitada o una herramienta de Plugin integrada.",
       "setupGeneralChatRequirement": "El chat general requiere al menos una Skill habilitada o una herramienta de complemento integrada. No necesita una base de conocimiento.",
       "searchSkills": "Skills de búsqueda",

@@ -30,6 +30,7 @@ function chatContext(overrides = {}) {
     sessionLoadGeneration: 0,
     RUN_POLL_INTERVAL_MS: 3000,
     selectedSessionUuid: ref('a'),
+    conversationModelRef: ref(''),
     currentRun: ref({ uuid: 'run-a', status: 'streaming' }),
     messages: ref([]),
     streamController: ref(new AbortController()),
@@ -64,6 +65,7 @@ function chatContext(overrides = {}) {
       context.partialAnswer.value = ''
     },
     clearAttachments() {},
+    loadConversationModelOptions: async () => {},
     rememberChat() {},
     activateDraft() {},
     draftKeyForSession: (uuid) => uuid,
@@ -220,7 +222,12 @@ test('a delayed final history response cannot overwrite a newer visit to the sam
 })
 
 test('a completed answer in history does not fetch run details or reload messages', async () => {
-  const answer = { role: 'assistant', run: 'run-a', run_status: 'done', content: 'Answer' }
+  const answer = {
+    role: 'assistant',
+    run: 'run-a',
+    run_status: 'done',
+    content: 'Answer'
+  }
   const context = chatContext({
     messages: ref([{ role: 'user', run: 'run-a' }, answer]),
     runStatusResolvingSessionUuid: ref('a'),

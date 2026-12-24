@@ -8,80 +8,105 @@ const page = await readFile(
   new URL('../src/pages/lens/Connections.vue', import.meta.url),
   'utf8'
 )
-const labelFunction = page.slice(
+const helpers = page.slice(
   page.indexOf('function pluginMetadata('),
-  page.indexOf(
-    'async function load()',
-    page.indexOf('function pluginMetadata(')
-  )
+  page.indexOf('let loadRequestId = 0')
+)
+const usageGroups = page.slice(
+  page.indexOf('const connectionUsageGroups ='),
+  page.indexOf('watch(')
+)
+const filters = page.slice(
+  page.indexOf('const connectedServiceKeys ='),
+  page.indexOf('const detailScopeValues =')
 )
 
-for (const [pluginKey, expected] of [
-  ['feishu', ['datasource']],
-  ['jira', ['tool']],
-  ['github', ['datasource', 'tool']]
-]) {
-  test(`${pluginKey} labels follow capabilities despite existing bindings`, async () => {
-    const manifest = JSON.parse(
-      await readFile(
-        new URL(`../../plugins/${pluginKey}/plugin.json`, import.meta.url),
-        'utf8'
-      )
-    )
-    const labels = runInNewContext(
-      `${labelFunction}; connectionUsageLabels(row)`,
-      {
-        pluginManifests: { value: { [pluginKey]: manifest } },
-        plugins: ref([]),
-        t: (key) => key,
-        row: {
-          plugin_key: pluginKey,
-          assistant_count: 60,
-          datasource_count: 21
-        }
-      }
-    )
-    assert.deepEqual(
-      Array.from(labels, (label) => label.key),
-      expected
-    )
-  })
+function connectionState(
+  connections,
+  { detailConnection = null, usage = null } = {}
+) {
+  const context = {
+    computed,
+    connections: ref(connections),
+    detailConnection: ref(detailConnection),
+    connectionUsage: ref(usage),
+    connectionSearch: ref(''),
+    connectionPluginFilter: ref('all'),
+    connectionStatusFilter: ref('all'),
+    pluginManifests: ref({
+      github: { display_name: 'GitHub' },
+      feishu: { display_name: 'Feishu' },
+      typesafe: { display_name: 'TypeSafe' }
+    }),
+    plugins: ref([{ key: 'jira', display_name: 'Jira' }]),
+    translatedPluginDisplayName: (plugin) =>
+      plugin?.display_name || plugin?.key || '',
+    t: (key, values) =>
+      values
+        ? `${key}:${values.count ?? Object.values(values).join(',')}`
+        : key,
+    te: () => false
+  }
+  return runInNewContext(
+    `${helpers}\n${usageGroups}\n${filters}\n;({connectedServiceKeys, filteredConnections, connectionUsageGroups})`,
+    context
+  )
 }
 
-test('usage tabs follow capabilities and combine with keyword, plugin and status filters', async () => {
-  const manifests = Object.fromEntries(
-    await Promise.all(
-      ['feishu', 'jira', 'github', 'typesafe'].map(async (key) => [
-        key,
-        JSON.parse(
-          await readFile(
-            new URL(`../../plugins/${key}/plugin.json`, import.meta.url),
-            'utf8'
-          )
-        )
-      ])
-    )
-  )
+test('service filter lists only services with existing connections in display order', () => {
+  const state = connectionState([
+    {
+      uuid: 'code',
+      name: 'Code archive',
+      plugin_key: 'github',
+      status: 'active'
+    },
+    {
+      uuid: 'code-2',
+      name: 'Code mirror',
+      plugin_key: 'github',
+      status: 'disabled'
+    },
+    {
+      uuid: 'docs',
+      name: 'Company docs',
+      plugin_key: 'feishu',
+      status: 'active'
+    },
+    {
+      uuid: 'decision',
+      name: 'Decisions',
+      plugin_key: 'typesafe',
+      status: 'active'
+    }
+  ])
+  assert.deepEqual(Array.from(state.connectedServiceKeys.value), [
+    'feishu',
+    'github',
+    'typesafe'
+  ])
+})
+
+test('keyword, service and status filters combine with clearable state', () => {
   const connections = ref([
     {
       uuid: 'docs',
       name: 'Company docs',
       plugin_key: 'feishu',
-      status: 'active',
-      datasource_count: 0
+      status: 'active'
     },
     {
       uuid: 'issues',
       name: 'Company issues',
       plugin_key: 'jira',
-      status: 'active',
-      datasource_count: 99
+      status: 'active'
     },
     {
       uuid: 'code',
       name: 'Code archive',
       plugin_key: 'github',
-      status: 'disabled'
+      status: 'disabled',
+      endpoint: 'https://archive.example/repo'
     },
     {
       uuid: 'decision',
@@ -93,41 +118,71 @@ test('usage tabs follow capabilities and combine with keyword, plugin and status
   const context = {
     computed,
     connections,
-    pluginManifests: ref(manifests),
-    plugins: ref([]),
-    emptyValue: '—',
-    connectionUsageFilter: ref('all'),
+    detailConnection: ref(null),
+    connectionUsage: ref(null),
     connectionSearch: ref(''),
     connectionPluginFilter: ref('all'),
     connectionStatusFilter: ref('all'),
-    t: (key) => key
+    pluginManifests: ref({}),
+    plugins: ref([
+      { key: 'feishu', display_name: 'Feishu' },
+      { key: 'jira', display_name: 'Jira' },
+      { key: 'github', display_name: 'GitHub' },
+      { key: 'typesafe', display_name: 'TypeSafe' }
+    ]),
+    translatedPluginDisplayName: (plugin) =>
+      plugin?.display_name || plugin?.key || '',
+    t: (key) => key,
+    te: () => false
   }
-  const filters = page.slice(
-    page.indexOf('const connectionUsageTabs ='),
-    page.indexOf('const detailScopeValues =')
-  )
   const state = runInNewContext(
-    `${labelFunction}\n${filters}\n;({connectionUsageTabs, filteredConnections})`,
+    `${helpers}\n${usageGroups}\n${filters}\n;({connectedServiceKeys, filteredConnections})`,
     context
   )
   const ids = () =>
     Array.from(state.filteredConnections.value, (row) => row.uuid)
-  assert.deepEqual(
-    Array.from(state.connectionUsageTabs.value, (tab) => tab.count),
-    [4, 2, 3]
-  )
-  context.connectionUsageFilter.value = 'datasource'
-  assert.deepEqual(ids(), ['docs', 'code'])
-  context.connectionUsageFilter.value = 'assistant'
-  assert.deepEqual(ids(), ['issues', 'code', 'decision'])
+
+  assert.deepEqual(ids(), ['docs', 'issues', 'code', 'decision'])
   context.connectionSearch.value = 'COMPANY'
-  assert.deepEqual(ids(), ['issues'])
+  assert.deepEqual(ids(), ['docs', 'issues'])
+  context.connectionSearch.value = 'archive.example'
+  assert.deepEqual(ids(), ['code'])
   context.connectionSearch.value = ''
   context.connectionPluginFilter.value = 'github'
   context.connectionStatusFilter.value = 'active'
   assert.deepEqual(ids(), [])
   context.connectionStatusFilter.value = 'disabled'
   assert.deepEqual(ids(), ['code'])
-  context.pluginManifests.value = {}
-  assert.deepEqual(ids(), [])
+  context.connectionPluginFilter.value = 'jira'
+  context.connectionStatusFilter.value = 'all'
+  assert.deepEqual(ids(), ['issues'])
+})
+
+test('detail usage groups keep stored totals and merge loaded items', () => {
+  const detail = {
+    uuid: 'docs',
+    datasource_count: 2,
+    assistant_count: 1
+  }
+  const state = connectionState([detail], {
+    detailConnection: detail,
+    usage: {
+      datasources: {
+        items: [{ uuid: 'ds-1', name: 'Docs' }]
+      },
+      assistants: {
+        items: []
+      }
+    }
+  })
+  const groups = Object.fromEntries(
+    Array.from(state.connectionUsageGroups.value, (group) => [group.key, group])
+  )
+  assert.equal(groups.datasources.total, 2)
+  assert.deepEqual(
+    Array.from(groups.datasources.items, (item) => item.name),
+    ['Docs']
+  )
+  assert.equal(groups.assistants.total, 1)
+  assert.equal(groups.assistants.items.length, 0)
 })

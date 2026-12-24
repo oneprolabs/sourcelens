@@ -29,6 +29,8 @@ function page(overrides = {}) {
     defineEmits: () => () => {},
     useI18n: () => ({ t: (key) => key, te: () => false }),
     useUserStore: () => user,
+    useRoute: () => ({ query: {} }),
+    useRouter: () => ({ replace() {} }),
     useToast: () => ({ showError() {}, showSuccess() {} }),
     emptyValue: '—',
     lensNodeErrorMessage,
@@ -122,9 +124,11 @@ test('late usage results from a closed connection do not replace the current nam
       new Promise((resolve) => requests.set(uuid, { signal, resolve }))
   })
   await state.run('load()')
-  state.run('openConnectionCard(connections.value[0])')
+  state.run('openConnectionDetail(connections.value[0])')
   await vue.nextTick()
-  state.run('closeDrawer(); openConnectionCard(connections.value[1])')
+  state.run(
+    'closeConnectionDetail(); openConnectionDetail(connections.value[1])'
+  )
   await vue.nextTick()
   assert.equal(requests.get('old').signal.aborted, true)
   requests
@@ -219,7 +223,7 @@ test('readonly delegation can inspect a connection but cannot mutate or validate
   })
   assert.equal(await state.run('load()'), true)
   state.user.delegation = { mode: 'readonly' }
-  state.run('openConnectionCard(connections.value[0])')
+  state.run('openConnectionDetail(connections.value[0])')
   assert.equal(state.run('detailConnection.value.uuid'), 'docs')
   await state.run('toggleDetailConnectionStatus()')
   await state.run('validateRow(detailConnection.value)')
@@ -297,11 +301,13 @@ test('a missing manifest keeps tenant connections visible and disables only unsa
   assert.equal(state.run('listError.value'), '')
   assert.equal(state.run('manifestLoadFailed.value'), true)
   assert.equal(state.run('filteredConnections.value.length'), 2)
-  assert.equal(state.run('connectionUsageTabs.value[1].count'), 1)
-  assert.equal(state.run('connectionUsageTabs.value[2].count'), '—')
+  assert.deepEqual(Array.from(state.run('connectedServiceKeys.value')), [
+    'github',
+    'jira'
+  ])
   assert.equal(state.run('drawerOpen.value'), false)
   assert.equal(state.run('canSave.value'), false)
-  state.run('openConnectionCard(connections.value[0])')
+  state.run('openConnectionDetail(connections.value[0])')
   state.run('editDetailConnection()')
   assert.equal(state.run('connectionDetailOpen.value'), true)
   assert.equal(state.run('drawerOpen.value'), false)
@@ -312,14 +318,14 @@ test('a missing manifest keeps tenant connections visible and disables only unsa
   failed = false
   assert.equal(await state.run('load()'), true)
   assert.equal(state.run('manifestLoadFailed.value'), false)
-  assert.equal(state.run('connectionUsageTabs.value[2].count'), 2)
+  assert.equal(state.run('filteredConnections.value.length'), 2)
   await state.run('editDetailConnection()')
   assert.equal(state.run('drawerOpen.value'), true)
   assert.equal(state.run('canSave.value'), true)
   state.stop()
 })
 
-test('the card opens edit directly and inspecting details preserves the draft and persisted status', async () => {
+test('row details open the editor with persisted state and status actions refresh data', async () => {
   let saved = {
     uuid: 'docs',
     name: 'Project',
@@ -327,29 +333,33 @@ test('the card opens edit directly and inspecting details preserves the draft an
     status: 'active',
     datasource_count: 1
   }
+  const patched = []
   const state = page({
     listConnections: async () => [{ ...saved }],
     updateConnection: async (uuid, patch) => {
       assert.equal(uuid, 'docs')
+      patched.push(patch)
       saved = { ...saved, ...patch }
       return saved
     }
   })
   await state.run('load()')
-  state.run('openConnectionCard(connections.value[0])')
-  assert.equal(state.run('connectionDetailOpen.value'), false)
-  assert.equal(state.run('form.value.name'), 'Project')
-  state.run("form.value.name = 'Draft'")
-  await state.run('viewEditedConnectionDetails()')
+  state.run('openConnectionDetail(connections.value[0])')
+  assert.equal(state.run('connectionDetailOpen.value'), true)
+  assert.equal(state.run('drawerOpen.value'), false)
   assert.equal(state.run('detailConnection.value.name'), 'Project')
   state.run('requestRemoveRow(detailConnection.value)')
   assert.equal(state.run('deleteTarget.value'), null)
   await state.run('toggleDetailConnectionStatus()')
+  assert.deepEqual(JSON.parse(JSON.stringify(patched)), [
+    { status: 'disabled' }
+  ])
+  assert.equal(state.run('detailConnection.value.status'), 'disabled')
   await state.run('editDetailConnection()')
-  assert.equal(state.run('editorSuspended.value'), false)
-  assert.equal(state.run('drawerOpen.value'), true)
   assert.equal(state.run('connectionDetailOpen.value'), false)
-  assert.equal(state.run('form.value.name'), 'Draft')
+  assert.equal(state.run('drawerOpen.value'), true)
+  assert.equal(state.run('form.value.name'), 'Project')
   assert.equal(state.run('form.value.status'), 'disabled')
+  state.run("form.value.name = 'Draft'")
   state.stop()
 })
