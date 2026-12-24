@@ -2055,11 +2055,66 @@ def document_attachment_support_by_assistant(assistants, *, tenant_id=None):
     candidates = list(assistants)
     if not candidates:
         return {}
-    prefetch_related_objects(candidates, "runtime_connection__lensnode")
-    return {
-        assistant.pk: assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
-        for assistant in candidates
-    }
+    prefetch_related_objects(candidates, "runtime_connection__lensnode", "datasource_bindings__datasource")
+    nodes = list(
+        nodes_available_to_tenant(tenant_id)
+        .filter(_execution_ready_node_filter(), acp_subscription_only=False)
+        .exclude(labels__has_key=SUBSCRIPTION_LABEL)
+    )
+    source_node_ids = {}
+    for assistant in candidates:
+        for binding in assistant.datasource_bindings.all():
+            datasource = binding.datasource
+            available = source_node_ids.setdefault(datasource.pk, set())
+            if datasource.lensnode_id:
+                available.add(datasource.lensnode_id)
+    if source_node_ids:
+        for source_id, node_id in DataSourceDeployment.objects.filter(
+            datasource_id__in=source_node_ids,
+        ).values_list("datasource_id", "lensnode_id"):
+            source_node_ids[source_id].add(node_id)
+
+    support = {}
+    for assistant in candidates:
+        connection = assistant.runtime_connection
+        if assistant.runtime_model_mode == INSTANCE_MANAGED or not connection.enabled or (
+            connection.tenant_id is not None and connection.tenant_id != tenant_id
+        ):
+            support[assistant.pk] = False
+            continue
+        task = execution_task_for_capability(assistant.capability)
+        requirement = runtime_requirement(
+            task,
+            runtime_id=connection.runtime_id,
+            profile="interactive",
+            features=("subject_documents",),
+            model_mode=assistant.runtime_model_mode,
+        )
+        bound_node_ids = None
+        for binding in assistant.datasource_bindings.all():
+            available = set(source_node_ids.get(binding.datasource_id, ()))
+            bound_node_ids = available if bound_node_ids is None else bound_node_ids & available
+        profile = execution_profile(assistant)
+        supported = False
+        for node in nodes:
+            if connection.lensnode_id and node.pk != connection.lensnode_id:
+                continue
+            if bound_node_ids is not None and node.pk not in bound_node_ids:
+                continue
+            if profile != STANDARD and not report_node_supported(node, profile):
+                continue
+            if not match_runtime(node, requirement):
+                continue
+            if task not in task_names(node):
+                continue
+            if not supports_document_attachments(node):
+                continue
+            if assistant.lensnode_id and node.pk != assistant.lensnode_id:
+                continue
+            supported = True
+            break
+        support[assistant.pk] = supported
+    return support
 
 
 def supports_run_checkpoint_resume(lensnode):
