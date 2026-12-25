@@ -752,6 +752,44 @@ def test_search_rate_limit_is_shared_across_repository_workers(monkeypatch):
     assert fresh["source_coverage_complete"] is True
 
 
+def test_transport_error_during_supplemental_search_retry_recovers(monkeypatch):
+    """Stale pooled connections after a rate-limit wait are retried within the Run budget."""
+    permitted = ["oneprolabs/a"]
+    clock = [1000.0]
+    waits = []
+    updated_attempts = []
+
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def sleep(delay):
+        waits.append(delay)
+        clock[0] += delay
+
+    monkeypatch.setattr("time.sleep", sleep)
+
+    def handler(request):
+        if request.url.path != "/search/issues":
+            return _empty_activity(request, permitted)
+        if clock[0] < 1005.0:
+            return httpx.Response(429, headers={"Retry-After": "5"})
+        if " updated:" in request.url.params["q"]:
+            updated_attempts.append(clock[0])
+            if len(updated_attempts) == 1:
+                raise httpx.RemoteProtocolError("Server disconnected", request=request)
+        return httpx.Response(200, json={"total_count": 0, "items": [], "incomplete_results": False})
+
+    result = _execute(permitted, permitted, handler, run_deadline=1060)
+
+    assert waits == [5.0, 0.25]
+    assert len(updated_attempts) == 2
+    assert result["source_coverage_complete"] is True
+    assert result["repositories"][0]["issue_coverage"] == {
+        "updated": "empty",
+        "created": "empty",
+        "closed": "empty",
+    }
+
+
 @pytest.mark.parametrize("remaining,recovers", [(89, False), (120, True)])
 def test_long_search_backoff_uses_the_run_deadline(monkeypatch, remaining, recovers):
     """Wait beyond the generic GET limit when the activity Run has time to recover."""
