@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: GitHub activity reports retry transient connection failures after waiting for rate limits, so daily reports keep complete source coverage.
+zh-CN: GitHub 活动日报在等待限流恢复后会重试临时连接失败，避免查询被记为失败并保持来源覆盖完整。
+es: Los informes de actividad de GitHub reintentan fallos transitorios de conexión tras esperar a los límites de tasa, para que los informes diarios mantengan una cobertura completa de las fuentes.

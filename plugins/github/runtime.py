@@ -1818,7 +1818,7 @@ def _get(client, url, token, params, accept, max_bytes, truncate, *, attempts=GE
             return response.status_code, bytes(body), False
         except httpx.TransportError:
             delay = GET_RETRY_DELAY_SECONDS * (attempt + 1)
-            if supplement or attempt + 1 == attempts or (deadline is not None and delay >= deadline - time.monotonic()):
+            if attempt + 1 == attempts or (deadline is not None and delay >= deadline - time.monotonic()):
                 raise
             _retry_wait(delay)
     raise AssertionError("unreachable")
