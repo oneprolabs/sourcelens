@@ -26,11 +26,16 @@ from ..runtime_connections import connection_nodes, subscription_catalog, subscr
 from .base import BaseAuthenticatedViewSet
 
 
-def supports_interactive_runtime(node, runtime_id):
+def supports_interactive_runtime(node, runtime_id, model_source=PLATFORM_MANAGED):
     """Check whether a node can run at least one assistant task on this runtime."""
 
     return any(
-        match_runtime(node, runtime_requirement(task, runtime_id=runtime_id, profile="interactive"))
+        match_runtime(
+            node,
+            runtime_requirement(
+                task, runtime_id=runtime_id, profile="interactive", model_mode=model_source,
+            ),
+        )
         for task in Assistant.Capability.values
     )
 
@@ -159,7 +164,7 @@ class RuntimeConnectionSerializer(serializers.ModelSerializer):
                 self.context["tenant"].pk
             )
             node = nodes.filter(uuid=node_uuid).first() if node_uuid else None
-            if node_uuid and (node is None or not supports_interactive_runtime(node, runtime_id)):
+            if node_uuid and (node is None or not supports_interactive_runtime(node, runtime_id, model_source)):
                 raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_UNAVAILABLE"]})
             if model_source == INSTANCE_MANAGED and node is None:
                 raise serializers.ValidationError({"lensnode_uuid": ["RUNTIME_TARGET_REQUIRED"]})
@@ -290,7 +295,7 @@ class RuntimeConnectionViewSet(BaseAuthenticatedViewSet):
         runtime_id = request.query_params.get("runtime_id")
         rows = []
         for node in nodes:
-            if runtime_id and not supports_interactive_runtime(node, runtime_id):
+            if runtime_id and not supports_interactive_runtime(node, runtime_id, source):
                 continue
             status, models = subscription_catalog_for_node(tenant.pk, node) if source == INSTANCE_MANAGED else (
                 "unavailable", {}

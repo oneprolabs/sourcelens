@@ -336,6 +336,27 @@ class ACPSubscriptionTests(TestCase):
         self.assertEqual(self.switch("platform_managed").status_code, 200)
         self.assertEqual(self.run_question().lensnode, self.platform)
 
+    def test_tenant_subscription_connection_can_be_configured_from_targets(self):
+        self.personal.labels[SUBSCRIPTION_LABEL].update(
+            models=[{"id": "default-model", "name": "Default"}],
+            default_model_id="default-model",
+        )
+        self.personal.save(update_fields=["labels"])
+        url = "/api/lens/admin/runtime-connections/"
+        targets = self.client.get(f"{url}targets/", {"runtime_id": "codex", "model_source": "instance_managed"})
+        self.assertEqual(targets.status_code, 200)
+        self.assertEqual([row["uuid"] for row in targets.data], [self.personal.uuid])
+        self.assertEqual(targets.data[0]["subscription_status"], "authorized")
+        self.assertEqual(targets.data[0]["subscription_models"], [{"id": "default-model", "name": "Default"}])
+        response = self.client.post(url, {
+            "name": "Configured subscription", "runtime_id": "codex", "model_source": "instance_managed",
+            "lensnode_uuid": str(self.personal.uuid), "subscription_model_id": "default-model",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["lensnode_uuid"], str(self.personal.uuid))
+        self.assertEqual(response.data["subscription_status"], "authorized")
+        self.assertEqual(response.data["subscription_models"], [{"id": "default-model", "name": "Default"}])
+
     def test_authorization_is_tenant_scoped_and_shared_work_is_allowed(self):
         catalog = "/api/lens/assistants/runtime-connections/"
         self.assertEqual(
