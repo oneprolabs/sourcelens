@@ -107,18 +107,9 @@
             <span class="runtime-status" :data-enabled="row.enabled">
               {{ label(row.enabled ? 'enabled' : 'disabled') }}
             </span>
-            <div v-if="!readonly" class="flex flex-wrap items-center gap-2">
-              <router-link
-                v-if="row.enabled"
-                class="runtime-action"
-                :to="assistantCreateRoute(row)"
-                :aria-label="label('createAssistantFor', { name: connectionLabel(row) })"
-              >
-                <Bot :size="14" aria-hidden="true" />
-                {{ label('createAssistant') }}
-              </router-link>
+            <div v-if="!readonly && !row.built_in" class="flex flex-wrap items-center gap-2">
               <BaseButton
-                v-if="!row.built_in" size="sm" variant="outline"
+                size="sm" variant="outline"
                 :aria-label="`${t('common.edit')}: ${row.name}`" @click="open(row)"
               >
                 {{ t('common.edit') }}
@@ -362,10 +353,6 @@ function modelSummary(row) {
   return modelSummaries.value.get(row.uuid) || runtimeModelSummary(row, models.value, t)
 }
 
-function assistantCreateRoute(row) {
-  return { path: '/management/lens/assistants', query: { create: '1', connection: row.uuid } }
-}
-
 async function load() {
   loading.value = true
   loadError.value = false
@@ -577,10 +564,6 @@ a.runtime-flow-step {
 
 .runtime-status[data-enabled='true']::before {
   @apply text-success-600;
-}
-
-.runtime-action {
-  @apply inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-ink-700 transition-colors hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20 md:h-8 md:min-w-0;
 }
 
 .runtime-warning {

@@ -46,6 +46,8 @@ class RuntimeCatalogBuiltinTests(SimpleTestCase):
             [runtime_descriptor(DEEP_AGENTS), runtime_descriptor(CODEX)],
         )
         self.assertEqual(default_runtime_descriptor().runtime_id, DEEP_AGENTS)
+        self.assertEqual(runtime_descriptor(DEEP_AGENTS)["icon"], "workflow")
+        self.assertEqual(runtime_descriptor(CODEX)["icon"], "codex")
         self.assertEqual(get_runtime_descriptor(DEEP_AGENTS).connection_uuid, DEFAULT_CONNECTION)
         self.assertEqual(get_runtime_descriptor(CODEX).connection_uuid, CODEX_CONNECTION)
         self.assertEqual(DEFAULT_CONNECTION, UUID("00000000-0000-4000-8000-000000000001"))

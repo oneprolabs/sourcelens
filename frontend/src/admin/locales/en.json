@@ -3874,8 +3874,6 @@
       "flowAssistantsReady": "{count} assistants linked",
       "flowAssistantsEmpty": "Create an assistant for an environment",
       "assistantCount": "No assistants | {count} assistant | {count} assistants",
-      "createAssistant": "New assistant",
-      "createAssistantFor": "Create an assistant with {name}",
       "connectionDefaultModel": "Connection default",
       "tenantDefaultModel": "Tenant default model",
       "tenantDefaultBadge": "Tenant default",

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-import { Blocks, SquareTerminal } from '@lucide/vue'
+import { Blocks, SquareTerminal, Workflow } from '@lucide/vue'
 
 import {
   resolveRuntimeDescription,
@@ -55,8 +55,12 @@ test('unknown runtime icons resolve to the Blocks fallback', () => {
   assert.equal(runtimePluginIconName('unknown-icon'), 'blocks')
   assert.equal(runtimePluginIconName(undefined), 'blocks')
   assert.equal(runtimePluginIconName('terminal-square'), 'terminal-square')
+  assert.equal(runtimePluginIconName('workflow'), 'workflow')
+  assert.equal(runtimePluginIconName('codex'), 'codex')
   assert.equal(resolveRuntimePluginIcon('unknown-icon'), Blocks)
   assert.equal(resolveRuntimePluginIcon('terminal-square'), SquareTerminal)
+  assert.equal(resolveRuntimePluginIcon('workflow'), Workflow)
+  assert.equal(resolveRuntimePluginIcon('codex').name, 'CodexIcon')
 })
 
 test('runtime plugin components delegate display and icon rules to shared helpers', async () => {

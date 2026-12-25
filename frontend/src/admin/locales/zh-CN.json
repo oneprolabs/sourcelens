@@ -3874,8 +3874,6 @@
       "flowAssistantsReady": "{count} 个助手已关联",
       "flowAssistantsEmpty": "选择执行环境后创建助手",
       "assistantCount": "{count} 个助手",
-      "createAssistant": "新建助手",
-      "createAssistantFor": "使用 {name} 新建助手",
       "connectionDefaultModel": "连接默认模型",
       "tenantDefaultModel": "跟随租户默认模型",
       "tenantDefaultBadge": "租户默认",

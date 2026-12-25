@@ -3874,8 +3874,6 @@
       "flowAssistantsReady": "{count} asistentes vinculados",
       "flowAssistantsEmpty": "Crea un asistente para un entorno",
       "assistantCount": "Sin asistentes | {count} asistente | {count} asistentes",
-      "createAssistant": "Nuevo asistente",
-      "createAssistantFor": "Crear un asistente con {name}",
       "connectionDefaultModel": "Predeterminado de la conexión",
       "tenantDefaultModel": "Modelo predeterminado del espacio",
       "tenantDefaultBadge": "Predeterminado del espacio",
