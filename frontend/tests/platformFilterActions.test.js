@@ -141,7 +141,6 @@ for (const [file, filters] of [
       loading: false,
       hasLoaded: true,
       error: '',
-      hasLoaded: true,
       totalCount: 1,
       rows: [{}],
       allSelected: false,

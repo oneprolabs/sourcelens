@@ -2344,9 +2344,6 @@ const workspaceRoot = computed(() =>
 const workspacePrefix = computed(() => `${workspaceRoot.value}/`)
 
 const workspaceDirectoryTree = computed(() => {
-  const dirs = Array.isArray(selectedLensNode.value?.available_dirs)
-    ? selectedLensNode.value.available_dirs
-    : []
   return [
     {
       path: workspaceRoot.value,
@@ -2803,35 +2800,6 @@ function prevWizardStep() {
   if (props.saving) return
   if (wizardStep.value === 3 && isManagedWorkspace.value) wizardStep.value = 1
   else if (wizardStep.value > 1) wizardStep.value--
-}
-
-function normalizeDirectoryNode(raw) {
-  const path = typeof raw === 'string' ? raw : raw?.path || raw?.name || ''
-  const name = typeof raw === 'string' ? path.split('/').pop() : raw?.name
-  const relative = pathToWorkspaceRelative(path)
-  const children = Array.isArray(raw?.children)
-    ? raw.children
-        .map((child) => normalizeDirectoryNode(child))
-        .filter((child) => child.relative)
-    : []
-  return {
-    path,
-    name: name || relative || path,
-    relative,
-    children
-  }
-}
-
-function pathToWorkspaceRelative(path) {
-  const value = String(path || '').replace(/\/+$/, '')
-  const workspace = workspaceRoot.value
-  if (!value || value === workspace) {
-    return ''
-  }
-  if (value.startsWith(`${workspace}/`)) {
-    return value.slice(workspace.length + 1)
-  }
-  return value.replace(/^\/+/, '')
 }
 
 function isSelectedDirectory(relative) {

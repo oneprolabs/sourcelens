@@ -305,7 +305,7 @@ jobs:
             # install.sh reading itself isn't truncated mid-run.
             mkdir -p scripts
             curl -fsSL \
-              "https://raw.githubusercontent.com/HyperBDR/sourcelens/${DEPLOY_REF}/scripts/install.sh" \
+              "https://raw.githubusercontent.com/oneprolabs/sourcelens/${DEPLOY_REF}/scripts/install.sh" \
               -o scripts/install.sh.tmp
             mv scripts/install.sh.tmp scripts/install.sh
             chmod +x scripts/install.sh

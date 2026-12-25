@@ -39,7 +39,10 @@ verification ran without explicit evidence. If evidence is missing, identify
 what remains unverified without presenting the missing evidence as a code
 defect.
 
-The release build workflow does not validate pull requests.
+The release build workflow does not validate pull requests. The `PR Checks`
+workflow runs repository guard tests, policy checks, and frontend/lensnode
+checks on pull requests, but a successful workflow is not evidence that every
+mandatory invariant is covered.
 
 ## Mandatory Review Protocol
 
@@ -78,8 +81,10 @@ the invariant holds.
 A behavior-changing pull request over 1,000 changed lines, or over 20 files
 while spanning multiple runtime units, MUST be split before merge unless the
 change is generated, mechanical, or documented as technically indivisible and
-a maintainer explicitly accepts the review risk. The reviewer MUST
-not issue a merge-ready conclusion for an oversized exception.
+a maintainer explicitly accepts the review risk. A maintainer records that
+acceptance with the `oversized-pr-accepted` label; `PR Checks` requires the
+label when either threshold is exceeded. The reviewer MUST not issue a
+merge-ready conclusion for an oversized exception.
 
 ## Requirement Compliance
 
@@ -257,6 +262,11 @@ branch or the migration files visible in the pull request.
   Review existing-data transformations, reversibility, constraints, indexes,
   locks, and compatibility with both old and new application versions during
   the blue/green observation window.
+- `scripts/check_pr_migrations.py` enforces the mechanical parts of this
+  policy in `PR Checks`: one new migration per application, no edits or
+  deletions of target-branch migrations, dependencies on the target-branch
+  leaf, and no parallel leaves. It does not replace the expand/contract and
+  existing-data review required above.
 
 ## Lens Domain and Authorization Focus
 
@@ -425,8 +435,8 @@ author or CI should run the relevant checks.
 | backend/lens | pytest backend/lens/tests |
 | backend/core or cross-app | pytest or focused Django tests |
 | lensnode | pytest lensnode/tests |
-| Python style | Black at line length 79 and isort for affected Python roots |
-| frontend logic or styles | Non-fixing ESLint and npm run build |
+| Python style | Black and isort with repository config (`pyproject.toml`, line length 120) for affected Python roots |
+| frontend logic or styles | Non-fixing ESLint (`npm run lint:check`) and npm run build |
 | Critical frontend flows | npm run test:e2e or explicit manual verification |
 | Agentcore dependency | Parent compatibility tests and backend image build |
 | Docker or deployment | Affected image builds and startup or health checks |
@@ -434,8 +444,8 @@ author or CI should run the relevant checks.
 
 Additional expectations:
 
-- npm run lint currently includes --fix. Read-only verification should use an
-  equivalent non-fixing ESLint command or confirm that no diff was produced.
+- `npm run lint` applies `--fix` and modifies files. Read-only verification
+  MUST use `npm run lint:check` or confirm that no diff was produced.
 - Model changes require migration review and existing-data impact.
 - Permission changes should cover relevant anonymous, regular, authorized,
   and administrator branches.

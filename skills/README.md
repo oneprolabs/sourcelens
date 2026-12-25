@@ -12,7 +12,9 @@ can explicitly update their complete package through the existing Skill update
 action. Files materialized inside a Run are execution copies.
 
 The renderer uses the existing `run_skill_script` tool, receives authored JSON
-through stdin and writes into `SOURCELENS_DELIVERABLE_DIR`. It reads the HTML
-block from `OUTPUT_FORMAT.md`; it does not store a separate host template or
-generate business conclusions. Source evidence is read through the generic
-`read_tool_evidence` tool. Explicit user output preferences take precedence.
+through stdin and writes into `SOURCELENS_DELIVERABLE_DIR`. It fills the bundled
+`templates/report.html` and `templates/person.html`; `OUTPUT_FORMAT.md` describes
+the report structure and does not hold a separate host template. The renderer
+does not generate business conclusions. Source evidence is read through the
+generic `read_tool_evidence` tool. Explicit user output preferences take
+precedence.

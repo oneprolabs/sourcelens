@@ -12,17 +12,12 @@
   </section>
 </template>
 
-<script setup lang="ts">
+<script setup>
 import { computed } from 'vue'
 
-interface Props {
-  title?: string
-  spacing?: 'none' | 'sm' | 'md'
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  title: '',
-  spacing: 'md'
+const props = defineProps({
+  title: { type: String, default: '' },
+  spacing: { type: String, default: 'md' }
 })
 
 const sectionClass = computed(() => `drawer-section-${props.spacing}`)
