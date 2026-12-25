@@ -1,0 +1,134 @@
+name: PR Checks
+
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pull request history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install guard test dependency
+        run: python -m pip install 'PyYAML==6.0.3'
+
+      - name: Run repository guard tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest \
+            scripts.test_agent_docs \
+            scripts.test_deployment_config \
+            scripts.test_devctl \
+            scripts.test_release_notes \
+            tests.test_check_pr_migrations \
+            tests.test_check_pr_size \
+            tests.test_installer_platform
+          bash scripts/test_deploy_switch.sh
+          bash scripts/test_sourcelensctl.sh
+          bash tests/test_configure_ai_model.sh
+
+      - name: Check pull request migration policy
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python scripts/check_pr_migrations.py \
+            --base "${BASE_SHA}" \
+            --head "${HEAD_SHA}"
+
+      - name: Check pull request size policy
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          python scripts/check_pr_size.py \
+            --base "${BASE_SHA}" \
+            --head "${HEAD_SHA}" \
+            --labels "${PR_LABELS}"
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Check frontend formatting and lint rules
+        run: npm run lint:check
+
+      - name: Run frontend unit tests
+        run: npm run test:unit
+
+      - name: Build frontend
+        run: npm run build
+
+  lensnode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lensnode
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install lensnode dependencies
+        run: python -m pip install -e '.[dev]'
+
+      - name: Run lensnode tests
+        run: |
+          set -euo pipefail
+          python -m pytest \
+            tests/test_runtime_contract.py \
+            tests/test_report_skill_renderer.py \
+            tests/test_acp_automation_report.py \
+            tests/test_automation_runtime.py \
+            tests/test_testplanit_automation.py \
+            -q

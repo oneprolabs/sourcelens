@@ -130,10 +130,14 @@ docker restart sourcelens-lensnode-dev
 
 ```bash
 # 首次安装 / 每次升级，同一条命令幂等：
-curl -fsSL https://raw.githubusercontent.com/HyperBDR/sourcelens/<tag>/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/oneprolabs/sourcelens/<tag>/scripts/install.sh \
     -o install.sh && chmod +x install.sh && ./install.sh <tag>
 # 默认端口: HTTP 10080, HTTPS 10443
 ```
+
+> 仓库根目录的 `install.sh` 是面向用户的 standalone 单实例安装器（驱动
+> `docker-compose.standalone.yml`）；本节的 `scripts/install.sh` 才是蓝绿部署脚本
+> （驱动 `docker-compose.yml`），两者不可混用。
 
 ### Python 开发（非 Docker）
 ```bash
@@ -176,7 +180,9 @@ cd frontend
 npm install
 npm run dev          # 开发服务器
 npm run build        # 生产构建
-npm run lint         # ESLint
+npm run lint:check   # 只读 ESLint 检查（不改文件）
+npm run lint         # ESLint --fix（会写入文件）
+npm run test:unit    # 单元测试
 npm run test:e2e     # Playwright E2E
 ```
 
@@ -225,8 +231,9 @@ agentcore 是独立维护并通过 Python 包索引安装的依赖，被当作 D
 必需工具（`write_todos` 与文件/execute 工具）、system prompt 标记与
 `deepagents` 最低版本。契约失败时应改 lensnode 自有代码，而不是重新依赖上游注入。
 
-> **测试不在 CI 运行**：`.github/workflows/build_and_deploy.yml` 只构建/部署镜像，
-> 不跑 lensnode 测试。升级时需在 `lensnode/` 下手动执行
+> **PR 检查**：`.github/workflows/pr_checks.yml` 在 pull request 上运行仓库护栏脚本、迁移/PR
+> 大小策略检查，以及 `lensnode` 关键契约与报告测试、`frontend` lint/unit/build（含
+> `lensnode/tests/test_runtime_contract.py`）。升级时仍建议在 `lensnode/` 下执行
 > `.venv/bin/python -m pytest`（或 `uv run pytest`）。
 
 ### 定时任务机制（Celery Beat）
@@ -269,7 +276,7 @@ agentcore 是独立维护并通过 Python 包索引安装的依赖，被当作 D
 | 文件 | 场景 | project 名 | 起停方式 | 镜像 | 零停机 |
 |---|---|---|---|---|---|
 | `docker-compose.dev.yml` | 开发 | `sourcelens-dev` | 裸 `docker compose -f … up -d` | 源码构建 + 热挂载 | 否 |
-| `docker-compose.standalone.yml` | 生产 · 简单单实例 | `sourcelens` | 裸 `docker compose -f … up -d` | 拉发布镜像（无源码挂载） | 否 |
+| `docker-compose.standalone.yml` | 生产 · 简单单实例 | `sourcelens` | `./install.sh` 或裸 `docker compose -f … up -d` | 拉发布镜像（无源码挂载） | 否 |
 | `docker-compose.yml` | 生产 · 零停机 | `sourcelens` | `scripts/install.sh`（蓝绿） | 拉发布镜像 | 是 |
 
 > **铁律：dev 与 prod 必须用不同的 compose project 名。** 每个 compose 文件都
@@ -285,7 +292,11 @@ agentcore 是独立维护并通过 Python 包索引安装的依赖，被当作 D
   backend-api（在途请求会断）。
 - **要零停机** → 走下方蓝绿方案。注意 `docker-compose.yml` **不能**用裸
   `docker compose up -d` 起（API/UI 是 profiled 服务，且 nginx 依赖运行时
-  `upstream.conf`），必须用 `install.sh`。
+  `upstream.conf`），必须用 `scripts/install.sh`。
+- 根目录 `install.sh` 是 standalone 一键安装器，驱动 `docker-compose.standalone.yml`；
+  `scripts/install.sh` 是蓝绿部署脚本，驱动 `docker-compose.yml`。
+- **生产不启用开发开关**：`DEV_MODE=1` 和源码挂载只用于 `docker-compose.dev.yml`；两份生产
+  compose 不设置 `DEV_MODE`，生产卷只挂运行时数据、证书或配置目录。
 
 ## 零停机部署 (Blue/Green)
 
@@ -302,10 +313,11 @@ nginx 流量路径上。升级时先起空闲色、健康门控、原子切换 n
   构建、跳过远程拉取，便于对未提交改动做整链路测试）。一条命令幂等，首装与每次
   升级同路径。CI（`.github/workflows/build_and_deploy.yml`）在服务器上引导并运行
   它。
-- **日常运维**：`scripts/sourcelensctl.sh {status|restart-workers|rollback}`。与
-  install.sh 共享单飞锁与 `deploy-common.sh` 助手，但独立入口——"装新版本"和"操作
+- **日常运维**：`scripts/sourcelensctl.sh {status|restart-workers|restart|recreate|rollback|rollback-full}`。
+  与 install.sh 共享单飞锁与 `deploy-common.sh` 助手，但独立入口——"装新版本"和"操作
   已在跑的东西"风险面不同。`rollback` 不做 pull/build/migrate，只在目标色镜像仍在
-  本地时可用。
+  本地时可用；`rollback-full` 还会恢复 worker 和 scheduler 镜像，`recreate` 重新读取
+  `.env` 并重建指定范围（`api|runtime|all`）。
 
 ### 关键约束
 

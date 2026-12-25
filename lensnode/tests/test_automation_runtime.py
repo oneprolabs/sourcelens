@@ -122,7 +122,7 @@ def test_non_acp_automation_exposes_filtered_tools_and_prompt_guidance(tmp_path)
     assert automation_helper_tools(extensions) == (
         next(tool for tool in extensions.tools if tool.name == "read_tool_evidence"),
     )
-    assert "固定四段结构" in visible["read_skill_file"].invoke(
+    assert "每人固定五项" in visible["read_skill_file"].invoke(
         {"path": "engineering-report/OUTPUT_FORMAT.md"}
     )
     assert visible["read_workspace_guide"].invoke({}) == "Bound guide text."
