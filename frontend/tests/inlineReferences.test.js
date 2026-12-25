@@ -33,7 +33,8 @@ test('links a dot-slash prefixed path', () => {
   const output = linkifyReferences('<p>./src/app.py</p>', REFERENCES)
 
   assert.match(output, /data-inline-citation-id="evidence-handler"/)
-  assert.match(output, />app\.py<\/button>/)
+  assert.match(output, />1<\/button>/)
+  assert.match(output, /title="\.\/src\/app\.py:10-20"/)
 })
 
 test('drops a basename shared by two citations', () => {
@@ -58,11 +59,12 @@ test('links a path in prose and inside inline code', () => {
   assert.doesNotMatch(output, /&amp;/)
 })
 
-test('keeps a cited line range in the linked label', () => {
+test('keeps a cited line range in the reference tooltip', () => {
   const output = linkifyReferences('<p>src/app.py:15</p>', REFERENCES)
 
-  assert.match(output, />app\.py:15<\/button>/)
-  assert.match(output, /title="src\/app\.py"/)
+  assert.match(output, />1<\/button>/)
+  assert.match(output, /title="src\/app\.py:15"/)
+  assert.match(output, /aria-label="src\/app\.py:15"/)
 })
 
 test('shows a single line once for markers and explicit path mentions', () => {
@@ -76,7 +78,8 @@ test('shows a single line once for markers and explicit path mentions', () => {
   ]) {
     const output = linkifyReferences(html, references)
     assert.match(output, /data-inline-citation-id="line"/)
-    assert.match(output, />sync\.log:128<\/button>/)
+    assert.match(output, />1<\/button>/)
+    assert.match(output, /title="logs\/sync\.log:128"/)
     assert.doesNotMatch(output, /128-128/)
   }
 })
@@ -91,7 +94,8 @@ test('preserves a multi-line citation range', () => {
     references
   )
   assert.match(output, /data-inline-citation-id="range"/)
-  assert.match(output, />sync\.log:128-130<\/button>/)
+  assert.match(output, />1<\/button>/)
+  assert.match(output, /title="logs\/sync\.log:128-130"/)
 })
 
 test('links a unique bare basename but not a longer path suffix', () => {
@@ -101,8 +105,8 @@ test('links a unique bare basename but not a longer path suffix', () => {
   )
 
   assert.equal(countButtons(output), 2)
-  assert.match(output, />app\.py<\/button>/)
-  assert.doesNotMatch(output, />my-app\.py<\/button>/)
+  assert.match(output, /title="src\/app\.py:10-20"/)
+  assert.match(output, / and my-app\.py and /)
 })
 
 test('leaves block code and external links untouched', () => {
@@ -140,17 +144,58 @@ test('returns the html unchanged when there are no references', () => {
   assert.equal(linkifyReferences(html, []), html)
 })
 
-test('renders a generation-time source marker as a chip in place', () => {
+test('renders a generation-time source marker as a numbered chip in place', () => {
   const output = linkifyReferences(
     '<p>The value is 3. [[source: hosted_demo/src/app.py]] Then stop.</p>',
     REFERENCES
   )
 
-  assert.match(output, /class="inline-citation-icon"/)
+  assert.match(output, /class="inline-citation"/)
   assert.match(output, /data-inline-citation-id="evidence-handler"/)
-  assert.match(output, />app\.py:10-20<\/button>/)
-  assert.match(output, /title="hosted_demo\/src\/app\.py"/)
+  assert.match(output, />1<\/button>/)
+  assert.match(output, /title="hosted_demo\/src\/app\.py:10-20"/)
   assert.doesNotMatch(output, /\[\[source/)
+})
+
+test('merges adjacent duplicate citation markers into one number', () => {
+  const references = [
+    { id: 'first', path: 'docs/a.md', startLine: 1, endLine: 2 },
+    { id: 'second', path: 'docs/b.md', startLine: 3, endLine: 4 }
+  ]
+
+  const repeated = linkifyReferences(
+    '<p>Claim. [[source: docs/a.md]] [[source: docs/a.md]] [[source: docs/a.md]]</p>',
+    references
+  )
+  assert.equal(countButtons(repeated), 1)
+  assert.match(repeated, />1<\/button>/)
+
+  const mixed = linkifyReferences(
+    '<p>[[source: docs/a.md]] [[source: docs/a.md]] [[source: docs/b.md]]</p>',
+    references
+  )
+  const numbers = [...mixed.matchAll(/>(\d+)<\/button>/g)].map(
+    (match) => match[1]
+  )
+  assert.deepEqual(numbers, ['1', '2'])
+})
+
+test('numbers each unique citation by first appearance and reuses it', () => {
+  const references = [
+    { id: 'first', path: 'docs/a.md', startLine: 1, endLine: 2 },
+    { id: 'second', path: 'docs/b.md', startLine: 3, endLine: 4 }
+  ]
+  const output = linkifyReferences(
+    '<p>[[source: docs/b.md]] then [[source: docs/a.md]] then [[source: docs/b.md]]</p>',
+    references
+  )
+  const numbers = [...output.matchAll(/>(\d+)<\/button>/g)].map(
+    (match) => match[1]
+  )
+
+  assert.deepEqual(numbers, ['1', '2', '1'])
+  assert.match(output, /data-inline-citation-id="second"[^>]*>1<\/button>/)
+  assert.match(output, /data-inline-citation-id="first"[^>]*>2<\/button>/)
 })
 
 test('resolves a marker by basename and by an explicit line range', () => {

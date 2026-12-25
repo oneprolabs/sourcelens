@@ -31,15 +31,6 @@ const LEADING_BOUNDARY = String.raw`(^|[^A-Za-z0-9_./\\-])`
 const TRAILING_BOUNDARY = String.raw`(?=$|[^A-Za-z0-9_./\\-]|\.(?:$|[^A-Za-z0-9]))`
 const LINE_SUFFIX = String.raw`(?::(\d+)(?:-(\d+))?)?`
 
-// A document glyph drawn with only attributes the sanitizer keeps, so the
-// inline chip survives DOMPurify without widening the allowlist.
-const REFERENCE_ICON =
-  '<svg class="inline-citation-icon" viewBox="0 0 24 24" fill="none" ' +
-  'stroke="currentColor" stroke-width="2" aria-hidden="true">' +
-  '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
-  '<path d="M14 2v6h6"/>' +
-  '</svg>'
-
 /**
  * Index citation paths under every form an answer may write them in.
  *
@@ -102,6 +93,7 @@ export function linkifyReferences(html, references) {
   if (typeof html !== 'string' || !html) return ''
   const index = buildReferenceIndex(references)
   const pattern = index.size ? buildMatcher(index) : null
+  const numbering = new Map()
 
   let output = ''
   let cursor = 0
@@ -113,14 +105,21 @@ export function linkifyReferences(html, references) {
       html.slice(cursor, tagMatch.index),
       index,
       pattern,
-      stack.length === 0
+      stack.length === 0,
+      numbering
     )
     output += tagMatch[0]
     updateSkipStack(stack, tagMatch[0])
     cursor = tagPattern.lastIndex
   }
-  output += replaceProse(html.slice(cursor), index, pattern, stack.length === 0)
-  return output
+  output += replaceProse(
+    html.slice(cursor),
+    index,
+    pattern,
+    stack.length === 0,
+    numbering
+  )
+  return mergeAdjacentCitations(output)
 }
 
 /**
@@ -137,14 +136,16 @@ export function stripSourceMarkers(text) {
   return text.replace(MARKER_STRIP_PATTERN, '')
 }
 
-function replaceProse(text, index, pattern, enabled) {
+function replaceProse(text, index, pattern, enabled, numbering) {
   if (!enabled || !text) return text
-  const { text: marked, buttons } = replaceMarkers(text, index)
-  const linked = pattern ? replaceMentions(marked, index, pattern) : marked
+  const { text: marked, buttons } = replaceMarkers(text, index, numbering)
+  const linked = pattern
+    ? replaceMentions(marked, index, pattern, numbering)
+    : marked
   return restoreButtons(linked, buttons)
 }
 
-function replaceMarkers(text, index) {
+function replaceMarkers(text, index, numbering) {
   const buttons = []
   if (!/\[\[\s*source:/i.test(text)) return { text, buttons }
   const output = text.replace(MARKER_PATTERN, (match, rawReference) => {
@@ -155,8 +156,8 @@ function replaceMarkers(text, index) {
     buttons.push(
       referenceButton(
         entry.id,
-        referenceLabel(reference.path, entry.startLine, entry.endLine),
-        referenceTitle(reference.path)
+        citationNumber(numbering, entry.id),
+        referenceLocation(reference.path, entry.startLine, entry.endLine)
       )
     )
     return buttonPlaceholder(buttons.length - 1)
@@ -179,7 +180,21 @@ function restoreButtons(text, buttons) {
   })
 }
 
-function replaceMentions(text, index, pattern) {
+// Merge adjacent references to the same citation so repeated source markers
+// collapse into a single superscript number.
+function mergeAdjacentCitations(html) {
+  const adjacent =
+    /(<button\b[^>]*data-inline-citation-id="([^"]*)"[^>]*>\d+<\/button>)\s*<button\b[^>]*data-inline-citation-id="\2"[^>]*>\d+<\/button>/g
+  let current = html
+  let merged = current.replace(adjacent, '$1')
+  while (merged !== current) {
+    current = merged
+    merged = current.replace(adjacent, '$1')
+  }
+  return current
+}
+
+function replaceMentions(text, index, pattern, numbering) {
   pattern.lastIndex = 0
   let output = ''
   let cursor = 0
@@ -190,12 +205,16 @@ function replaceMentions(text, index, pattern) {
     if (!entries) continue
     const startLine = match[3]
     const endLine = match[4]
+    const entry = resolveReferenceEntry(entries, startLine)
+    const location = startLine
+      ? referenceLocation(path, startLine, endLine)
+      : referenceLocation(path, entry.startLine, entry.endLine)
     output += text.slice(cursor, match.index)
     output += match[1]
     output += referenceButton(
-      resolveReferenceId(entries, startLine),
-      referenceLabel(path, startLine, endLine),
-      referenceTitle(path)
+      entry.id,
+      citationNumber(numbering, entry.id),
+      location
     )
     cursor = pattern.lastIndex
   }
@@ -245,27 +264,28 @@ function lookupReferenceEntries(index, path) {
   return null
 }
 
-function referenceLabel(path, startLine, endLine) {
-  const parts = cleanPath(path).split('/').filter(Boolean)
-  let label = parts[parts.length - 1] || path
-  if (startLine) label += `:${startLine}`
+function referenceLocation(path, startLine, endLine) {
+  let location = cleanPath(path)
+  if (startLine) location += `:${startLine}`
   if (startLine && endLine && Number(startLine) !== Number(endLine)) {
-    label += `-${endLine}`
+    location += `-${endLine}`
   }
-  return label
+  return location
 }
 
-function referenceTitle(path) {
-  return cleanPath(path)
+function citationNumber(numbering, id) {
+  if (!numbering.has(id)) numbering.set(id, numbering.size + 1)
+  return numbering.get(id)
 }
 
-function referenceButton(id, label, titleText) {
-  const title = titleText ? ` title="${escapeAttribute(titleText)}"` : ''
+function referenceButton(id, number, location) {
+  const escapedLocation = escapeAttribute(location)
+  const title = location ? ` title="${escapedLocation}"` : ''
+  const label = location ? ` aria-label="${escapedLocation}"` : ''
   return (
     '<button type="button" class="inline-citation" ' +
-    `data-inline-citation-id="${escapeAttribute(id)}"${title}>` +
-    REFERENCE_ICON +
-    label +
+    `data-inline-citation-id="${escapeAttribute(id)}"${title}${label}>` +
+    number +
     '</button>'
   )
 }

@@ -1188,22 +1188,20 @@ function setMindmapZoom(mindmap, zoom, focusX, focusY) {
 }
 
 .markdown-content :deep(.inline-citation) {
-  @apply inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-line bg-surface-sunken px-1.5 py-0.5 align-middle text-xs font-medium text-theme-secondary transition-colors;
-  font-family: inherit;
+  @apply inline-flex cursor-pointer items-center justify-center rounded-full border border-line bg-surface-sunken px-1 font-mono text-[9px] font-semibold leading-none text-theme-secondary transition-colors;
+  min-width: 1rem;
+  height: 1rem;
+  margin-inline: 1px;
+  vertical-align: 0.6em;
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
 
 .markdown-content :deep(.inline-citation:hover) {
-  @apply border-line-strong bg-surface-hover text-theme;
+  @apply border-primary-300 bg-primary-50 text-primary-700;
 }
 
 .markdown-content :deep(.inline-citation:focus-visible) {
   @apply outline-none ring-2 ring-primary-500;
-}
-
-.markdown-content :deep(.inline-citation-icon) {
-  @apply h-3.5 w-3.5 flex-shrink-0 text-success;
 }
 
 .markdown-content :deep(img) {

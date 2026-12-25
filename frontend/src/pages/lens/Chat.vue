@@ -2768,7 +2768,6 @@ import {
   getRunCitationSource,
   getRunPdf,
   getSession,
-  getSessionModelOptions,
   listWorkspaceAssistants,
   listMessages,
   listSessions,
@@ -7439,9 +7438,12 @@ onBeforeUnmount(() => {
   --answer-text: #43454c;
   --answer-strong: #17181c;
   --answer-code-bg: #ececf0;
-  --answer-citation-text: #686b74;
-  --answer-citation-hover: #4a68d8;
-  --answer-citation-hover-bg: #eff3ff;
+  --answer-citation-bg: #f1f3fb;
+  --answer-citation-border: #d8ddf2;
+  --answer-citation-text: #5865a8;
+  --answer-citation-hover: #3f57c7;
+  --answer-citation-hover-bg: #e8edff;
+  --answer-citation-hover-border: #aebdfb;
   padding: 3px 5px;
 }
 
@@ -7449,9 +7451,12 @@ onBeforeUnmount(() => {
   --answer-text: #c6c8cf;
   --answer-strong: #ececef;
   --answer-code-bg: #2c2e35;
-  --answer-citation-text: #9c9fa9;
-  --answer-citation-hover: #aebdfb;
-  --answer-citation-hover-bg: rgb(132 157 247 / 15%);
+  --answer-citation-bg: rgb(132 157 247 / 12%);
+  --answer-citation-border: rgb(132 157 247 / 26%);
+  --answer-citation-text: #aebdfb;
+  --answer-citation-hover: #d5ddff;
+  --answer-citation-hover-bg: rgb(132 157 247 / 22%);
+  --answer-citation-hover-border: rgb(132 157 247 / 50%);
 }
 
 .message-markdown :deep(.markdown-content) {
@@ -7510,31 +7515,25 @@ onBeforeUnmount(() => {
 }
 
 .message-markdown :deep(.markdown-content .inline-citation) {
-  max-width: min(220px, 100%);
-  min-height: 20px;
-  margin: 0 2px;
-  padding: 2px 7px;
-  gap: 4px;
-  border: 0;
-  border-radius: 4px;
-  background: var(--answer-code-bg);
+  min-width: 16px;
+  height: 16px;
+  margin: 0 1px;
+  padding: 0 4px;
+  border: 1px solid var(--answer-citation-border);
+  border-radius: 999px;
+  background: var(--answer-citation-bg);
   color: var(--answer-citation-text);
   font:
-    500 10.5px / 1 'JetBrains Mono',
+    600 9px / 1 'JetBrains Mono',
     ui-monospace,
     monospace;
-  vertical-align: 1px;
+  vertical-align: 0.6em;
 }
 
 .message-markdown :deep(.markdown-content .inline-citation:hover) {
+  border-color: var(--answer-citation-hover-border);
   background: var(--answer-citation-hover-bg);
   color: var(--answer-citation-hover);
-}
-
-.message-markdown :deep(.markdown-content .inline-citation-icon) {
-  width: 14px;
-  height: 14px;
-  color: currentColor;
 }
 
 .message-text {
