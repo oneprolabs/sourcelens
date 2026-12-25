@@ -1,237 +1,166 @@
 <template>
   <component :is="embedded ? 'div' : AdminLayout" :class="{ hidden: embedded }">
-    <div v-if="!embedded" class="connections-page" :aria-busy="loading">
-      <header class="connections-header">
-        <div class="admin-page-heading">
-          <div class="admin-heading-copy">
-            <h1>
-              {{ t('lensAdmin.pages.connections.title') }}
-              <span
-                v-if="!loading && !listError && connections.length"
-                class="admin-heading-count"
-              >
-                {{ connections.length }}
-              </span>
-            </h1>
-            <p>{{ t('lensAdmin.pages.connections.description') }}</p>
-          </div>
+    <div v-if="!embedded" class="connections-page">
+      <header class="admin-page-heading">
+        <div>
+          <h1>{{ t('lensAdmin.pages.connections.title') }}</h1>
+          <p class="mt-1">{{ t('lensAdmin.runtimeConnections.pageDescription') }}</p>
         </div>
-        <div class="catalog-header-actions">
-          <BaseButton
-            ref="connectionRefresh"
-            size="sm"
-            variant="ghost"
-            :loading="loading"
-            :disabled="saving || deleting"
-            :title="t('common.refresh')"
-            @click="load"
-            ><RefreshCw :size="15" aria-hidden="true" /><span class="sr-only">{{
-              t('common.refresh')
-            }}</span></BaseButton
-          >
-        </div>
-        <p v-if="!loading && !listError" class="connections-market-hint">
-          {{ t('lensAdmin.connections.needNewConnection') }}
-          <router-link
-            class="connections-market-link"
-            :to="connectorMarketRoute"
-          >
-            {{ t('lensAdmin.connections.addFromMarketplace') }} ›
-          </router-link>
-        </p>
       </header>
-      <ListResultState
-        v-if="listError"
-        error
-        :error-message="listError"
-        :loading="loading"
-        @retry="load"
-      />
-      <div v-else-if="loading" class="admin-list-panel" role="status">
-        <span class="sr-only">{{ t('common.loading') }}</span>
-        <div
-          v-for="index in 7"
-          :key="index"
-          class="grid grid-cols-[30px_minmax(0,1fr)] items-center gap-3.5 border-b border-line-soft px-4 py-3.5 last:border-0 motion-safe:animate-pulse sm:grid-cols-[30px_minmax(0,1fr)_80px_60px]"
-          aria-hidden="true"
-        >
-          <span class="size-[30px] rounded-md bg-surface-hover" />
-          <span class="grid gap-1.5">
-            <span class="h-3 w-3/5 rounded bg-surface-hover" />
-            <span class="h-[9px] w-[35%] rounded bg-surface-hover" />
-          </span>
-          <span class="hidden h-3.5 rounded bg-surface-hover sm:block" />
-          <span class="hidden h-3.5 rounded bg-surface-hover sm:block" />
-        </div>
-      </div>
-      <template v-else>
-        <div
-          v-if="manifestLoadFailed"
-          class="connection-manifest-notice"
-          role="status"
-        >
-          <span>{{ t('catalog.connectorFieldsLoadFailed') }}</span>
-          <BaseButton size="sm" variant="outline" @click="load">
-            {{ t('common.tryAgain') }}
-          </BaseButton>
-        </div>
-        <div v-if="connections.length" class="connections-view-toolbar">
-          <div
-            class="catalog-segments"
-            role="group"
-            :aria-label="t('lensAdmin.connections.usage')"
-          >
-            <button
-              v-for="tab in connectionUsageTabs"
-              :key="tab.key"
-              type="button"
-              :aria-pressed="connectionUsageFilter === tab.key"
-              @click="connectionUsageFilter = tab.key"
+      <nav
+        v-if="canManageRuntimeConnections"
+        class="connection-views"
+        :aria-label="t('lensAdmin.pages.connections.title')"
+      >
+        <button type="button" :aria-pressed="!showRuntimeConnections" @click="selectConnectionView('external')">
+          <Plug :size="16" aria-hidden="true" />
+          {{ t('lensAdmin.runtimeConnections.external') }}
+        </button>
+        <button type="button" :aria-pressed="showRuntimeConnections" @click="selectConnectionView('runtime')">
+          <Terminal :size="16" aria-hidden="true" />
+          {{ t('lensAdmin.runtimeConnections.title') }}
+        </button>
+      </nav>
+      <RuntimeConnectionsPanel v-if="showRuntimeConnections" :readonly="readonly" />
+      <section v-else :aria-busy="loading">
+        <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 class="sr-only">{{ t('lensAdmin.runtimeConnections.external') }}</h2>
+          <p class="text-sm text-theme-muted">{{ t('lensAdmin.connections.externalDescription') }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <BaseButton
+              ref="connectionRefresh"
+              size="sm"
+              variant="ghost"
+              :disabled="loading || saving || deleting"
+              :title="t('common.refresh')"
+              :aria-label="t('common.refresh')"
+              @click="load"
             >
-              {{ tab.label }}<small>{{ tab.count }}</small>
-            </button>
-          </div>
-          <button
-            ref="connectionFilterToggle"
-            type="button"
-            class="connections-filter-toggle"
-            :aria-expanded="showConnectionFilters"
-            aria-controls="connection-filters"
-            @click="showConnectionFilters = !showConnectionFilters"
-          >
-            <ListFilter :size="14" aria-hidden="true" />{{ t('common.filter') }}
-          </button>
-        </div>
-        <div
-          v-if="connections.length"
-          v-show="showConnectionFilters"
-          id="connection-filters"
-          class="connections-toolbar"
-        >
-          <input
-            ref="connectionSearchInput"
-            v-model="connectionSearch"
-            class="connection-toolbar-input"
-            type="search"
-            :aria-label="t('lensAdmin.connections.searchPlaceholder')"
-            :placeholder="t('lensAdmin.connections.searchPlaceholder')"
-          />
-          <BaseSelect
-            v-model="connectionPluginFilter"
-            :aria-label="t('lensAdmin.connections.pluginLabel')"
-          >
-            <option value="all">
-              {{ t('lensAdmin.connections.allPlugins') }}
-            </option>
-            <option
-              v-for="plugin in connectionPlugins"
-              :key="plugin.key"
-              :value="plugin.key"
-            >
-              {{ pluginDisplayName(plugin.key) }}
-            </option>
-          </BaseSelect>
-          <BaseSelect
-            v-model="connectionStatusFilter"
-            :aria-label="t('lensAdmin.connections.allStatuses')"
-          >
-            <option value="all">
-              {{ t('lensAdmin.connections.allStatuses') }}
-            </option>
-            <option value="active">{{ t('common.status.active') }}</option>
-            <option value="disabled">{{ t('common.status.disabled') }}</option>
-          </BaseSelect>
-        </div>
-        <div
-          v-if="!filteredConnections.length"
-          class="connection-list-empty"
-          role="status"
-        >
-          <span class="connection-list-empty-icon">
-            <Search v-if="connections.length" :size="22" aria-hidden="true" />
-            <KeyRound v-else :size="22" aria-hidden="true" />
-          </span>
-          <h2>
-            {{
-              t(
-                connections.length
-                  ? 'catalog.noFilterResults'
-                  : 'lensAdmin.connections.noConnections'
-              )
-            }}
-          </h2>
-          <BaseButton
-            v-if="connections.length"
-            size="sm"
-            variant="outline"
-            @click="clearConnectionFilters"
-          >
-            {{ t('management.memberClearFilters') }}
-          </BaseButton>
-          <template v-else>
-            <p>{{ t('lensAdmin.connections.emptyHint') }}</p>
+              <RefreshCw :size="15" aria-hidden="true" />
+            </BaseButton>
             <router-link
-              class="connections-market-link connection-empty-link"
+              v-if="!readonly"
+              class="connection-add-link"
+              data-ui-button
+              data-variant="primary"
               :to="connectorMarketRoute"
-              >{{
-                t('lensAdmin.connections.addConnectionFromMarketplace')
-              }}
-              ›</router-link
             >
-          </template>
-        </div>
-        <ul
-          v-else
-          ref="connectionList"
-          class="catalog-grid"
-          :aria-busy="loading"
-        >
-          <li v-for="row in filteredConnections" :key="row.uuid">
-            <button
-              :id="`connection-row-${row.uuid}`"
-              type="button"
-              class="catalog-row connection-catalog-row"
-              :aria-label="`${t(
-                canEditConnection(row) ? 'common.edit' : 'common.viewDetails'
-              )}: ${row.name}`"
-              @click="openConnectionCard(row)"
+              <Plus :size="16" aria-hidden="true" />
+              {{ t('lensAdmin.connections.addFromMarketplace') }}
+            </router-link>
+          </div>
+        </header>
+
+        <ListResultState
+          v-if="listError"
+          error
+          :error-message="listError"
+          :loading="loading"
+          @retry="load"
+        />
+        <p v-else-if="loading" class="admin-list-panel p-4 text-sm text-theme-muted" role="status">
+          {{ t('common.loading') }}
+        </p>
+        <template v-else>
+          <div v-if="manifestLoadFailed" class="connection-manifest-notice" role="status">
+            <span>{{ t('catalog.connectorFieldsLoadFailed') }}</span>
+            <BaseButton size="sm" variant="outline" @click="load">
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </div>
+          <div v-if="connections.length" class="connection-list-controls">
+            <div class="connection-search">
+              <Search :size="16" aria-hidden="true" />
+              <input
+                ref="connectionSearchInput"
+                v-model="connectionSearch"
+                class="connection-search-input"
+                type="search"
+                :aria-label="t('lensAdmin.connections.searchPlaceholder')"
+                :placeholder="t('lensAdmin.connections.searchPlaceholder')"
+              />
+            </div>
+            <BaseSelect
+              v-model="connectionPluginFilter"
+              :aria-label="t('lensAdmin.connections.serviceFilter')"
             >
-              <CatalogTile :name="row.name" />
-              <span class="catalog-row-copy">
-                <strong>{{ row.name }}</strong>
-                <span class="catalog-row-description"
-                  >{{ pluginDisplayName(row.plugin_key) }} ·
-                  {{
-                    row.plugin_key === 'github' && !row.secret_version_uuid
-                      ? t('lensAdmin.connections.anonymous')
-                      : row.has_secret
-                        ? t('lensAdmin.connections.secretStored')
-                        : t('lensAdmin.connections.secretMissing')
-                  }}</span
+              <option value="all">{{ t('lensAdmin.connections.allServices') }}</option>
+              <option v-for="key in connectedServiceKeys" :key="key" :value="key">
+                {{ pluginDisplayName(key) }}
+              </option>
+            </BaseSelect>
+            <BaseSelect
+              v-model="connectionStatusFilter"
+              :aria-label="t('lensAdmin.connections.status')"
+            >
+              <option value="all">{{ t('lensAdmin.connections.allStatuses') }}</option>
+              <option value="active">{{ t('common.status.active') }}</option>
+              <option value="disabled">{{ t('common.status.disabled') }}</option>
+            </BaseSelect>
+            <span class="connection-result-count" role="status">
+              {{ t('lensAdmin.runtimeConnections.resultCount', { count: filteredConnections.length }) }}
+            </span>
+          </div>
+
+          <div v-if="!filteredConnections.length" class="admin-list-panel connection-list-empty">
+            <span class="connection-list-empty-icon">
+              <Search v-if="connections.length" :size="22" aria-hidden="true" />
+              <KeyRound v-else :size="22" aria-hidden="true" />
+            </span>
+            <h2>
+              {{ t(connections.length ? 'catalog.noFilterResults' : 'lensAdmin.connections.noConnections') }}
+            </h2>
+            <BaseButton
+              v-if="connections.length"
+              size="sm"
+              variant="outline"
+              @click="clearConnectionFilters"
+            >
+              {{ t('management.memberClearFilters') }}
+            </BaseButton>
+            <p v-else-if="!readonly">{{ t('lensAdmin.connections.emptyHint') }}</p>
+          </div>
+          <div v-else class="admin-list-panel">
+            <div class="connection-list-columns connection-list-labels" aria-hidden="true">
+              <span>{{ t('lensAdmin.pages.connections.title') }}</span>
+              <span>{{ t('lensAdmin.connections.credentialColumn') }}</span>
+              <span>{{ t('lensAdmin.connections.status') }}</span>
+            </div>
+            <ul ref="connectionList" class="divide-y divide-line-soft">
+              <li v-for="row in filteredConnections" :key="row.uuid">
+                <button
+                  :id="`connection-row-${row.uuid}`"
+                  type="button"
+                  class="connection-list-columns connection-list-row"
+                  :aria-label="`${t('common.viewDetails')}: ${row.name}`"
+                  :aria-describedby="`connection-service-${row.uuid} connection-credential-${row.uuid} connection-status-${row.uuid}`"
+                  @click="openConnectionDetail(row)"
                 >
-              </span>
-              <span class="connection-row-side">
-                <span
-                  v-for="label in connectionUsageLabels(row)"
-                  :key="label.key"
-                  class="connection-use-tag"
-                  >{{ label.text
-                  }}<template
-                    v-if="label.key === 'datasource' && row.datasource_count"
-                  >
-                    · {{ row.datasource_count }}</template
-                  ></span
-                >
-                <span class="connection-row-status" :data-status="row.status">{{
-                  row.status === 'active'
-                    ? t('common.status.active')
-                    : t('common.status.disabled')
-                }}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
-      </template>
+                  <span class="flex min-w-0 items-center gap-3">
+                    <span class="connection-service-icon" aria-hidden="true">
+                      <img v-if="pluginIconUrl(row.plugin_key)" :src="pluginIconUrl(row.plugin_key)" alt="" />
+                      <Plug v-else :size="17" />
+                    </span>
+                    <span class="grid min-w-0 gap-0.5">
+                      <strong class="break-words font-medium text-theme [overflow-wrap:anywhere]">{{ row.name }}</strong>
+                      <span :id="`connection-service-${row.uuid}`" class="text-xs text-theme-muted">
+                        {{ pluginDisplayName(row.plugin_key) }}
+                      </span>
+                    </span>
+                  </span>
+                  <span :id="`connection-credential-${row.uuid}`" class="connection-credential text-xs text-theme-muted">
+                    {{ credentialLabel(row) }}
+                  </span>
+                  <span :id="`connection-status-${row.uuid}`" class="connection-list-status" :data-status="row.status">
+                    {{ t(row.status === 'active' ? 'common.status.active' : 'common.status.disabled') }}
+                  </span>
+                  <ChevronRight class="connection-row-arrow text-theme-muted" :size="17" aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </div>
+        </template>
+      </section>
     </div>
 
     <BaseDrawer
@@ -318,31 +247,29 @@
         </section>
 
         <section>
-          <h3 class="text-sm font-semibold text-ink-900">
+          <h3 ref="connectionUsageHeading" class="text-sm font-semibold text-theme" tabindex="-1">
             {{ t('lensAdmin.connections.usage') }}
           </h3>
           <dl class="mt-2 grid gap-3 sm:grid-cols-2">
-            <div
-              class="rounded-xl border border-line bg-surface-sunken px-4 py-3"
-            >
-              <dt class="text-xs text-ink-500">
-                {{ t('lensAdmin.connections.datasources') }}
-              </dt>
-              <dd class="mt-1 text-xl font-semibold text-ink-900">
-                {{ detailConnection.datasource_count || 0 }}
-              </dd>
-            </div>
-            <div
-              class="rounded-xl border border-line bg-surface-sunken px-4 py-3"
-            >
-              <dt class="text-xs text-ink-500">
-                {{ t('lensAdmin.connections.assistants') }}
-              </dt>
-              <dd class="mt-1 text-xl font-semibold text-ink-900">
-                {{ detailConnection.assistant_count || 0 }}
+            <div v-for="group in connectionUsageGroups" :key="group.key" class="rounded-xl border border-line bg-surface-sunken px-4 py-3">
+              <dt class="text-xs text-theme-muted">{{ group.label }}</dt>
+              <dd class="mt-1 text-xl font-semibold text-theme">{{ group.total }}</dd>
+              <dd v-if="group.items.length" class="mt-2 text-sm text-theme-secondary">
+                <ul class="space-y-1 break-words">
+                  <li v-for="item in group.items" :key="item.uuid" data-connected-name>{{ item.name }}</li>
+                  <li v-if="group.total > group.items.length">
+                    {{ t('lensAdmin.connections.usageMore', { count: group.total - group.items.length }) }}
+                  </li>
+                </ul>
               </dd>
             </div>
           </dl>
+          <div v-if="connectionUsageError" class="mt-2 flex flex-wrap items-center gap-2">
+            <p class="text-sm text-theme-muted" role="status">{{ t('lensAdmin.connections.usageLoadFailed') }}</p>
+            <BaseButton variant="outline" size="sm" @click="retryConnectionUsage">
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </div>
         </section>
 
         <section>
@@ -461,7 +388,7 @@
     </BaseDrawer>
 
     <BaseDrawer
-      :show="drawerOpen && !editorSuspended"
+      :show="drawerOpen"
       width="6xl"
       :panel-class="
         setupLayout
@@ -494,19 +421,6 @@
           <span class="connection-version-separator"> · </span
           >{{ connectionVersion }}
         </span>
-      </template>
-      <template v-if="connectionEditLayout" #actions>
-        <BaseButton
-          class="connection-edit-details"
-          variant="ghost"
-          size="sm"
-          :aria-label="t('common.viewDetails')"
-          :title="t('common.viewDetails')"
-          :disabled="loading || saving || deleting || !editedConnection"
-          @click="viewEditedConnectionDetails"
-        >
-          <Info :size="16" aria-hidden="true" />
-        </BaseButton>
       </template>
       <fieldset
         :class="[
@@ -652,7 +566,6 @@
                     >
                   </span>
                   <input
-                    ref="connectionNameInput"
                     v-model="form.name"
                     class="connection-form-input"
                     required
@@ -790,55 +703,6 @@
                 {{ t('lensAdmin.connections.validateSaved') }}
               </BaseButton>
             </div>
-
-            <section class="connection-edit-usage">
-              <h3
-                ref="connectionUsageHeading"
-                class="connection-edit-section-title"
-                tabindex="-1"
-              >
-                {{ t('catalog.usage') }}
-              </h3>
-              <dl>
-                <div v-for="group in editedUsageGroups" :key="group.key">
-                  <dt>{{ group.label }}</dt>
-                  <dd>{{ group.total }}</dd>
-                  <dd v-if="group.items.length" class="connection-usage-items">
-                    <ul>
-                      <li
-                        v-for="item in group.items"
-                        :key="item.uuid"
-                        data-connected-name
-                      >
-                        {{ item.name }}
-                      </li>
-                      <li v-if="group.total > group.items.length">
-                        {{
-                          t('lensAdmin.connections.usageMore', {
-                            count: group.total - group.items.length
-                          })
-                        }}
-                      </li>
-                    </ul>
-                  </dd>
-                </div>
-              </dl>
-              <div
-                v-if="connectionUsageError"
-                class="connection-edit-validation"
-              >
-                <p role="status">
-                  {{ t('lensAdmin.connections.usageLoadFailed') }}
-                </p>
-                <BaseButton
-                  variant="outline"
-                  size="sm"
-                  @click="retryConnectionUsage"
-                >
-                  {{ t('common.tryAgain') }}
-                </BaseButton>
-              </div>
-            </section>
           </template>
 
           <component
@@ -965,19 +829,23 @@
 
 <script setup>
 import {
+  ChevronRight,
   CircleCheck,
   Info,
   KeyRound,
-  ListFilter,
+  Plug,
+  Plus,
   RefreshCw,
   Search,
-  ShieldCheck
+  ShieldCheck,
+  Terminal
 } from '@lucide/vue'
-import CatalogTile from './components/CatalogTile.vue'
 import ListResultState from './components/ListResultState.vue'
+import RuntimeConnectionsPanel from './RuntimeConnectionsPanel.vue'
 import { normalizeGitHubRepositoryAddress } from '@/utils/githubRepository'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import AdminLayout from '@/admin/layout/AdminLayout.vue'
 import AdminFormActions from '@/components/ui/AdminFormActions.vue'
@@ -1027,7 +895,18 @@ const emit = defineEmits(['saved', 'close'])
 const { t, te } = useI18n()
 const { showError, showSuccess } = useToast()
 const userStore = useUserStore()
+const route = useRoute()
+const router = useRouter()
 const readonly = computed(() => userStore.delegation?.mode === 'readonly')
+const canManageRuntimeConnections = computed(
+  () => Boolean(userStore.delegation) || userStore.userInfo?.tenant_role === 'tenant_admin'
+)
+const showRuntimeConnections = computed(
+  () => canManageRuntimeConnections.value && route.query.view === 'runtime'
+)
+function selectConnectionView(view) {
+  router.replace({ query: { ...route.query, view: view === 'runtime' ? view : undefined } })
+}
 const connections = ref([])
 const plugins = ref([])
 const connectionPlugins = computed(() =>
@@ -1055,8 +934,6 @@ const saving = ref(false)
 const validatingUuid = ref('')
 const validationResults = ref({})
 const drawerOpen = ref(false)
-const editorSuspended = ref(false)
-const connectionNameInput = ref(null)
 const mode = ref('create')
 const formFailure = ref(null)
 const formError = computed(() => formFailure.value?.() || '')
@@ -1080,14 +957,16 @@ const editedConnection = computed(() =>
 const editedValidation = computed(() =>
   connectionValidation(editedConnection.value)
 )
+const connectionDetailOpen = ref(false)
+const detailConnection = ref(null)
 const connectionUsage = ref(null)
 const connectionUsageError = ref(false)
 const connectionUsageRetry = ref(0)
 const connectionUsageHeading = ref(null)
-const editedUsageGroups = computed(() =>
+const connectionUsageGroups = computed(() =>
   [
-    ['datasources', editedConnection.value?.datasource_count ?? 0],
-    ['assistants', editedConnection.value?.assistant_count ?? 0]
+    ['datasources', detailConnection.value?.datasource_count ?? 0],
+    ['assistants', detailConnection.value?.assistant_count ?? 0]
   ].map(([key, total]) => ({
     key,
     label: t(`lensAdmin.connections.${key}`),
@@ -1098,7 +977,7 @@ const editedUsageGroups = computed(() =>
 )
 watch(
   [
-    () => (drawerOpen.value && editedConnection.value?.uuid) || null,
+    () => (connectionDetailOpen.value && detailConnection.value?.uuid) || null,
     connectionUsageRetry
   ],
   async ([uuid], _, onCleanup) => {
@@ -1124,9 +1003,6 @@ const connectionResourceCandidates = ref([])
 const connectionSearch = ref('')
 const connectionPluginFilter = ref('all')
 const connectionStatusFilter = ref('all')
-const connectionUsageFilter = ref('all')
-const showConnectionFilters = ref(false)
-const connectionFilterToggle = ref(null)
 const connectionSearchInput = ref(null)
 const connectionList = ref(null)
 const connectionRefresh = ref(null)
@@ -1135,8 +1011,6 @@ const connectorMarketRoute = {
   query: { kind: 'connector' }
 }
 const pluginIconUrls = ref({})
-const connectionDetailOpen = ref(false)
-const detailConnection = ref(null)
 const detailValidation = computed(() =>
   connectionValidation(detailConnection.value)
 )
@@ -1149,32 +1023,17 @@ const connectionResourceOptions = computed(() => ({
   }
 }))
 
-const connectionUsageTabs = computed(() => [
-  { key: 'all', label: t('catalog.all'), count: connections.value.length },
-  {
-    key: 'datasource',
-    label: t('lensAdmin.connections.forKnowledge'),
-    count: usageCount(connectionHasDatasource, (key) =>
-      Boolean(pluginMetadata(key))
-    )
-  },
-  {
-    key: 'assistant',
-    label: t('lensAdmin.connections.forAssistant'),
-    count: usageCount(
-      connectionHasAssistantTools,
-      (key) =>
-        Boolean(pluginManifests.value[key]) || connectionHasAssistantTools(key)
-    )
-  }
-])
+const connectedServiceKeys = computed(() =>
+  [...new Set(connections.value.map(({ plugin_key }) => plugin_key))]
+    .sort((a, b) => pluginDisplayName(a).localeCompare(pluginDisplayName(b)))
+)
 
 const filteredConnections = computed(() => {
   const keyword = connectionSearch.value.trim().toLowerCase()
   return connections.value.filter((row) => {
     const matchesKeyword =
       !keyword ||
-      [row.name, row.plugin_key, row.endpoint]
+      [row.name, pluginDisplayName(row.plugin_key), row.plugin_key, row.endpoint]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(keyword))
     const matchesPlugin =
@@ -1183,12 +1042,7 @@ const filteredConnections = computed(() => {
     const matchesStatus =
       connectionStatusFilter.value === 'all' ||
       row.status === connectionStatusFilter.value
-    const matchesUsage =
-      connectionUsageFilter.value === 'all' ||
-      (connectionUsageFilter.value === 'datasource'
-        ? connectionHasDatasource(row.plugin_key)
-        : connectionHasAssistantTools(row.plugin_key))
-    return matchesKeyword && matchesPlugin && matchesStatus && matchesUsage
+    return matchesKeyword && matchesPlugin && matchesStatus
   })
 })
 
@@ -1196,10 +1050,8 @@ async function clearConnectionFilters() {
   connectionSearch.value = ''
   connectionPluginFilter.value = 'all'
   connectionStatusFilter.value = 'all'
-  connectionUsageFilter.value = 'all'
   await nextTick()
-  if (showConnectionFilters.value) connectionSearchInput.value?.focus()
-  else connectionFilterToggle.value?.focus()
+  connectionSearchInput.value?.focus()
 }
 
 const detailScopeValues = computed(() =>
@@ -1381,50 +1233,10 @@ function connectionHasDatasource(pluginKey) {
   )
 }
 
-function connectionHasAssistantTools(pluginKey) {
-  const manifest = pluginMetadata(pluginKey) || {}
-  return (
-    manifest.plugin_type === 'decision' ||
-    (Array.isArray(manifest.tools) &&
-      manifest.tools.some((tool) => tool.exposure !== 'internal'))
-  )
-}
-
-function connectionUsageLabels(row) {
-  const manifest = pluginMetadata(row.plugin_key) || {}
-  const labels = []
-  const hasDatasource = connectionHasDatasource(row.plugin_key)
-  const isDecision = manifest.plugin_type === 'decision'
-  const modelTools = Array.isArray(manifest.tools)
-    ? manifest.tools.filter((tool) => tool.exposure !== 'internal')
-    : []
-  if (hasDatasource) {
-    labels.push({
-      key: 'datasource',
-      text: t('lensAdmin.connections.datasourceLabel'),
-      className: 'border-amber-200 bg-amber-50 text-amber-700'
-    })
-  }
-  if (isDecision) {
-    labels.push({
-      key: 'decision',
-      text: t('lensAdmin.connections.decisionLabel'),
-      className: 'border-violet-200 bg-violet-50 text-violet-700'
-    })
-  } else if (modelTools.length > 0) {
-    labels.push({
-      key: 'tool',
-      text: t('lensAdmin.connections.toolLabel'),
-      className: 'border-brand-200 bg-brand-50 text-brand-700'
-    })
-  }
-  return labels
-}
-
-function usageCount(matches, isKnown) {
-  if (connections.value.some((row) => !isKnown(row.plugin_key)))
-    return emptyValue
-  return connections.value.filter((row) => matches(row.plugin_key)).length
+function credentialLabel(row) {
+  if (row.plugin_key === 'github' && !row.secret_version_uuid)
+    return t('lensAdmin.connections.publicAccess')
+  return t(row.has_secret ? 'lensAdmin.connections.credentialSaved' : 'lensAdmin.connections.secretMissing')
 }
 
 function connectionSchema(pluginKey) {
@@ -1539,37 +1351,9 @@ function canEditConnection(row) {
   return !readonly.value && Boolean(connectionSchema(row.plugin_key))
 }
 
-function openConnectionCard(row) {
-  if (!startEdit(row)) openConnectionDetail(row)
-}
-
-async function viewEditedConnectionDetails() {
-  const row = editedConnection.value
-  if (
-    !row ||
-    !drawerOpen.value ||
-    loading.value ||
-    saving.value ||
-    deleting.value
-  )
-    return
-  editorSuspended.value = true
-  await nextTick()
-  // Let the editor restore focus to the card before opening another drawer.
-  await nextTick()
-  if (drawerOpen.value && editorSuspended.value) openConnectionDetail(row)
-}
-
 function closeConnectionDetail() {
   connectionDetailOpen.value = false
   detailConnection.value = null
-  if (editorSuspended.value) {
-    nextTick(async () => {
-      editorSuspended.value = false
-      await nextTick()
-      connectionNameInput.value?.focus()
-    })
-  }
 }
 
 function connectionRow(uuid) {
@@ -1581,9 +1365,7 @@ async function editDetailConnection() {
     return
   const row = detailConnection.value
   if (!row || !connectionSchema(row.plugin_key)) return
-  const resume = editorSuspended.value && drawerOpen.value
   closeConnectionDetail()
-  if (resume) return
   await nextTick()
   connectionRow(row.uuid)?.focus()
   startEdit(row)
@@ -1640,7 +1422,6 @@ function startEdit(row) {
 function closeDrawer() {
   clearSecretFields()
   drawerOpen.value = false
-  editorSuspended.value = false
   formFailure.value = null
   connectionResourceCandidates.value = []
 }
@@ -1994,217 +1775,116 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.connections-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
+.connections-page {
+  @apply grid gap-4;
 }
-.connections-header > .admin-page-heading {
-  grid-area: 1 / 1;
+
+.connection-views {
+  @apply flex flex-wrap gap-x-5 border-b border-line;
 }
-.connections-header > .catalog-header-actions {
-  position: static;
-  display: flex;
-  grid-area: 1 / 2;
-  height: 0;
-  align-items: center;
-  align-self: center;
+
+.connection-views button {
+  @apply -mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-1 text-sm font-medium
+    text-theme-muted hover:text-theme focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500;
 }
-.connections-header:has(.connections-market-hint) > .admin-page-heading {
-  grid-column: 1 / -1;
+
+.connection-views button[aria-pressed='true'] {
+  @apply border-primary-500 text-theme;
 }
-.connections-header:has(.connections-market-hint) > .catalog-header-actions {
-  grid-row: 2;
+
+.connection-add-link {
+  @apply inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-xs font-medium
+    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 md:h-8;
 }
-.connections-header .catalog-header-actions > button {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  padding: 0;
+
+.connection-list-controls {
+  @apply mb-3 grid grid-cols-2 items-center gap-2 md:grid-cols-[minmax(0,1fr)_minmax(8rem,12rem)_minmax(7rem,9rem)_auto];
 }
-.connections-view-toolbar .catalog-segments button {
-  gap: 10px;
-  padding-inline: 14px;
+
+.connection-search {
+  @apply relative col-span-2 min-w-0 md:col-span-1;
 }
-.connections-view-toolbar .catalog-segments small {
-  font-family: monospace;
+
+.connection-search svg {
+  @apply pointer-events-none absolute inset-y-0 start-3 my-auto text-theme-muted;
 }
-.connections-page > .catalog-grid {
-  margin-top: 18px;
+
+.connection-search-input {
+  @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm
+    text-ink-900 shadow-sm transition-colors placeholder:text-ink-400
+    hover:border-ink-300 focus:border-brand-500 focus:outline-none
+    focus:ring-2 focus:ring-brand-500/20;
+  height: var(--sl-dropdown-height);
+  padding-block: 0;
+  padding-inline-start: 2.25rem;
 }
-.connections-market-link {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+
+.connection-result-count {
+  @apply col-span-2 px-0.5 text-xs text-theme-muted md:col-span-1 md:px-2;
 }
-.connections-market-hint {
-  grid-area: 2 / 1;
-  color: var(--sl-text-subtle);
-  font-size: 11.5px;
-  line-height: 1.5;
+
+.connection-list-columns {
+  @apply grid w-full grid-cols-[minmax(0,1fr)_auto_1.25rem] items-center gap-x-3 gap-y-1.5 px-4 py-3
+    md:grid-cols-[minmax(0,1fr)_minmax(7.5rem,28%)_minmax(5rem,13%)_1.25rem];
 }
-.connections-header .connections-market-link {
-  font: inherit;
+
+.connection-list-labels {
+  @apply hidden border-b border-line-soft bg-surface-sunken text-xs font-medium text-theme-muted md:grid;
 }
-.connection-catalog-row .connection-row-side {
-  gap: 6px 8px;
+
+.connection-list-row {
+  @apply text-start text-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2
+    focus-visible:-outline-offset-2 focus-visible:outline-primary-500;
 }
-.connection-catalog-row .connection-use-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 2px 10px;
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.25;
+
+.connection-service-icon {
+  @apply grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-surface-hover text-theme-secondary;
 }
-.connection-catalog-row .connection-row-status {
-  gap: 6px;
-  color: var(--sl-text-secondary);
-  font-size: 13.5px;
-  font-weight: 500;
-  line-height: 1;
+
+.connection-service-icon img {
+  @apply size-full object-contain;
 }
-.connection-catalog-row .connection-row-status::before {
-  flex: none;
-  width: 7px;
-  height: 7px;
+
+.connection-credential {
+  @apply col-start-1 row-start-2 ps-12 md:col-start-2 md:row-start-1 md:ps-0;
 }
-.connections-toolbar > * {
-  min-width: 0;
+
+.connection-list-status {
+  @apply col-start-2 row-start-1 inline-flex items-center gap-1.5 text-xs text-theme-muted md:col-start-3;
 }
+
+.connection-list-status::before {
+  @apply size-1.5 shrink-0 rounded-full bg-current;
+  content: '';
+}
+
+.connection-list-status[data-status='active']::before {
+  @apply text-success-600;
+}
+
+.connection-row-arrow {
+  @apply col-start-3 row-start-1 md:col-start-4;
+}
+
 .connection-manifest-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 10px;
-  padding: 8px 12px;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
+  @apply mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line px-3 py-2 text-sm
+    text-theme-muted;
 }
+
 .connection-list-empty {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 11px;
-  padding: 28px 16px;
-  text-align: center;
+  @apply flex flex-col items-center gap-3 px-4 py-8 text-center;
 }
+
 .connection-list-empty-icon {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  place-items: center;
-  border-radius: 50%;
-  background: rgb(var(--sl-bg-selected-rgb));
-  color: var(--sl-text-subtle);
+  @apply grid size-11 place-items-center rounded-full bg-surface-hover text-theme-muted;
 }
+
 .connection-list-empty h2 {
-  color: var(--sl-text-primary);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: -0.015em;
+  @apply text-sm font-semibold text-theme;
 }
+
 .connection-list-empty p {
-  max-width: 70ch;
-  color: var(--sl-text-muted);
-  font-size: 12.5px;
-  line-height: 1.65;
-}
-.connection-empty-link {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 4px;
-  line-height: 1.57;
-}
-.connections-header + .connection-list-empty {
-  margin-top: 16px;
-}
-@media (min-width: 821px) {
-  .connections-header + .connections-view-toolbar {
-    margin-top: 10px;
-  }
-  .connections-header > .admin-page-heading {
-    min-height: 26px;
-  }
-}
-@media (max-width: 520px), (min-width: 821px) and (max-width: 1100px) {
-  .connection-catalog-row {
-    display: grid;
-    grid-template-columns: 46px minmax(0, 1fr);
-    gap: 6px 14px;
-  }
-  .connection-row-side {
-    grid-column: 2;
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-}
-@media (max-width: 520px), (min-width: 1024px) and (max-width: 1100px) {
-  .connection-catalog-row {
-    row-gap: 3px;
-    padding-block: 10px;
-  }
-  .connection-catalog-row .connection-use-tag {
-    min-height: 20px;
-    padding-inline: 8px;
-    font-size: 11.5px;
-  }
-}
-@media (min-width: 821px) and (max-width: 1100px) {
-  .connection-row-side {
-    grid-column: 1 / -1;
-  }
-}
-@media (min-width: 521px) and (max-width: 820px) {
-  .connection-catalog-row {
-    flex-wrap: nowrap;
-  }
-  .connection-row-side {
-    max-width: 42%;
-    margin-left: 0;
-  }
-}
-@media (max-width: 820px) {
-  .connections-page > .catalog-grid {
-    margin-top: -4px;
-  }
-  .connections-header + :is(.connections-view-toolbar, .connection-list-empty) {
-    margin-top: -8px;
-  }
-  .connections-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .connection-toolbar-input {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 820px), (pointer: coarse) {
-  .connections-header .catalog-header-actions > button {
-    width: 44px;
-    height: 44px;
-    min-width: 44px;
-  }
-  .connections-page .connections-market-link,
-  .connection-list-empty > button {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
-  }
-  .connections-view-toolbar
-    :is(.catalog-segments button, .connections-filter-toggle) {
-    min-height: 44px;
-  }
-}
-@media (max-width: 390px) {
-  .connections-view-toolbar .catalog-segments button {
-    gap: 6px;
-    padding-inline: 10px;
-  }
+  @apply max-w-prose text-sm text-theme-muted;
 }
 </style>
 
@@ -2215,15 +1895,6 @@ onBeforeUnmount(() => {
     hover:border-ink-300 focus:border-brand-500 focus:outline-none
     focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed
     disabled:bg-surface-sunken disabled:text-ink-500;
-}
-
-.connection-toolbar-input {
-  @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm
-    text-ink-900 shadow-sm transition-colors placeholder:text-ink-400
-    hover:border-ink-300 focus:border-brand-500 focus:outline-none
-    focus:ring-2 focus:ring-brand-500/20;
-  height: var(--sl-dropdown-height);
-  padding-block: 0;
 }
 
 .connection-compact-drawer[data-drawer-panel] {
@@ -2266,12 +1937,7 @@ onBeforeUnmount(() => {
   outline: 2px solid var(--sl-accent);
   outline-offset: 2px;
 }
-.connection-compact-drawer [data-drawer-header] .connection-edit-details {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-}
-.connection-compact-drawer [data-drawer-body] {
+.connection-compact-drawer [data-drawer-header] .connection-compact-drawer [data-drawer-body] {
   padding: 16px 18px;
 }
 .connection-compact-drawer .connection-form-lead.connection-edit-lead {
@@ -2446,38 +2112,6 @@ onBeforeUnmount(() => {
   background: var(--sl-border-default);
   content: '';
 }
-.connection-edit-usage {
-  color: var(--sl-text-secondary);
-  font-size: 12px;
-}
-.connection-edit-usage dl > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 6px 8px;
-  padding: 10px 0;
-}
-.connection-edit-usage dl > div + div {
-  border-top: 1px solid var(--sl-border-default);
-}
-.connection-edit-usage dt {
-  font-weight: 600;
-}
-.connection-usage-items {
-  grid-column: 1 / -1;
-}
-.connection-usage-items ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.connection-usage-items li {
-  max-width: 100%;
-  padding: 3px 8px;
-  border: 1px solid var(--sl-border-default);
-  border-radius: 8px;
-  overflow-wrap: anywhere;
-}
 .connection-edit-guide > summary {
   min-height: var(--sl-dropdown-height);
   line-height: 1.3;
@@ -2536,14 +2170,14 @@ onBeforeUnmount(() => {
 @media (max-width: 820px), (pointer: coarse) {
   .connection-compact-drawer
     [data-drawer-header]
-    :is(button, .connection-edit-details) {
+    button {
     width: 44px;
     height: 44px;
     min-width: 44px;
   }
   .connection-compact-drawer
     [data-drawer-header]
-    > :is(button, div:has(.connection-edit-details)) {
+    > button {
     margin-block: -3px;
   }
 }

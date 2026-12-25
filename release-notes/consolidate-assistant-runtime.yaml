@@ -1,5 +1,5 @@
 type: improvement
 audience: admin
-en: Choose Codex or Deep Agents from a single Execution mode setting in assistant details.
-zh-CN: 在助手详情的「运行方式」中统一选择 Codex 或 Deep Agents。
-es: Elige Codex o Deep Agents desde un único ajuste de modo de ejecución en los detalles del asistente.
+en: Choose Codex or Native from a single Execution mode setting in assistant details.
+zh-CN: 在助手详情的「运行方式」中统一选择 Codex 或 Native。
+es: Elige Codex o Native desde un único ajuste de modo de ejecución en los detalles del asistente.

@@ -4,6 +4,7 @@ import base64
 import hashlib
 from datetime import timedelta
 from unittest.mock import patch
+from uuid import uuid4
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from accounts.models import Tenant, TenantMembership
@@ -12,6 +13,10 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from lens.chatgpt.oauth import digest
 from lens.execution import _lensnode_dispatch, execute_answer_run
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.runtime_catalog import CODEX_CONNECTION
+from lens.tests.runtime_fixtures import runtime_contract, runtime_node
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.models import (
     Assistant,
     AssistantAccess,
@@ -106,7 +111,7 @@ class ChatGPTProtocolTests(TestCase):
         tenant = Tenant.objects.create(name="Example", slug="example")
         user = get_user_model().objects.create_user(username="member")
         member = TenantMembership.objects.create(tenant=tenant, user=user)
-        node = LensNode.objects.create(name="Node", labels={"chatgpt_read_only_v1": True})
+        node = runtime_node(name="Node", labels={"chatgpt_read_only_v1": True})
         assistant = Assistant.objects.create(
             name="Example", slug="example", tenant=tenant, owner_user=user, lensnode=node
         )
@@ -126,7 +131,7 @@ class ChatGPTProtocolTests(TestCase):
         tenant = Tenant.objects.create(name="Live access", slug="live-access")
         user = get_user_model().objects.create_user(username="live-member")
         TenantMembership.objects.create(tenant=tenant, user=user)
-        node = LensNode.objects.create(
+        node = runtime_node(
             name="Live access node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -214,7 +219,7 @@ class ChatGPTProtocolTests(TestCase):
         tenant = Tenant.objects.create(name="Large", slug="large")
         user = get_user_model().objects.create_user(username="large-member")
         member = TenantMembership.objects.create(tenant=tenant, user=user)
-        node = LensNode.objects.create(name="Large node", labels={"chatgpt_read_only_v1": True})
+        node = runtime_node(name="Large node", labels={"chatgpt_read_only_v1": True})
         assistants = Assistant.objects.bulk_create([
             Assistant(name=f"Assistant {i}", slug=f"large-{i}", tenant=tenant, owner_user=user, lensnode=node)
             for i in range(101)
@@ -254,8 +259,8 @@ class ChatGPTProtocolTests(TestCase):
         tenant = Tenant.objects.create(name="Grant tenant", slug="grant-tenant")
         user = get_user_model().objects.create_user(username="grant-member")
         member = TenantMembership.objects.create(tenant=tenant, user=user)
-        node = LensNode.objects.create(
-            name="Grant node", owner_tenant=tenant, status=LensNode.Status.ONLINE,
+        node = runtime_node(
+            name="Grant node", owner_tenant=tenant,
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
             labels={"chatgpt_read_only_v1": True}, tasks=[{"name": "general_chat"}],
         )
@@ -288,7 +293,7 @@ class ChatGPTProtocolTests(TestCase):
     def test_worker_preserves_the_read_only_execution_snapshot(self):
         """A read-only run must never reload grants for plugins or skills."""
         user = get_user_model().objects.create_user(username="dispatch-member")
-        node = LensNode.objects.create(
+        node = runtime_node(
             name="Dispatch node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -300,7 +305,9 @@ class ChatGPTProtocolTests(TestCase):
         message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
         run = Run.objects.create(session=session, lensnode=node, input_message=message, status=Run.Status.RUNNING)
         execution = RunExecution.objects.create(
-            run=run, lensnode=node, task="general_chat", runtime_snapshot={"chatgpt_read_only_v1": True}
+            run=run, lensnode=node, task="general_chat", runtime_snapshot={
+                "chatgpt_read_only_v1": True, SNAPSHOT_KEY: runtime_contract(run, profile="external_read_only"),
+            }
         )
 
         with (
@@ -316,37 +323,62 @@ class ChatGPTProtocolTests(TestCase):
         self.assertEqual(execution.loaded_skills, [])
         self.assertEqual(execution.loaded_mcps, [])
 
-    def test_chatgpt_uses_its_read_only_runtime_for_an_acp_assistant(self):
-        """An ACP opt-in for web chat must not change the connector's runtime."""
+    def test_chatgpt_keeps_its_read_only_boundaries_with_acp(self):
+        """Connector read-only filtering still applies when ACP is selected."""
+        tenant = Tenant.objects.create(name="Connector tenant", slug="connector-tenant")
         user = get_user_model().objects.create_user(username="acp-connector-member")
-        node = LensNode.objects.create(
+        member = TenantMembership.objects.create(tenant=tenant, user=user)
+        node = runtime_node(
             name="Read-only connector node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-            labels={"chatgpt_read_only_v1": True},
+            labels={"chatgpt_read_only_v1": True, **runtime_labels(
+                "fixture-r1", profile="external_read_only", task="code_analysis",
+            )},
         )
         assistant = Assistant.objects.create(
+            name="ACP connector",
             slug="acp-connector",
+            tenant=tenant,
+            owner_user=user,
+            visibility=Assistant.Visibility.TENANT,
             lensnode=node,
             capability=Assistant.Capability.CODE_ANALYSIS,
-            use_acp=True,
+            runtime_connection_id=CODEX_CONNECTION, agent_model_ref=uuid4(),
         )
-        session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
+        session = Session.objects.create(
+            assistant=assistant, user=user, tenant=tenant, source=Session.Source.CHATGPT,
+        )
 
         run = create_execution_run(session, "Question", enqueue=False)
+        access = "c" * 43
+        expires = timezone.now() + timedelta(minutes=10)
+        grant = ChatGPTGrant.objects.create(
+            membership=member, membership_version=member.auth_version, client_id="example", resource=RESOURCE,
+            access_digest=digest(access), refresh_digest=digest("acp-refresh"),
+            access_expires_at=expires, expires_at=expires,
+        )
+        ChatGPTInvocation.objects.create(grant=grant, run=run)
 
         execution = run.execution
         self.assertIs(execution.runtime_snapshot["chatgpt_read_only_v1"], True)
-        self.assertNotIn("use_acp", execution.runtime_snapshot)
-        execution.runtime_snapshot["use_acp"] = True
-        execution.save(update_fields=["runtime_snapshot"])
-        with self.assertRaisesMessage(LensNodeDispatchError, "ACP_RUNTIME_UNAVAILABLE"):
+        self.assertEqual(execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"], "codex")
+        self.assertEqual(execution.loaded_plugins, [])
+        self.assertEqual(execution.loaded_skills, [])
+        self.assertEqual(execution.loaded_mcps, [])
+        with (
+            patch("lens.services.get_channel_layer", return_value=object()),
+            patch("lens.services._publish_lensnode_message") as publish,
+        ):
             dispatch_run_to_lensnode(run, "Question")
+        payload = publish.call_args.args[2]["payload"]
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
+        self.assertIs(payload["chatgpt_read_only_v1"], True)
 
     def test_chatgpt_execution_budget_respects_lower_assistant_limits(self):
         """Connector ceilings cap higher budgets without replacing lower ones."""
         user = get_user_model().objects.create_user(username="budget-member")
-        node = LensNode.objects.create(name="Budget node")
+        node = runtime_node(name="Budget node")
         for configured, expected in (
             ((5000, 5, 3), (5000, 5, 3)),
             ((50000, 50, 30), (20000, 15, 20)),
@@ -366,7 +398,9 @@ class ChatGPTProtocolTests(TestCase):
                 session = Session.objects.create(assistant=assistant, user=user, source=Session.Source.CHATGPT)
                 message = Message.objects.create(session=session, sequence=1, role=Message.Role.USER, content="Question")
                 run = Run.objects.create(session=session, lensnode=node, input_message=message)
-                execution = create_run_execution_snapshot(run, chatgpt_read_only=True)
+                execution = create_run_execution_snapshot(
+                    run, chatgpt_read_only=True, agent_runtime=runtime_contract(run, profile="external_read_only"),
+                )
 
                 self.assertEqual(
                     (
@@ -466,7 +500,7 @@ class ChatGPTProtocolTests(TestCase):
         tenant = Tenant.objects.create(name="Results", slug="results")
         user = get_user_model().objects.create_user(username="result-member")
         member = TenantMembership.objects.create(tenant=tenant, user=user)
-        node = LensNode.objects.create(name="Result node", labels={"chatgpt_read_only_v1": True})
+        node = runtime_node(name="Result node", labels={"chatgpt_read_only_v1": True})
         assistant = Assistant.objects.create(name="Results", slug="results", tenant=tenant, owner_user=user, lensnode=node)
         session = Session.objects.create(user=user, tenant=tenant, assistant=assistant, source=Session.Source.CHATGPT)
         question = Message.objects.create(session=session, sequence=1, role="user", content="Question")

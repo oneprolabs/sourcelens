@@ -66,6 +66,7 @@ class ResumeState:
     call_categories: dict = field(default_factory=dict)
     call_names: dict = field(default_factory=dict)
     consulted_sources: dict = field(default_factory=dict)
+    acp_state: dict = field(default_factory=dict)
 
 
 def checkpoint_enabled() -> bool:
@@ -328,6 +329,7 @@ def save_runtime_state(
     guardrail_state=None,
     trace_state=None,
     consulted_sources=None,
+    acp_state=None,
 ):
     """Persist execution-gate state that must survive a process restart."""
 
@@ -359,6 +361,7 @@ def save_runtime_state(
             ("guardrail_state", guardrail_state),
             ("trace_state", trace_state),
             ("consulted_sources", consulted_sources),
+            ("acp_state", acp_state),
         ):
             if value is not None:
                 payload[key] = value
@@ -449,6 +452,11 @@ def load_resume_state(run_uuid, workspace_path) -> ResumeState:
         raise CheckpointResumeError(
             "Cannot resume run because its runtime state is invalid."
         )
+    acp_state = runtime_state.get("acp_state", {})
+    if not isinstance(acp_state, dict):
+        raise CheckpointResumeError(
+            "Cannot resume run because its ACP state is invalid."
+        )
     trace_state = _validated_trace_state(runtime_state.get("trace_state"))
     channel_values = snapshot.checkpoint.get("channel_values") or {}
     checkpoint_step = (snapshot.metadata or {}).get("step", -1)
@@ -484,6 +492,7 @@ def load_resume_state(run_uuid, workspace_path) -> ResumeState:
         call_categories=trace_state["call_categories"],
         call_names=trace_state["call_names"],
         consulted_sources=runtime_state.get("consulted_sources") or {},
+        acp_state=acp_state,
     )
 
 

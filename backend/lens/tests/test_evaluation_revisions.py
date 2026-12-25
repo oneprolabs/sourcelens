@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.revisions import baseline_metadata
 from lens.models import (
     Assistant,
@@ -25,7 +26,7 @@ class EvaluationRevisionTests(TestCase):
         self.user = get_user_model().objects.create_user(username="revision-admin", is_staff=True)
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.node = LensNode.objects.create(name="node", status="online", enrollment_status="approved")
+        self.node = runtime_node(name="node", status="online", enrollment_status="approved")
         self.assistant = Assistant.objects.create(
             name="assistant",
             slug="revision-assistant",

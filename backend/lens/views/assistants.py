@@ -41,6 +41,7 @@ from lens.models import (
     DataSourceItem,
     user_sees_all_assistants,
 )
+from lens.runtime_connections import connection_catalog
 from lens.serializers import (
     AssistantListSerializer,
     AssistantManagementDetailSerializer,
@@ -68,7 +69,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
 
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
     required_feature = "admin_console"
-    queryset = Assistant.objects.select_related("lensnode").prefetch_related(
+    queryset = Assistant.objects.select_related("lensnode", "runtime_connection__lensnode").prefetch_related(
         "skill_bindings",
         "mcp_bindings",
         "plugin_bindings__connection",
@@ -118,6 +119,15 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         return AssistantManagementDetailSerializer(
             assistant, context={**self.get_serializer_context(), "include_datasource_display": True},
         )
+
+    @action(detail=False, methods=["get"], url_path="runtime-connections")
+    def runtime_connections(self, request):
+        """List operator-provided connections available for new bindings."""
+
+        if not assistant_configuration_scope(request)[0]:
+            raise PermissionDenied("Assistant administration is required.")
+        tenant = get_user_tenant(request.user)
+        return Response(connection_catalog(tenant.pk if tenant else None))
 
     def retrieve(self, request, *args, **kwargs):
         """Return configuration only to administrators of the owning tenant."""
@@ -323,7 +333,7 @@ class AssistantViewSet(BaseAuthenticatedViewSet):
         if self.action == "list" and self._workspace_projection():
             queryset = Assistant.objects.all()
         elif self.action == "list":
-            queryset = Assistant.objects.select_related("lensnode").prefetch_related(
+            queryset = Assistant.objects.select_related("lensnode", "runtime_connection__lensnode").prefetch_related(
                 "skill_bindings__skill",
                 "mcp_bindings__mcp",
                 "datasource_bindings__datasource",

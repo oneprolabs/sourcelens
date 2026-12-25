@@ -2,6 +2,8 @@
 
 from lens.models import GlobalSetting, LensNode, Run
 from lens.node_access import nodes_available_to_tenant
+from lens.runtime_capabilities import match_runtime
+from lens.runtime_connections import SUBSCRIPTION_LABEL
 
 _ACTIVE_RUN_STATUSES = (
     Run.Status.QUEUED,
@@ -34,14 +36,10 @@ def evaluation_node_capacity(node):
     return max(int(node.evaluation_concurrency_limit or 0) - active, 0)
 
 
-def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=None):
+def evaluation_candidate_nodes(
+    assistant=None, *, tenant_id=None, agent_runtime=None, connection_node_uuid=None,
+):
     """Return online candidates from the configured pool without cross-pool fallback."""
-
-    acp_enabled = assistant is not None and assistant.use_acp and assistant.can_use_acp
-    if require_acp is None:
-        require_acp = acp_enabled
-    if require_acp and not acp_enabled:
-        return []
 
     pool = evaluation_execution_pool()
     online = LensNode.objects.filter(
@@ -49,22 +47,25 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
         status=LensNode.Status.ONLINE,
         enrollment_status__in=LensNode.approved_statuses(),
         token_revoked=False,
-    )
+        acp_subscription_only=False,
+    ).exclude(labels__has_key=SUBSCRIPTION_LABEL)
     online = nodes_available_to_tenant(tenant_id, online)
-    if require_acp:
-        from lens.services import acp_node_capability
-
-        online = online.filter(**{f"labels__{acp_node_capability(assistant.capability)}": True})
-    if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id:
+    if connection_node_uuid:
+        online = online.filter(uuid=connection_node_uuid)
+    if pool == LensNode.Pool.DEFAULT and assistant is not None and assistant.lensnode_id and agent_runtime is None:
         bound = online.filter(pk=assistant.lensnode_id).first()
         return [bound] if bound is not None else []
     if assistant is not None and pool == LensNode.Pool.DEFAULT:
-        from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
+        from lens.services import _compatible_execution_lensnodes
 
         return [
             node
-            for node in _compatible_execution_lensnodes(assistant, run_source=Run.Source.USER, tenant_id=tenant_id)
-            if node.pool == pool and (not require_acp or supports_acp_runtime(node, assistant.capability))
+            for node in _compatible_execution_lensnodes(
+                assistant, run_source=Run.Source.USER, tenant_id=tenant_id, connection_node_uuid=connection_node_uuid,
+                agent_runtime=agent_runtime,
+            )
+            if node.pool == pool
+            and (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
         ]
     if assistant is not None:
         from lens.services import _bound_datasource_lensnode_ids
@@ -73,6 +74,8 @@ def evaluation_candidate_nodes(assistant=None, *, tenant_id=None, require_acp=No
         if datasource_nodes is not None:
             online = online.filter(pk__in=datasource_nodes)
     nodes = list(online)
+    if agent_runtime is not None:
+        nodes = [node for node in nodes if match_runtime(node, agent_runtime)]
     if assistant is not None and assistant.lensnode_id:
         nodes.sort(key=lambda node: node.pk != assistant.lensnode_id)
     return nodes
@@ -96,12 +99,17 @@ def select_evaluation_lensnode():
     )[0]
 
 
-def destination_nodes_with_capacity(assistant, *, tenant_id=None, require_acp=None):
+def destination_nodes_with_capacity(
+    assistant, *, tenant_id=None, agent_runtime=None, connection_node_uuid=None,
+):
     """Return candidate nodes with capacity, drained and sorted for dispatch."""
 
     available = [
         node
-        for node in evaluation_candidate_nodes(assistant, tenant_id=tenant_id, require_acp=require_acp)
+        for node in evaluation_candidate_nodes(
+            assistant, tenant_id=tenant_id, agent_runtime=agent_runtime,
+            connection_node_uuid=connection_node_uuid,
+        )
         if evaluation_node_capacity(node) > 0
     ]
     return sorted(

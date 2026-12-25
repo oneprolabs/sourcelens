@@ -32,6 +32,7 @@ from lens.models import (
     RunStep,
     RunTenantReservation,
     RunTraceEvent,
+    RuntimeConnection,
     Session,
 )
 from lens.services import cancel_descendant_runs, stream_run_events
@@ -471,8 +472,11 @@ class RunProjectionTests(TransactionTestCase):
                 "allowed_assistant_uuids",
                 "delegated_assistants",
                 "models_used",
+                "answer_models",
+                "decision_models",
                 "model_calls",
                 "failure_summary",
+                "runtime",
             ):
                 self.assertNotIn(field, payload)
             self.assertNotIn("Private provider", str(payload))
@@ -481,6 +485,73 @@ class RunProjectionTests(TransactionTestCase):
         own = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
         self.assertTrue(own.data["available_actions"]["inspect_configuration"])
         self.assertEqual(own.data["execution"]["target_dirs"], ["/private/workspace/repository"])
+
+    def test_admin_run_detail_includes_frozen_runtime_and_connection(self):
+        """Operational readers see the frozen runtime contract and tenant connection name."""
+        connection = RuntimeConnection.objects.create(
+            tenant=self.tenant,
+            name="Codex subscription",
+            runtime_id="codex",
+            model_source="instance_managed",
+        )
+        execution = self.run.execution
+        execution.runtime_snapshot = {
+            "lensnode_agent_version": "node-2",
+            "agent_runtime": {
+                "runtime_id": "codex",
+                "task": "general_chat",
+                "profile": "interactive",
+                "features": ["subject_documents"],
+                "model_mode": "instance_managed",
+                "revision": "node-2",
+                "connection_ref": str(connection.uuid),
+                "connection_version": 2,
+                "subscription_model_id": "gpt-5",
+            },
+        }
+        execution.save(update_fields=["runtime_snapshot"])
+        self.client.force_authenticate(self.admin)
+        detail = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(
+            detail.data["runtime"],
+            {
+                "runtime_id": "codex",
+                "runtime_label": "Codex",
+                "runtime_label_key": "codexAcp",
+                "runtime_icon": "codex",
+                "runtime_description": "Codex agent runtime",
+                "runtime_description_key": "codexAcpDescription",
+                "task": "general_chat",
+                "profile": "interactive",
+                "model_mode": "instance_managed",
+                "features": ["subject_documents"],
+                "revision": "node-2",
+                "connection_ref": str(connection.uuid),
+                "connection_name": "Codex subscription",
+                "connection_built_in": False,
+                "connection_version": 2,
+                "subscription_model_id": "gpt-5",
+                "lensnode_agent_version": "node-2",
+            },
+        )
+        builtin = RuntimeConnection.objects.get(uuid="00000000-0000-4000-8000-000000000001")
+        self.assertEqual(builtin.tenant_id, None)
+        execution.runtime_snapshot["agent_runtime"] = {
+            "runtime_id": "deep-agents",
+            "task": "knowledge_qa",
+            "profile": "interactive",
+            "features": [],
+            "model_mode": "platform_managed",
+            "revision": "node-1",
+            "connection_ref": str(builtin.uuid),
+            "connection_version": 1,
+        }
+        execution.save(update_fields=["runtime_snapshot"])
+        detail = self.client.get(f"/api/lens/admin/runs/{self.run.uuid}/")
+        self.assertEqual(detail.status_code, 200, detail.data)
+        self.assertEqual(detail.data["runtime"]["connection_name"], "Native")
+        self.assertTrue(detail.data["runtime"]["connection_built_in"])
 
     def test_configuration_filters_cannot_probe_a_provider_node_or_model(self):
         """Hidden provider attributes cannot be discovered through list match counts."""

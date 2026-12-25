@@ -16,6 +16,9 @@ import { formatLLMConfigLabel } from '../src/pages/lens/adminHelpers.js'
 import { splitList } from '../src/pages/lens/adminHelpers.js'
 import { buildWorkspaceGuidePayload } from '../src/pages/lens/assistantWorkspaceGuide.js'
 
+const DEFAULT_RUNTIME_CONNECTION_REF = '00000000-0000-4000-8000-000000000001'
+const CODEX_RUNTIME_CONNECTION_REF = '00000000-0000-4000-8000-000000000002'
+
 async function drawer(
   overrides = {},
   {
@@ -48,6 +51,8 @@ async function drawer(
       capability: '',
       mode: 'direct',
       agent_model_ref: '',
+      runtime_connection_ref: DEFAULT_RUNTIME_CONNECTION_REF,
+      runtime_model_mode: 'platform_managed',
       datasource_bindings: [],
       skill_uuids: [],
       mcp_uuids: [],
@@ -65,6 +70,8 @@ async function drawer(
     environmentVariableSets: [],
     mcps: [],
     pluginConnections: [],
+    runtimeConnections: [],
+    runtimeConnectionsError: false,
     pluginManifests: {},
     llmConfigOptions: [{ uuid: 'model', is_active: true, model_type: 'llm' }],
     datasourceOptions: [{ uuid: 'source', status: 'active' }],
@@ -365,19 +372,15 @@ test('new assistants start with a type picker and use only the steps required by
   }
 })
 
-test('quick creation waits for usable resources and emits through the existing save event', async () => {
-  const { props, events, run } = await drawer({ llmConfigOptions: [] })
+test('quick creation waits for resources and can save without choosing a model', async () => {
+  const { props, events, run } = await drawer({ llmConfigOptions: [], formResourcesLoading: true })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Quick draft'
   props.form.skill_uuids = ['skill']
   assert.equal(run('canSaveAssistant.value'), false)
-  props.llmConfigOptions = [
-    { uuid: 'disabled', is_active: false },
-    { uuid: 'decision', model_type: 'decision', is_active: true },
-    { uuid: 'model', model_type: 'llm', is_active: true }
-  ]
+  props.formResourcesLoading = false
   await vue.nextTick()
-  assert.equal(props.form.agent_model_ref, 'model')
+  assert.equal(props.form.agent_model_ref, '')
   assert.equal(props.form.slug, 'assistant-generated-id')
   assert.equal(props.form.visibility, 'private')
   assert.equal(run('canSaveAssistant.value'), true)
@@ -457,6 +460,59 @@ test('switching quick creation to steps retains the draft and edit opens the sto
   await vue.nextTick()
   assert.equal(run('typePickerOpen.value'), false)
   assert.equal(run('wizardStepsMeta.value.length'), 3)
+})
+
+test('quick creation submits a connection and only uses a model when explicitly overridden', async () => {
+  const { props, run, render, payload } = await drawer({
+    runtimeConnections: [
+      {
+        ref: CODEX_RUNTIME_CONNECTION_REF,
+        name: 'Codex',
+        default_model_ref: 'connection-model',
+        model_source: 'platform_managed',
+        subscription_status: 'authorized',
+        subscription_models: [{ id: 'codex-model', name: 'Codex model' }]
+      },
+      { ref: DEFAULT_RUNTIME_CONNECTION_REF, name: 'Deep Agents' }
+    ]
+  })
+  run("selectAssistantType('general_chat', true)")
+  props.form.name = 'Connection only'
+  props.form.skill_uuids = ['skill']
+  run(`selectConnection('${CODEX_RUNTIME_CONNECTION_REF}')`)
+  assert.equal(run('canSaveAssistant.value'), true)
+  assert.equal(payload().runtime_connection_ref, CODEX_RUNTIME_CONNECTION_REF)
+  assert.equal(payload().agent_model_ref, null)
+  assert.equal(run('gatewayDefaultLabel.value'), 'defaultConnectionModel')
+  assert.match(
+    await render(),
+    /<details[^>]*><summary[^>]*>lensAdmin\.assistantRuntime\.advancedSettings/
+  )
+
+  props.form.agent_model_ref = 'model'
+  props.form.visibility = 'tenant'
+  props.form.skill_uuids = []
+  props.runtimeConnections.push({
+    ref: 'tenant-subscription',
+    name: 'Tenant subscription',
+    model_source: 'instance_managed',
+    subscription_status: 'authorized',
+    subscription_models: [{ id: 'codex-model', name: 'Codex model' }]
+  })
+  run("selectConnection('tenant-subscription')")
+  assert.equal(run('canSaveAssistant.value'), true)
+  assert.equal(payload().runtime_connection_ref, 'tenant-subscription')
+  props.form.subscription_model_id = 'codex-model'
+  assert.equal(payload().subscription_model_id, 'codex-model')
+  assert.equal('agent_model_ref' in payload(), false)
+  run(`selectConnection('${DEFAULT_RUNTIME_CONNECTION_REF}')`)
+  assert.equal(props.form.runtime_model_mode, 'platform_managed')
+  assert.equal(payload().runtime_connection_ref, DEFAULT_RUNTIME_CONNECTION_REF)
+  assert.equal(payload().agent_model_ref, 'model')
+  assert.equal('subscription_model_id' in payload(), false)
+  assert.equal(props.form.subscription_model_id, 'codex-model')
+  props.form.agent_model_ref = ''
+  assert.equal(payload().agent_model_ref, null)
 })
 
 test('the full drawer renders the picker, each type-specific step and quick required resources', async () => {
@@ -541,7 +597,8 @@ test('quick creation submits the advertised defaults through the real payload bu
     else run('toggleQuickDatasource(props.datasourceOptions[0], true)')
     assert.equal(run('canSaveAssistant.value'), true)
     const data = payload()
-    assert.equal(data.agent_model_ref, 'model')
+    assert.equal(data.agent_model_ref, null)
+    assert.equal(data.runtime_connection_ref, DEFAULT_RUNTIME_CONNECTION_REF)
     assert.equal(data.visibility, 'private')
     assert.deepEqual(data.access_grants, [])
     assert.deepEqual(data.settings.execution_budget, {
@@ -712,6 +769,7 @@ test('created Skills preserve the draft, bind only the returned eligible ID and 
   })
   run("selectAssistantType('general_chat', true)")
   props.form.name = 'Keep this draft'
+  props.form.agent_model_ref = 'model'
   props.form.skill_uuids = ['existing']
   props.resourceHandoff = {
     kind: 'skills',

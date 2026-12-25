@@ -293,7 +293,9 @@ def publish_protected_run_start(intent_id):
             resume=intent.resume, dispatch_id=attempt.dispatch_id, _replay_protected_start=True,
         )
     except LensNodeDispatchError as exc:
-        if str(exc).startswith(("AUTOMATION_", "EXECUTION_", "TESTPLANIT_REPORT_", "REPORT_NODE_")):
+        if str(exc).startswith((
+            "ACP_SUBSCRIPTION_", "AUTOMATION_", "EXECUTION_", "TESTPLANIT_REPORT_", "REPORT_NODE_",
+        )):
             from .services import _is_unclaimed_protected_dispatch, fail_unclaimed_run
 
             with transaction.atomic():

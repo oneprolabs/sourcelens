@@ -6,6 +6,7 @@ import json
 import multiprocessing
 import os
 import uuid
+from asyncio import wait_for
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier, Event
 from unittest import skipUnless
@@ -44,6 +45,7 @@ from lens.models import (
     Session,
 )
 from lens.protected_run_delivery import recover_preprocessing, renew_preprocessing_lease, schedule_protected_run_start
+from lens.runtime_capabilities import SNAPSHOT_KEY
 from lens.services import (
     LensNodeDispatchError,
     acknowledge_run_admitted,
@@ -64,6 +66,7 @@ from lens.tasks import (
     execute_answer_run_v2,
     lensnode_cleanup_task,
 )
+from lens.tests.runtime_fixtures import runtime_contract, runtime_node
 
 
 class ProtectedRunDeliveryTests(TransactionTestCase):
@@ -72,7 +75,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         self.executor = uuid.uuid4().hex
         self.workspace = str(uuid.uuid4())
         self.nonce = str(uuid.uuid4())
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Protected node", enrollment_status=LensNode.EnrollmentStatus.APPROVED,
             auth_token_hash=hash_lensnode_token(self.token), connection_id="current",
         )
@@ -86,6 +89,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         )
         self.execution = RunExecution.objects.create(
             run=self.run, lensnode=self.node, task="general_chat", dispatch_id=uuid.uuid4(),
+            runtime_snapshot={SNAPSHOT_KEY: runtime_contract(self.run)},
         )
         self.attempt = RunDispatchAttempt.objects.create(
             run=self.run, lensnode=self.node, dispatch_id=self.execution.dispatch_id,
@@ -93,7 +97,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         )
         self.payload = {
             "type": "run_start_v2", "run_uuid": str(self.run.uuid), "dispatch_id": str(self.execution.dispatch_id),
-            "admission_id": str(self.run.admission_id),
+            "admission_id": str(self.run.admission_id), SNAPSHOT_KEY: runtime_contract(self.run),
         }
 
     def claim(self, payload=None, channel="current", executor=None, workspace=None):
@@ -252,13 +256,18 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
             await consumer.channel_layer.group_send(lensnode_group_name(self.node.uuid), {
                 "type": "lensnode.command", "payload": {**self.payload, "type": "run_start"},
             })
-            legacy = await consumer.channel_layer.receive(consumer.channel_name)
+            legacy = await wait_for(consumer.channel_layer.receive(consumer.channel_name), 3)
             await consumer.lensnode_command(legacy)
             self.assertEqual(consumer.send_json.await_count, 1)
+            await consumer.receive_json({
+                "type": "hello", "labels": self.node.labels, "executor_instance_id": self.executor,
+                "workspace_id": self.workspace, "active_runs": [str(self.run.uuid)],
+            })
+            self.assertEqual(consumer.send_json.await_args.args[0]["type"], "hello_ack")
             await database_sync_to_async(dispatch_run_to_lensnode)(
                 self.run, "Question", subject_documents=[], dispatch_id=self.execution.dispatch_id,
             )
-            event = await consumer.channel_layer.receive(consumer.channel_name)
+            event = await wait_for(consumer.channel_layer.receive(consumer.channel_name), 3)
             await consumer.lensnode_run_start_v2(event)
 
         with (
@@ -266,7 +275,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
             patch("lens.services.get_channel_layer", return_value=consumer.channel_layer),
         ):
             async_to_sync(exercise)()
-        self.assertEqual(consumer.send_json.await_count, 2)
+        self.assertEqual(consumer.send_json.await_count, 3)
         command = consumer.send_json.call_args.args[0]
         self.assertEqual(command["type"], "run_start_v2")
         identity = [
@@ -281,6 +290,8 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
     def test_stale_or_rolled_back_claim_cannot_mint_start_proof(self):
         stale = {**self.payload, "admission_id": str(uuid.uuid4())}
         self.assertIsNone(self.claim(stale))
+        different_connection = {**self.payload[SNAPSHOT_KEY], "connection_ref": str(uuid.uuid4())}
+        self.assertIsNone(self.claim({**self.payload, SNAPSHOT_KEY: different_connection}))
         with self.assertRaises(RuntimeError), transaction.atomic():
             self.claim()
         self.attempt.refresh_from_db()
@@ -431,7 +442,8 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         LensNode.objects.filter(pk=self.node.pk).update(status=LensNode.Status.ONLINE)
         Run.objects.filter(pk=self.run.pk).update(resume_by=timezone.now() + timezone.timedelta(minutes=5))
         RunExecution.objects.filter(pk=self.execution.pk).update(
-            status=RunExecution.Status.DISPATCHED, runtime_snapshot={"document_attachment_count": 3},
+            status=RunExecution.Status.DISPATCHED,
+            runtime_snapshot={**self.execution.runtime_snapshot, "document_attachment_count": 3},
         )
         self.commit_and_crash(lambda: resume_awaiting_run(self.run.pk))
         self.run.refresh_from_db()
@@ -675,7 +687,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         with patch.object(execute_answer_run_v2, "apply_async"):
             enqueue_answer_run_task(self.run.uuid, 0)
         intent = ProtectedRunEnqueue.objects.get(run=self.run)
-        legacy = LensNode.objects.create(name="Legacy destination")
+        legacy = runtime_node(name="Legacy destination")
         Run.objects.filter(pk=self.run.pk).update(lensnode=legacy)
         self.run.refresh_from_db()
         self.assertFalse(_admit_queued_run(self.run, delivery_id=intent.pk)[1])
@@ -687,7 +699,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         self.assertTrue(self.claim())
         now = timezone.now()
         LensNode.objects.filter(pk=self.node.pk).update(
-            status=LensNode.Status.ONLINE, labels={"run_checkpoint_resume": True},
+            status=LensNode.Status.ONLINE, labels={**self.node.labels, "run_checkpoint_resume": True},
         )
         Run.objects.filter(pk=self.run.pk).update(resume_by=now + timezone.timedelta(minutes=5))
         RunExecution.objects.filter(pk=self.execution.pk).update(
@@ -758,7 +770,7 @@ class ProtectedRunDeliveryTests(TransactionTestCase):
         )
         Session.objects.filter(pk=self.run.session_id).update(routing_mode=Session.RoutingMode.SMART)
         RunExecution.objects.filter(pk=self.execution.pk).update(
-            runtime_snapshot={"subagents": [{"uuid": str(child.uuid)}]},
+            runtime_snapshot={**self.execution.runtime_snapshot, "subagents": [{"uuid": str(child.uuid)}]},
         )
         with self.assertRaisesMessage(LensNodeDispatchError, "SUBAGENT_TENANT_CAPACITY_UNAVAILABLE"):
             create_delegated_run(self.run, child.uuid, "Question", delegation_key="child")

@@ -16,6 +16,7 @@ from .lensnode_auth import hash_lensnode_token, requires_protected_run_start
 from .models import DataSource, LensNode, Run, SessionCleanupOperation
 from .node_load_history import record_node_load_sample
 from .run_trace import RunTraceValidationError, append_run_trace_events
+from .runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, frozen_runtime, match_runtime
 from .services import (
     acknowledge_run_admitted,
     acknowledge_run_checkpoint_ready,
@@ -226,12 +227,15 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if payload.get("type") == "run_start":
             if getattr(self, "_run_start_nonce", None):
                 return
+            if not frozen_runtime(payload.get(SNAPSHOT_KEY)) or not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
+                return
             if payload.get("delivery_fence_v1") is True:
                 allowed = await database_sync_to_async(claim_run_dispatch_delivery)(
                     payload.get("run_uuid"), payload.get("dispatch_id"), self.lensnode.uuid,
                     self.channel_name, getattr(self, "_token_hash", ""),
                     getattr(self, "_executor_instance_id", ""),
                     getattr(self, "_workspace_id", ""),
+                    runtime_contract=payload[SNAPSHOT_KEY],
                 )
             else:
                 allowed = await self._is_current_connection()
@@ -251,6 +255,8 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         if not nonce:
             return
         payload = event["payload"]
+        if not frozen_runtime(payload.get(SNAPSHOT_KEY)) or not match_runtime(self.lensnode, payload[SNAPSHOT_KEY]):
+            return
         proof = await database_sync_to_async(claim_protected_run_start)(
             payload, self.lensnode.uuid, self.channel_name, self._query_token(),
             self._executor_instance_id, self._workspace_id, str(nonce),
@@ -317,16 +323,13 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
         # Reconnected — clear disconnected_at so a still-pending grace check
         # scheduled by the previous disconnect no-ops when it fires.
         lensnode.disconnected_at = None
-        lensnode.save(
-            update_fields=[
-                "status",
-                "connection_id",
-                "last_authenticated_at",
-                "last_heartbeat_at",
-                "disconnected_at",
-                "updated_at",
-            ]
-        )
+        fields = [
+            "status", "connection_id", "last_authenticated_at", "last_heartbeat_at", "disconnected_at", "updated_at",
+        ]
+        if isinstance(lensnode.labels, dict) and CAPABILITY_LABEL in lensnode.labels:
+            lensnode.labels.pop(CAPABILITY_LABEL)
+            fields.append("labels")
+        lensnode.save(update_fields=fields)
         return lensnode
 
     @database_sync_to_async
@@ -535,8 +538,17 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
             report["available_dirs"] = content.get("available_dirs") or []
         if content.get("tasks") is not None:
             report["tasks"] = content.get("tasks") or []
-        if content.get("labels") is not None:
-            report["labels"] = content.get("labels") or {}
+        reported_labels = content.get("labels")
+        if reported_labels is not None or require_versions:
+            labels = dict(reported_labels if isinstance(reported_labels, dict) else {})
+            if reported_labels is None and isinstance(lensnode.labels, dict):
+                labels = dict(lensnode.labels)
+                labels.pop(CAPABILITY_LABEL, None)
+            elif not require_versions:
+                labels.pop(CAPABILITY_LABEL, None)
+                if isinstance(lensnode.labels, dict) and CAPABILITY_LABEL in lensnode.labels:
+                    labels[CAPABILITY_LABEL] = lensnode.labels[CAPABILITY_LABEL]
+            report["labels"] = labels
         if content.get("metrics") is not None:
             report["last_metrics"] = content.get("metrics") or {}
         if content.get("active_datasource_operations") is not None:
@@ -568,6 +580,8 @@ class LensNodeConsumer(AsyncJsonWebsocketConsumer):
                     LensNode.Status.DRAINING,
                 ],
             ).update(status=LensNode.Status.ONLINE, updated_at=now)
+        if "labels" in report:
+            lensnode.labels = report["labels"]
         self.lensnode = lensnode
         return True
 

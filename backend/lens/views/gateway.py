@@ -46,6 +46,11 @@ from lens.models import (
     RunOutputFile,
     Skill,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY, frozen_runtime
+from lens.runtime_connections import (
+    is_subscription_node,
+    is_subscription_snapshot,
+)
 from lens.services import (
     LensNodeDispatchError,
     create_delegated_run,
@@ -170,6 +175,8 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
+        if is_subscription_node(lensnode):
+            return Response({"detail": "Tenant subscription nodes cannot use the platform gateway."}, status=403)
         model_ref = request.data.get("model_ref")
         messages = request.data.get("messages")
         if not model_ref or not isinstance(messages, list):
@@ -230,7 +237,12 @@ class LensNodeAIGatewayView(LensNodeAuthMixin, APIView):
             from lens.model_scope import authorized_model_ref
 
             snapshot = getattr(getattr(run, "execution", None), "runtime_snapshot", {}) or {}
-            allowed_refs = set((snapshot.get("model_refs") or {}).values())
+            if is_subscription_snapshot(snapshot):
+                return Response({"detail": "Tenant subscription Runs cannot use the platform gateway."}, status=403)
+            if not frozen_runtime(snapshot.get(SNAPSHOT_KEY)):
+                return Response({"detail": "The Run's runtime is unavailable."}, status=403)
+            refs = snapshot.get("model_refs") or {}
+            allowed_refs = {refs.get(role) for role in ("agent", "multimodal", "decision")}
             allowed_refs.update(
                 item.get("agent_model_ref") for item in snapshot.get("subagents", []) if isinstance(item, dict)
             )

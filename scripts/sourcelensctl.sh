@@ -14,7 +14,6 @@
 #   ./scripts/sourcelensctl.sh restart-workers   # graceful restart, no image pull, no color switch
 #   ./scripts/sourcelensctl.sh restart lensnode  # restart one runtime service
 #   ./scripts/sourcelensctl.sh recreate runtime  # reread .env and recreate all
-#   ./scripts/sourcelensctl.sh enable-acp        # allow assistant opt-ins after retiring the previous color
 #   ./scripts/sourcelensctl.sh rollback          # flip traffic back to the other color, no pull/build/migrate
 #   ./scripts/sourcelensctl.sh rollback-full     # also restore worker and scheduler images
 set -euo pipefail
@@ -117,18 +116,6 @@ cmd_recreate() {
     log "Done"
 }
 
-cmd_enable_acp() {
-    acquire_deploy_lock
-    local active previous running
-    active="$(current_color)"
-    previous="$(other_color "$active")"
-    running="$(docker compose --profile "$previous" ps --status running --services "sourcelens-api-${previous}")" \
-        || die "Could not verify whether the previous API color has retired."
-    [ -z "$running" ] || die "Retire the previous API color before allowing ACP opt-ins."
-    docker exec "sourcelens-api-${active}" python manage.py configure_acp enable
-    log "ACP opt-ins are enabled."
-}
-
 cmd_rollback() {
     acquire_deploy_lock
     local active target rollback_version from_version images image full="${1:-false}"
@@ -165,18 +152,19 @@ cmd_rollback() {
     # return to it (read now, while the active color is still up).
     from_version="$(color_image_version "$active")"
 
-    # Use the current release's code and shared database, even if its API is
-    # down. Older releases cannot opt into ACP and have no command to run.
-    [ -n "$from_version" ] || die "Cannot verify ACP rollback safety without the active API image version."
+    # Check the target against the live database before starting any service.
     check_memory_gate before-rollback-check
-    if ! APP_VERSION="$from_version" docker compose --profile "$active" run --rm --no-deps --pull never -T \
-        --entrypoint python "sourcelens-api-${active}" manage.py shell -c '
-from django.core.management import call_command
+    if ! docker compose --profile "$target" run --rm --no-deps --pull never -T \
+        --entrypoint python "sourcelens-api-${target}" manage.py shell -c '
+from django.db import connection
+from django.db.migrations.recorder import MigrationRecorder
 from lens.models import Assistant
-if hasattr(Assistant, "use_acp"):
-    call_command("configure_acp", "prepare-rollback")
+applied = MigrationRecorder(connection).applied_migrations()
+if {("lens", "0078_runtime_connections"), ("lens", "0080_runtime_connections")}.intersection(applied):
+    if hasattr(Assistant, "use_acp"):
+        raise SystemExit("The rollback image predates the runtime schema. Restore a matching database backup.")
 '; then
-        die "ACP rollback check failed; no traffic was switched."
+        die "Runtime schema rollback check failed; no traffic was switched."
     fi
 
     log "Active color is ${active}; rolling back to ${target} (version ${rollback_version})"
@@ -223,8 +211,7 @@ case "${1:-}" in
     restart-workers) cmd_restart_workers ;;
     restart) cmd_restart "${2:-}" ;;
     recreate) cmd_recreate "${2:-}" ;;
-    enable-acp) cmd_enable_acp ;;
     rollback) cmd_rollback ;;
     rollback-full) cmd_rollback true ;;
-    *) die "Usage: $0 {status|restart-workers|restart|recreate|enable-acp|rollback|rollback-full}" ;;
+    *) die "Usage: $0 {status|restart-workers|restart|recreate|rollback|rollback-full}" ;;
 esac

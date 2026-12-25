@@ -5,10 +5,16 @@ import re
 
 from .lensnode_auth import requires_protected_run_start
 from .models import Run
+from .runtime_capabilities import match_runtime, runtime_requirement
+from .runtime_catalog import (
+    ACP_REPORT,
+    REPORT_NODE_TASKS,
+    TESTPLANIT_REPORT,
+    automation_profiles,
+    profile_policies,
+)
 
 STANDARD = "standard"
-ACP_REPORT = "acp_report"
-TESTPLANIT_REPORT = "testplanit_report"
 EXECUTION_PROFILES = (STANDARD, ACP_REPORT, TESTPLANIT_REPORT)
 TESTPLANIT_PACKAGE = "testplanit-quality-dashboard"
 TESTPLANIT_PACKAGE_HASH = "989e5918aa49c373972fdd67b6bbd5fcab8a6b84aff06c626e308be94ae72f32"
@@ -32,7 +38,7 @@ def run_uses_report_delivery(run, snapshot):
     """Read the frozen profile, including snapshots from before profile selection."""
 
     if "execution_profile" in snapshot:
-        return snapshot["execution_profile"] in {ACP_REPORT, TESTPLANIT_REPORT}
+        return snapshot["execution_profile"] in automation_profiles()
     return run.source == Run.Source.AUTOMATION and snapshot.get("chatgpt_read_only_v1") is True
 
 
@@ -40,11 +46,23 @@ def report_node_supported(node, profile):
     """Require the node to implement the isolation and renderer for this profile."""
 
     labels = node.labels or {}
-    return (
-        labels.get("tenant_storage_v1") is True
-        and labels.get("chatgpt_read_only_v1") is True
-        and labels.get("acp_automation_v1" if profile == ACP_REPORT else "testplanit_automation_v1") is True
-        and requires_protected_run_start(node.auth_token_hash)
+    if (
+        labels.get("tenant_storage_v1") is not True
+        or labels.get("chatgpt_read_only_v1") is not True
+        or not requires_protected_run_start(node.auth_token_hash)
+    ):
+        return False
+    return any(
+        match_runtime(
+            node,
+            runtime_requirement(
+                task,
+                runtime_id=descriptor.runtime_id,
+                profile=policy.runtime_profile,
+            ),
+        )
+        for descriptor, policy in profile_policies(profile)
+        for task in REPORT_NODE_TASKS
     )
 
 
@@ -78,37 +96,35 @@ def testplanit_report_skill(assistant):
     }
 
 
-def _testplanit_github_error(code):
+def _mapped_github_repositories(values):
     from .services import LensNodeDispatchError
 
-    return LensNodeDispatchError(code)
-
-
-def _mapped_github_repositories(values):
     raw = values.get("QUALITY_PROJECT_MAP")
     if not raw:
         return set()
     try:
         mapping = json.loads(raw)
     except (TypeError, ValueError):
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID") from None
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID") from None
     if not isinstance(mapping, dict):
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
     repositories = set()
     for entry in mapping.values():
         if not isinstance(entry, dict):
-            raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+            raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
         repository = entry.get("repo")
         if repository is None or (isinstance(repository, str) and not repository.strip()):
             continue
         if not isinstance(repository, str) or not GITHUB_REPOSITORY.fullmatch(repository.strip()):
-            raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+            raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
         repositories.add(repository.strip().casefold())
     return repositories
 
 
 def testplanit_github_environment(assistant, values):
     """Override GITHUB_TOKEN with the bound GitHub Connection secret inside its scope."""
+
+    from .services import LensNodeDispatchError
 
     bindings = list(
         assistant.plugin_bindings.select_related(
@@ -121,7 +137,7 @@ def testplanit_github_environment(assistant, values):
     if not bindings:
         return dict(values)
     if len(bindings) > 1:
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_CONNECTION_AMBIGUOUS")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_CONNECTION_AMBIGUOUS")
     connection = bindings[0].connection
     secret_version = connection.secret_version
     if (
@@ -133,10 +149,10 @@ def testplanit_github_environment(assistant, values):
         or secret_version.status != "active"
         or secret_version.material.status != "active"
     ):
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE")
     token = secret_version.get_value()
     if not token:
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_CONNECTION_UNAVAILABLE")
     scope = connection.allowed_scope if isinstance(connection.allowed_scope, dict) else {}
     repositories = scope.get("repositories")
     if (
@@ -144,13 +160,13 @@ def testplanit_github_environment(assistant, values):
         or not repositories
         or not all(isinstance(repository, str) and repository.strip() for repository in repositories)
     ):
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
     normalized_repositories = [repository.strip() for repository in repositories]
     if any(
         repository != "*" and not GITHUB_REPOSITORY.fullmatch(repository)
         for repository in normalized_repositories
     ):
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
     allowed_all = any(repository == "*" for repository in normalized_repositories)
     allowed = {
         repository.casefold() for repository in normalized_repositories if repository != "*"
@@ -163,13 +179,13 @@ def testplanit_github_environment(assistant, values):
         parts = selector.split("/")
         if len(parts) == 1 and GITHUB_NAME.fullmatch(parts[0]):
             if not allowed_all:
-                raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+                raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
         elif len(parts) == 2 and all(GITHUB_NAME.fullmatch(part) for part in parts):
             configured.add("/".join(parts).casefold())
         else:
-            raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
+            raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_SCOPE_INVALID")
     if any(repository not in allowed for repository in configured) and not allowed_all:
-        raise _testplanit_github_error("TESTPLANIT_REPORT_GITHUB_REPOSITORY_OUTSIDE_SCOPE")
+        raise LensNodeDispatchError("TESTPLANIT_REPORT_GITHUB_REPOSITORY_OUTSIDE_SCOPE")
     return {**values, "GITHUB_TOKEN": token}
 
 

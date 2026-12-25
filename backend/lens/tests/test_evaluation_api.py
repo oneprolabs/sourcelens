@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from lens.tests.runtime_fixtures import runtime_node, runtime_snapshot
 from lens.models import (
     Assistant,
     EvaluationCase,
@@ -28,7 +29,7 @@ class EvaluationApiTests(TestCase):
             is_staff=True,
         )
         self.client.force_authenticate(user=self.operator)
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Evaluation node",
             pool=LensNode.Pool.EVALUATION,
             status=LensNode.Status.ONLINE,
@@ -344,7 +345,11 @@ class EvaluationApiTests(TestCase):
             (EvaluationRun.Status.COMPLETED, [True], 0),
         ]:
             with self.subTest(status=status, expected=expected):
-                batch = EvaluationRun.objects.create(dataset_id=dataset["uuid"], status=status)
+                batch = EvaluationRun.objects.create(
+                    dataset_id=dataset["uuid"],
+                    status=status,
+                    config_snapshot=runtime_snapshot(self.assistant, profile="evaluation", node=self.node),
+                )
                 for index, passed in enumerate(verdicts):
                     EvaluationResult.objects.create(
                         evaluation_run=batch,

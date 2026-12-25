@@ -13,12 +13,12 @@ from accounts.models import AuditLog, Profile, Tenant, TenantDelegation, TenantM
 from lens.models import (
     Assistant,
     GlobalSetting,
-    LensNode,
     LLMConfigScope,
     Run,
     Session,
     TenantSetting,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 KEY = "lens.smart_collaboration.model_ref"
 URL = "/api/lens/admin/tenant-settings/"
@@ -54,10 +54,8 @@ class TenantSettingTests(TestCase):
         self.platform_model = self.model(None, "66666666-6666-6666-6666-666666666666")
         self.client = APIClient()
         self.client.force_authenticate(self.admin)
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Settings node",
-            status=LensNode.Status.ONLINE,
-            enrollment_status=LensNode.EnrollmentStatus.APPROVED,
             tasks=[{"name": "general_chat"}],
         )
         self.assistant = Assistant.objects.create(

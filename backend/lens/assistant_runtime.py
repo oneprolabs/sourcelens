@@ -5,38 +5,14 @@ from rest_framework import serializers
 
 from accounts.audit import record_audit
 from accounts.delegation import get_active_delegation
-from lens.acp_rollout import lock_acp_opt_in
 from lens.assistant_management import StaleAssistantBatch
 from lens.model_checks import build_model_check_settings
 from lens.model_scope import configured_model_ref
-
-
-def enable_default_acp(assistant):
-    """Enable ACP for a new assistant only when its configuration can use it."""
-    if not assistant.tenant_id or not assistant.can_use_acp or not assistant.agent_model_ref:
-        return
-    if assistant.mcp_bindings.filter(enabled=True).exists():
-        return
-    if assistant.capability == "code_analysis" and (
-        not assistant.datasource_bindings.exists()
-        or assistant.skill_bindings.filter(enabled=True).exists()
-        or assistant.plugin_bindings.filter(enabled=True).exists()
-    ):
-        return
-
-    from lens.services import _compatible_execution_lensnodes, supports_acp_runtime
-
-    nodes = _compatible_execution_lensnodes(assistant, tenant_id=assistant.tenant_id)
-    if not any(
-        (not assistant.lensnode_id or node.pk == assistant.lensnode_id)
-        and supports_acp_runtime(node, assistant.capability)
-        for node in nodes
-    ):
-        return
-    if lock_acp_opt_in().value is not True:
-        return
-    assistant.use_acp = True
-    assistant.save(update_fields=["use_acp", "updated_at"])
+from lens.runtime_connections import (
+    RuntimeConnectionField,
+    validate_connection_change,
+    validate_model_source,
+)
 
 
 class AssistantRuntimeUpdateSerializer(serializers.Serializer):
@@ -44,28 +20,19 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
 
     updated_at = serializers.DateTimeField()
     agent_model_ref = serializers.UUIDField(required=False, allow_null=True)
+    subscription_model_id = serializers.CharField(max_length=120, required=False, allow_blank=True)
     deep_thinking = serializers.BooleanField(required=False)
-    use_acp = serializers.BooleanField(required=False)
+    runtime_connection_ref = RuntimeConnectionField()
     max_agent_turns = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
     max_tokens = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
-
-    def validate(self, attrs):
-        """Check the effective configuration before saving a runtime choice."""
-        assistant = self.instance
-        if attrs.get("use_acp", assistant.use_acp):
-            if not assistant.can_use_acp:
-                raise serializers.ValidationError({"use_acp": "ACP requires a private direct code or chat assistant."})
-            if not attrs.get("agent_model_ref", assistant.agent_model_ref):
-                raise serializers.ValidationError({"agent_model_ref": "Select a conversation model for ACP."})
-        return attrs
 
     @transaction.atomic
     def update(self, assistant, validated_data):
         """Merge runtime changes into the locked row without rewriting bindings."""
         if assistant.updated_at != validated_data.pop("updated_at"):
             raise StaleAssistantBatch()
-        if validated_data.get("use_acp") and not assistant.use_acp and lock_acp_opt_in().value is not True:
-            raise serializers.ValidationError({"use_acp": "ACP opt-in is disabled for this deployment."})
+        validate_connection_change(validated_data, assistant=assistant)
+        validate_model_source(validated_data, assistant=assistant)
 
         settings = assistant.settings.copy() if isinstance(assistant.settings, dict) else {}
         current_budget = settings.get("execution_budget")
@@ -87,7 +54,7 @@ class AssistantRuntimeUpdateSerializer(serializers.Serializer):
                 except ValueError as exc:
                     raise serializers.ValidationError({name: str(exc)}) from exc
             setattr(assistant, name, value)
-            changes.append(name)
+            changes.append("runtime_connection_ref" if name == "runtime_connection" else name)
             fields.add(name)
         if not changes:
             return assistant

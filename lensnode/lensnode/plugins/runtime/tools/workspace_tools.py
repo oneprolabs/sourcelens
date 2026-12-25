@@ -10,7 +10,13 @@ from pathlib import Path
 
 from wcmatch import glob
 
-from ..workspace import is_retrieval_path_allowed, target_scope
+from ....path_rules import SIDECAR_SUFFIX
+from ....workspace import (
+    converted_source_path,
+    is_retrieval_path_allowed,
+    retrieval_path,
+    target_scope,
+)
 
 MAX_FILE_ENTRIES = 20_000
 MAX_LIST_RESULTS = 80
@@ -102,10 +108,17 @@ class SourceWorkspace:
     def __init__(self, command):
         """Resolve trusted mount links; reject internal links during file reads."""
         self.policy = (command.get("settings") or {}).get("retrieval_policy") or {}
-        self.roots = {
-            item["name"]: (Path(item["path"]).resolve(strict=True), target_scope(item))
-            for item in command["target_dirs"]
-        }
+        roots = {}
+        for item in command["target_dirs"]:
+            raw_name = str(item.get("name") or "").strip()
+            base = raw_name or ("documents" if item.get("material_role") == "subject" else "source")
+            alias = base
+            suffix = 2
+            while alias in roots:
+                alias = f"{base}-{suffix}"
+                suffix += 1
+            roots[alias] = (Path(item["path"]).resolve(strict=True), target_scope(item))
+        self.roots = roots
 
     def call(self, name, arguments):
         """Execute a fixed read-only function, returning model-safe JSON."""
@@ -131,11 +144,15 @@ class SourceWorkspace:
         for alias, (root, scope) in self.roots.items():
             for directory, subdirs, files in os.walk(root, followlinks=False):
                 subdirs[:] = sorted(
-                    name for name in subdirs if not name.startswith(".") and not (Path(directory) / name).is_symlink()
+                    name
+                    for name in subdirs
+                    if not name.startswith(".")
+                    and not name.endswith(SIDECAR_SUFFIX)
+                    and not (Path(directory) / name).is_symlink()
                 )
                 scanned += len(subdirs) + len(files)
                 for name in sorted(files):
-                    if name.startswith("."):
+                    if name.startswith(".") or name.endswith(SIDECAR_SUFFIX):
                         continue
                     path = Path(directory) / name
                     relative = path.relative_to(root).as_posix()
@@ -160,18 +177,33 @@ class SourceWorkspace:
         if not isinstance(path, str) or len(path) > 1000 or "\\" in path or type(start) is not int or start < 1:
             raise ValueError("Invalid input")
         alias, *parts = path.split("/")
-        if not parts or any(not part or part in {".", ".."} or part.startswith(".") for part in parts):
+        if not parts or any(
+            not part
+            or part in {".", ".."}
+            or part.startswith(".")
+            or part.endswith(SIDECAR_SUFFIX)
+            for part in parts
+        ):
             raise ValueError("Invalid source path")
         root, scope = self.roots[alias]
-        if not is_retrieval_path_allowed(root, root.joinpath(*parts), scope, self.policy):
+        source_path = root.joinpath(*parts)
+        if converted_source_path(source_path) is not None:
+            raise ValueError("Invalid source path")
+        if not is_retrieval_path_allowed(root, source_path, scope, self.policy):
             raise ValueError("Unavailable source path")
+        actual_path = retrieval_path(source_path)
+        if actual_path != source_path and not is_retrieval_path_allowed(
+            root, actual_path, scope, self.policy
+        ):
+            raise ValueError("Unavailable source path")
+        actual_parts = actual_path.relative_to(root).parts
         with ExitStack() as stack:
             directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
             stack.callback(os.close, directory)
-            for part in parts[:-1]:
+            for part in actual_parts[:-1]:
                 directory = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
                 stack.callback(os.close, directory)
-            file_fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            file_fd = os.open(actual_parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
             stack.callback(os.close, file_fd)
             if not stat.S_ISREG(os.fstat(file_fd).st_mode):
                 raise ValueError("Unavailable source path")

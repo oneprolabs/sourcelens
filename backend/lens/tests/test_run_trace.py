@@ -13,6 +13,7 @@ from lens.models import Assistant, LensNode, Run, RunDispatchAttempt, RunTraceEv
 from lens.run_trace import RunTraceValidationError, append_run_trace_events
 from lens.services import create_execution_run, dispatch_run_to_lensnode
 from lens.views.admin_runs import stream_admin_run_trajectory_events_async
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -25,7 +26,7 @@ class RunTraceFixtureMixin:
             username=f"trace-user-{uuid.uuid4()}",
             password="x",
         )
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name=f"Trace node {uuid.uuid4()}",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -33,6 +34,7 @@ class RunTraceFixtureMixin:
         assistant = Assistant.objects.create(
             name=f"Trace assistant {uuid.uuid4()}",
             slug=f"trace-{uuid.uuid4()}",
+            owner_user=self.user,
             lensnode=self.node,
             selected_task="general_chat",
         )
@@ -137,7 +139,7 @@ class RunTraceServiceTests(RunTraceFixtureMixin, TransactionTestCase):
             self.node.uuid,
             [first],
         )
-        other_node = LensNode.objects.create(
+        other_node = runtime_node(
             name="Other trace node",
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
         )
@@ -158,7 +160,7 @@ class RunTraceServiceTests(RunTraceFixtureMixin, TransactionTestCase):
     def test_old_node_trace_is_discarded_after_run_rebinding(self):
         previous_dispatch = uuid.uuid4()
         RunDispatchAttempt.objects.create(run=self.run, lensnode=self.node, dispatch_id=previous_dispatch)
-        new_node = LensNode.objects.create(name="Rebound trace node")
+        new_node = runtime_node(name="Rebound trace node")
         self.run.lensnode = new_node
         self.run.status = Run.Status.RUNNING
         self.run.save(update_fields=["lensnode", "status"])

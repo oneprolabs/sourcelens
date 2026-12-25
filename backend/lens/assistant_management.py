@@ -16,8 +16,9 @@ from accounts.delegation import can_manage_membership_tenant, get_active_delegat
 from accounts.models import TenantGroup
 from accounts.permissions import HasPlatformSuperAdmin
 from lens.assistant_usage import assistant_question_runs
-from lens.model_scope import model_queryset
+from lens.model_scope import default_model_ref, model_queryset
 from lens.models import Assistant, AssistantAccess, user_sees_all_assistants
+from lens.runtime_catalog import PLATFORM_MANAGED
 
 
 class StaleAssistantBatch(APIException):
@@ -114,7 +115,13 @@ def management_checks(assistants, tenant, *, include_usage=False):
         )
     }
     fields = ("agent_model_ref", "decision_model_ref", "multimodal_model_ref")
+    gateway_refs = {
+        row.pk: row.agent_model_ref or row.runtime_connection.default_model_ref
+        for row in assistants if row.runtime_model_mode == PLATFORM_MANAGED
+    }
+    inherited_agent = default_model_ref(tenant) if any(not ref for ref in gateway_refs.values()) else None
     refs = {getattr(row, field) for row in assistants for field in fields if getattr(row, field)}
+    refs.update(ref for ref in gateway_refs.values() if ref)
     models = {
         row["uuid"]: row
         for row in model_queryset(tenant)
@@ -124,10 +131,16 @@ def management_checks(assistants, tenant, *, include_usage=False):
     result = {}
     for assistant in assistants:
         issues = []
+        platform_managed = assistant.runtime_model_mode == PLATFORM_MANAGED
+        refs_by_field = {
+            "agent_model_ref": gateway_refs.get(assistant.pk),
+            "decision_model_ref": assistant.decision_model_ref,
+            "multimodal_model_ref": assistant.multimodal_model_ref,
+        }
         for field in fields:
-            ref = getattr(assistant, field)
+            ref = refs_by_field[field]
             if not ref:
-                if field == "agent_model_ref":
+                if field == "agent_model_ref" and platform_managed and not inherited_agent:
                     issues.append({"code": "model_missing", "field": field})
                 continue
             model = models.get(ref)
@@ -139,7 +152,7 @@ def management_checks(assistants, tenant, *, include_usage=False):
             issues.append({"code": "node_unavailable", "field": "lensnode"})
         names = {}
         for field in fields:
-            ref = getattr(assistant, field)
+            ref = refs_by_field[field]
             model = models.get(ref)
             if model and isinstance(model["config__model"], str):
                 names[str(ref)] = model["config__model"][:160]
@@ -278,8 +291,6 @@ def bulk_visibility(request, tenant, *, assistants, visibility, access_grants=No
         existing = {
             ("user", item.user_id) if item.user_id else ("group", item.group_id) for item in row.access_grants.all()
         }
-        if row.use_acp and visibility != Assistant.Visibility.PRIVATE:
-            raise ValidationError({"visibility": "Turn off ACP before changing visibility."})
         if row.visibility != visibility or (replace_grants and existing != grants):
             changed.append(row)
     now = timezone.now()

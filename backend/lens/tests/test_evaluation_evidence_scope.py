@@ -26,6 +26,8 @@ from lens.models import (
     RunTraceEvent,
     Session,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.tests.runtime_fixtures import runtime_snapshot
 
 
 class EvaluationEvidenceScopeTests(TestCase):
@@ -43,7 +45,13 @@ class EvaluationEvidenceScopeTests(TestCase):
         )
         self.dataset = EvaluationDataset.objects.create(assistant=self.assistant, name="Evidence")
         self.case = EvaluationCase.objects.create(dataset=self.dataset, input="Question")
-        self.batch = EvaluationRun.objects.create(dataset=self.dataset, status="completed")
+        self.batch = EvaluationRun.objects.create(
+            dataset=self.dataset,
+            status="completed",
+            config_snapshot={
+                SNAPSHOT_KEY: runtime_snapshot(self.assistant, profile="evaluation")[SNAPSHOT_KEY],
+            },
+        )
         self.parent = self.source(self.assistant)
         self.child = self.source(self.provider, parent_run=self.parent)
         self.secret = "provider-private-model-and-path"

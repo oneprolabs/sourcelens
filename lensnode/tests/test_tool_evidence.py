@@ -73,8 +73,8 @@ def test_exact_concurrent_requests_and_resume_reuse_one_authorized_snapshot(tmp_
 def test_acp_automation_retries_until_real_saved_evidence_is_read(tmp_path):
     import threading
     from langchain.tools import tool
-    from lensnode.acp_poc.workspace_tools import SourceWorkspace
-    from lensnode.acp_runtime import complete_with_sources, prepare_acp_tools, validate_acp_candidate
+    from lensnode.plugins.runtime.codex.runtime import complete_with_sources, prepare_acp_tools, validate_acp_candidate
+    from lensnode.plugins.runtime.tools.workspace_tools import SourceWorkspace
     from lensnode.agent_runtime.capabilities import CapabilityBoundaryMiddleware
     from lensnode.plugin_agent import AgentExtension, AgentExtensions
     from lensnode.runtime_resources import RuntimeResources

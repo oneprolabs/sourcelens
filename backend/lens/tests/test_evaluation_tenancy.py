@@ -41,6 +41,8 @@ from lens.models import (
     RunTraceEvent,
     Session,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.tests.runtime_fixtures import runtime_node, runtime_snapshot
 
 
 class EvaluationTenancyTests(TestCase):
@@ -57,7 +59,7 @@ class EvaluationTenancyTests(TestCase):
         self.platform = get_user_model().objects.create_user(username="eval-platform", is_staff=True)
         Profile.objects.update_or_create(user=self.platform, defaults={"platform_role": "super_admin"})
         self.legacy = get_user_model().objects.create_user(username="eval-legacy", is_staff=True)
-        self.node = LensNode.objects.create(name="Eval node", status="online", enrollment_status="approved")
+        self.node = runtime_node(name="Eval node", status="online", enrollment_status="approved")
         self.assistant = Assistant.objects.create(tenant=self.tenant, name="Eval own", slug="eval-own")
         self.foreign_assistant = Assistant.objects.create(
             tenant=self.other, name="Eval public", slug="eval-public", visibility="public"
@@ -84,7 +86,13 @@ class EvaluationTenancyTests(TestCase):
         case = EvaluationCase.objects.create(dataset=dataset, input=f"Question for {assistant.slug}")
         record_dataset_revision(dataset)
         batch = EvaluationRun.objects.create(
-            dataset=dataset, requested_by=user, status="completed", config_snapshot={"requested_by": str(user.pk)}
+            dataset=dataset,
+            requested_by=user,
+            status="completed",
+            config_snapshot={
+                "requested_by": str(user.pk),
+                SNAPSHOT_KEY: runtime_snapshot(assistant, profile="evaluation", node=self.node)[SNAPSHOT_KEY],
+            },
         )
         result = EvaluationResult.objects.create(
             evaluation_run=batch, case=case, output_snapshot=f"Answer for {assistant.slug}", scores={"answer": 1}

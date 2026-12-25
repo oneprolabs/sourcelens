@@ -24,18 +24,30 @@ cat > "$TEST_DIR/bin/docker" <<'MOCK'
 set -eu
 printf '%s %s\n' "${APP_VERSION:-none}" "$*" >> "$TEST_LOG"
 case "$*" in
-    'inspect -f {{.State.Running}} '*) echo true ;;
+    'inspect -f {{.State.Running}} '*)
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ]; then echo false; else echo true; fi
+        ;;
     'compose --profile blue config --images sourcelens-api-blue sourcelens-ui-blue backend-worker backend-scheduler') echo old-image ;;
     'image inspect old-image') test "$TEST_FAILURE" != missing-image ;;
     'inspect --format='*' sourcelens-api-blue') echo v-old ;;
     'inspect --format='*' sourcelens-api-green') echo v-new ;;
     'exec sourcelens-api-'*' curl -fs '*)
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ] && [[ "$*" == */health/celery ]]; then
+            grep -q 'compose up -d backend-worker backend-scheduler lensnode' "$TEST_LOG"
+            test "$TEST_FAILURE" != first-install-celery
+            if [ "$TEST_FAILURE" = slow-beat ]; then
+                test "$(grep -c '/health/celery$' "$TEST_LOG")" -gt 60
+            fi
+        fi
         test "$TEST_FAILURE" != health
         if [ "$TEST_FAILURE" = memory-after-health ]; then
             printf 'MemAvailable: 100000 kB\n' > "$DEPLOY_MEMINFO_PATH"
         fi
         ;;
     'compose up -d backend-worker backend-scheduler lensnode')
+        if [ "${TEST_FIRST_INSTALL:-false}" = true ]; then
+            grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health$' "$TEST_LOG"
+        fi
         if [ "$TEST_FAILURE" = memory-after-runtime ]; then
             printf 'MemAvailable: 100000 kB\n' > "$DEPLOY_MEMINFO_PATH"
         fi
@@ -43,12 +55,12 @@ case "$*" in
     'compose up -d --force-recreate --no-deps --pull never backend-worker backend-scheduler')
         test "$TEST_FAILURE" != rollback-runtime
         ;;
-    'compose --profile blue ps --status running --services sourcelens-api-blue')
-        if [ "$TEST_FAILURE" = previous-running ]; then echo sourcelens-api-blue; fi
-        ;;
     'compose --profile green run --rm --no-deps --pull never -T --entrypoint python sourcelens-api-green manage.py shell -c '*)
-        test "$APP_VERSION" = v-new
-        test "$TEST_FAILURE" != acp-blocked && test "$TEST_FAILURE" != acp-check-unavailable
+        test "$TEST_FAILURE" != runtime-upgrade-blocked
+        ;;
+    'compose --profile blue run --rm --no-deps --pull never -T --entrypoint python sourcelens-api-blue manage.py shell -c '*)
+        test "$APP_VERSION" = v-old
+        test "$TEST_FAILURE" != runtime-rollback-blocked && test "$TEST_FAILURE" != runtime-check-unavailable
         ;;
     'exec sourcelens-nginx nginx -t')
         test "$(cat "$DEPLOY_PATH/.active_color")" = "$TEST_FROM"
@@ -146,6 +158,15 @@ test ! -e "$TEST_LOCK"
 unset DEPLOY_MIN_AVAILABLE_MIB DEPLOY_MAX_PSI_FULL_AVG10 DEPLOY_MEMINFO_PATH DEPLOY_PSI_PATH
 
 reset_deploy
+export TEST_FAILURE=runtime-upgrade-blocked
+if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/runtime-upgrade.log" 2>&1; then
+    echo "Upgrade unexpectedly started with an incompatible API still running" >&2
+    exit 1
+fi
+grep -q 'Runtime schema upgrade check failed' "$TEST_DIR/runtime-upgrade.log"
+test "$(cat "$DEPLOY_PATH/.active_color")" = blue
+
+reset_deploy
 printf 'other deploy\n' > "$TEST_LOCK"
 export TEST_PERSIST_LOCK=1 TEST_FAILURE=""
 if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/lock-timeout.log" 2>&1; then
@@ -172,24 +193,13 @@ test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-old
 test ! -e "$TEST_LOCK"
 
 export TEST_FROM=green
-export TEST_FAILURE=previous-running
-if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable-blocked.log" 2>&1; then
-    echo "ACP opt-ins were allowed before the previous API retired" >&2
-    exit 1
-fi
-if grep -q 'exec .* configure_acp enable' "$TEST_LOG"; then exit 1; fi
-export TEST_FAILURE=""
-bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" enable-acp > "$TEST_DIR/enable.log"
-grep -q 'exec sourcelens-api-green python manage.py configure_acp enable' "$TEST_LOG"
-test ! -e "$TEST_LOCK"
-
-for failure in acp-blocked acp-check-unavailable; do
+for failure in runtime-rollback-blocked runtime-check-unavailable; do
     export TEST_FAILURE="$failure"
     if bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback > "$TEST_DIR/$failure.log" 2>&1; then
         echo "Rollback unexpectedly succeeded during $failure" >&2
         exit 1
     fi
-    grep -q 'ACP rollback check failed' "$TEST_DIR/$failure.log"
+    grep -q 'Runtime schema rollback check failed' "$TEST_DIR/$failure.log"
     if grep -q '^v-old compose --profile blue up' "$TEST_LOG"; then exit 1; fi
     grep -q 'default sourcelens-ui-green:' "$upstream"
     test "$(cat "$DEPLOY_PATH/.active_color")" = green
@@ -230,7 +240,7 @@ sed 's/sourcelens-api-blue/sourcelens-api-green/; s/sourcelens-ui-blue/sourcelen
     "$SCRIPT_DIR/../docker/nginx/upstream.conf.default" > "$upstream"
 export TEST_FAILURE=""
 bash "$DEPLOY_PATH/scripts/sourcelensctl.sh" rollback-full > "$TEST_DIR/rollback.log"
-grep -q '^v-new compose --profile green run .*sourcelens-api-green manage.py shell -c' "$TEST_LOG"
+grep -q '^v-old compose --profile blue run .*sourcelens-api-blue manage.py shell -c' "$TEST_LOG"
 grep -q '^v-old compose --profile blue up -d --pull never sourcelens-api-blue sourcelens-ui-blue$' "$TEST_LOG"
 grep -q '^v-old compose up -d --force-recreate --no-deps --pull never backend-worker backend-scheduler$' "$TEST_LOG"
 test "$(cat "$DEPLOY_PATH/.active_color")" = blue
@@ -238,3 +248,26 @@ test "$(cat "$DEPLOY_PATH/.rollback_version")" = v-new
 cmp "$upstream" "$SCRIPT_DIR/../docker/nginx/upstream.conf.default"
 test ! -e "$TEST_LOCK"
 echo "Deploy lock, health gate, validation, reload failure, and versioned rollback passed"
+
+export TEST_FIRST_INSTALL=true
+reset_deploy
+rm "$DEPLOY_PATH/.active_color" "$DEPLOY_PATH/.rollback_version"
+export TEST_FAILURE=slow-beat
+env -u GRACE_HEALTH_RETRIES bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/first-install.log"
+grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health$' "$TEST_LOG"
+grep -q 'exec sourcelens-api-blue curl -fs http://127.0.0.1:8000/health/celery$' "$TEST_LOG"
+grep -q 'compose up -d nginx$' "$TEST_LOG"
+test "$(cat "$DEPLOY_PATH/.active_color")" = blue
+test ! -e "$DEPLOY_PATH/.rollback_version"
+
+reset_deploy
+rm "$DEPLOY_PATH/.active_color" "$DEPLOY_PATH/.rollback_version"
+export TEST_FAILURE=first-install-celery
+if bash "$DEPLOY_PATH/scripts/install.sh" --local candidate > "$TEST_DIR/first-install-celery.log" 2>&1; then
+    echo "First install unexpectedly succeeded without healthy Celery" >&2
+    exit 1
+fi
+grep -q 'Celery never became healthy' "$TEST_DIR/first-install-celery.log"
+if grep -q 'compose up -d nginx$' "$TEST_LOG"; then exit 1; fi
+test ! -e "$TEST_LOCK"
+echo "First install starts Celery after API readiness and gates nginx on Celery health"

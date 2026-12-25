@@ -35,6 +35,8 @@ from lens.models import (
     TenantNodeSelection,
 )
 from lens.node_access import nodes_available_to_tenant
+from lens.runtime_capabilities import runtime_requirement
+from lens.tests.runtime_fixtures import runtime_node
 from lens.services import (
     LensNodeDispatchError,
     assistant_supports_document_attachments,
@@ -135,13 +137,13 @@ class TenantNodeExecutionTests(TestCase):
     def setUp(self):
         self.tenant = Tenant.objects.create(name="Execution", slug="execution-node-policy")
         self.user = get_user_model().objects.create_user(username="node-policy-user")
-        self.first = LensNode.objects.create(
+        self.first = runtime_node(
             name="First",
             status="online",
             enrollment_status="approved",
             tasks=[{"name": "knowledge_qa"}],
         )
-        self.second = LensNode.objects.create(
+        self.second = runtime_node(
             name="Second",
             status="online",
             enrollment_status="approved",
@@ -155,17 +157,18 @@ class TenantNodeExecutionTests(TestCase):
         self.policy.nodes.add(self.second)
 
     def test_unbound_and_bound_selection_respect_the_work_tenant(self):
+        requirement = runtime_requirement("knowledge_qa", runtime_id="deep-agents", profile="interactive")
         self.assertEqual(
-            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk),
+            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk, agent_runtime=requirement),
             self.second,
         )
         self.assistant.lensnode = self.first
         self.assistant.save(update_fields=["lensnode"])
         with self.assertRaisesMessage(LensNodeDispatchError, "LENSNODE_UNAVAILABLE"):
-            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk)
+            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk, agent_runtime=requirement)
 
     def test_document_capability_uses_the_work_tenant(self):
-        self.first.labels = {"run_document_attachments": True}
+        self.first.labels["run_document_attachments"] = True
         self.first.save(update_fields=["labels"])
         self.assertFalse(assistant_supports_document_attachments(self.assistant, tenant_id=self.tenant.pk))
         self.policy.nodes.add(self.first)
@@ -408,8 +411,9 @@ class TenantNodeExecutionTests(TestCase):
         response = client.put(url, {"version": 0, "node_ids": [str(self.first.uuid)]}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["version"], 1)
+        requirement = runtime_requirement("knowledge_qa", runtime_id="deep-agents", profile="interactive")
         self.assertEqual(
-            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk),
+            select_execution_lensnode(self.assistant, tenant_id=self.tenant.pk, agent_runtime=requirement),
             self.first,
         )
         self.assertEqual(

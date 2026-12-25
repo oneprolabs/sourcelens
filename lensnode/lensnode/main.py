@@ -17,8 +17,7 @@ from urllib.parse import urlencode
 import httpx
 from websockets.asyncio.client import connect
 
-from .acp_runtime import acp_runtime_available
-from .agent_runtime.testplanit_automation import testplanit_automation_available
+from .plugins.runtime.codex.subscription import SUBSCRIPTION_LABEL, dedicated_subscription_node, probe_subscription
 from .checkpoint import (
     checkpoint_enabled,
     checkpoint_ttl_hours,
@@ -63,6 +62,7 @@ from .plugin_runtime import (
     fetch_plugin_snapshot,
     retrieve_plugin_material,
 )
+from .runtime_registry import describe_runtimes
 from .runtime_resources import (
     cleanup_run_runtime_resources,
     cleanup_stale_runtime_resources,
@@ -854,6 +854,12 @@ class LensNodeClient:
             return
 
         message_type = message.get("type")
+        if dedicated_subscription_node(self.config) and message_type not in {
+            "run_start_v2", "run_cancel", "session_cleanup", "health_probe", "run_done_ack",
+            "run_stopped_ack", "run_dispatch_stopped_ack", "run_trace_events_ack",
+            "connected", "hello_ack", "heartbeat_ack", "error",
+        }:
+            return
         if message_type == "run_start":
             if not self._requires_protected_run_start():
                 await self._start_command(message)
@@ -2752,7 +2758,9 @@ class LensNodeClient:
         spurious reconcile pass server-side.
         """
 
-        dirs = available_dirs(self.config.workspace_path)
+        personal = dedicated_subscription_node(self.config)
+        tasks = [task for task in TASKS if task["name"] == "general_chat"] if personal else TASKS
+        dirs = [] if personal else available_dirs(self.config.workspace_path)
         LOGGER.info(
             task_log(
                 ("Starting to report LensNode capabilities " f"{self.config.name}."),
@@ -2765,9 +2773,9 @@ class LensNodeClient:
         )
         active_runs = self._reported_active_runs()
         active_datasource_operations = self._reported_active_datasource_operations()
-        checkpoint_resume_ready = self._checkpoint_resume_available()
+        checkpoint_resume_ready = not personal and self._checkpoint_resume_available()
         workspace_id = self._workspace_identity()
-        acp_available = acp_runtime_available(self.config)
+        subscription_status = await probe_subscription(self.config) if personal else None
         await self.websocket.send(
             json.dumps(
                 {
@@ -2779,7 +2787,7 @@ class LensNodeClient:
                     "workspace_path": self.config.workspace_path,
                     **({"workspace_id": workspace_id} if workspace_id else {}),
                     "available_dirs": dirs,
-                    "tasks": TASKS,
+                    "tasks": tasks,
                     "active_runs": active_runs,
                     "active_datasource_operations": active_datasource_operations,
                     "metrics": self._resource_metrics(),
@@ -2796,17 +2804,15 @@ class LensNodeClient:
                             ),
                         ),
                         "run_document_attachments": True,
-                        "acp_code_qa_v1": acp_available,
-                        "acp_general_chat_v1": acp_available,
-                        "acp_automation_v1": acp_available,
-                        "session_datasource_download_v1": True,
+                        "agent_runtimes": describe_runtimes(self.config),
+                        **({SUBSCRIPTION_LABEL: subscription_status} if personal else {}),
+                        "session_datasource_download_v1": not personal,
                         "health_probe_v1": True,
                         "run_checkpoint_resume": checkpoint_resume_ready,
                         "run_admission_checkpoint_v1": True,
                         "run_checkpoint_ttl_hours": checkpoint_ttl_hours(),
                         "tenant_storage_v1": True,
-                        "chatgpt_read_only_v1": True,
-                        "testplanit_automation_v1": testplanit_automation_available(),
+                        "chatgpt_read_only_v1": not personal,
                     },
                 },
                 ensure_ascii=False,

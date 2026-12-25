@@ -95,6 +95,40 @@ export async function updateAssistantRuntime(uuid, payload) {
   )
 }
 
+export async function listAssistantRuntimeConnections() {
+  return unwrapResponse(await api.get('/lens/assistants/runtime-connections/'))
+}
+
+const runtimeConnectionsPath = '/lens/admin/runtime-connections/'
+
+export async function listRuntimeConnections() {
+  return collectPaginatedResults(async (page) =>
+    unwrapResponse(await api.get(runtimeConnectionsPath, {
+      params: { include_builtin: true, page_size: 100, page }
+    }))
+  )
+}
+
+export async function listRuntimeCatalog() {
+  return unwrapList(unwrapResponse(await api.get(`${runtimeConnectionsPath}catalog/`)))
+}
+
+export async function listRuntimeConnectionTargets(runtimeId, modelSource = 'platform_managed') {
+  return unwrapResponse(await api.get(`${runtimeConnectionsPath}targets/`, {
+    params: { runtime_id: runtimeId, model_source: modelSource }
+  }))
+}
+
+export async function listRuntimeConnectionModels() {
+  return unwrapList(unwrapResponse(await api.get(`${runtimeConnectionsPath}models/`)))
+}
+
+export async function saveRuntimeConnection(uuid, payload) {
+  return unwrapResponse(await (uuid
+    ? api.patch(`${runtimeConnectionsPath}${uuid}/`, payload)
+    : api.post(runtimeConnectionsPath, payload)))
+}
+
 export async function replaceAssistantModels(payload) {
   const response = await api.post('/lens/assistants/replace-model/', payload)
   return unwrapResponse(response)

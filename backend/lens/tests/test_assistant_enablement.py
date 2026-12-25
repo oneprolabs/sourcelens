@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from accounts.models import AuditLog, Tenant, TenantMembership
 from lens.assistant_lifecycle import AssistantNotRunnableError, create_assistant_session, smart_collaboration_assistants
 from lens.models import Assistant, AssistantSkill, LensNode, LLMConfigScope, Session, SharedQA, Skill
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class AssistantEnablementTests(TestCase):
@@ -22,7 +23,7 @@ class AssistantEnablementTests(TestCase):
         self.client.force_authenticate(self.user)
         self.model = LLMConfig.objects.create(scope=LLMConfig.Scope.GLOBAL, provider="openai", config={"model": "chat"})
         LLMConfigScope.objects.create(config=self.model, tenant=self.tenant)
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Enable node", status="online", enrollment_status="approved", tasks=[{"name": "general_chat"}]
         )
         self.assistant = Assistant.objects.create(

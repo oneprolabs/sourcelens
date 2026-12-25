@@ -19,7 +19,9 @@ from lens.evaluation.engine.runner import evaluation_candidate_nodes
 from lens.lensnode_auth import issue_lensnode_token, token_matches
 from lens.models import Assistant, DataSource, GlobalSetting, LensNode, TenantNodePolicy
 from lens.node_access import nodes_available_to_tenant
+from lens.runtime_capabilities import runtime_requirement
 from lens.services import LensNodeDispatchError, select_execution_lensnode
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class PrivateNodeEnrollmentTests(TestCase):
@@ -84,7 +86,7 @@ class PrivateNodeEnrollmentTests(TestCase):
         self.assertEqual(self.client.get("/api/lens/admin/lensnodes/available/").data[0]["uuid"], node.uuid)
 
     def test_dispatch_uses_private_node_only_for_its_owner(self):
-        node = LensNode.objects.create(
+        node = runtime_node(
             name="Private",
             owner_tenant=self.tenant,
             status="online",
@@ -94,18 +96,19 @@ class PrivateNodeEnrollmentTests(TestCase):
         assistant = Assistant.objects.create(
             name="Assistant", slug="private-assistant", lensnode=node, selected_task="knowledge_qa"
         )
-        self.assertEqual(select_execution_lensnode(assistant, tenant_id=self.tenant.pk), node)
+        requirement = runtime_requirement("knowledge_qa", runtime_id=assistant.runtime_id, profile="interactive")
+        self.assertEqual(select_execution_lensnode(assistant, tenant_id=self.tenant.pk, agent_runtime=requirement), node)
         self.assertEqual(evaluation_candidate_nodes(assistant, tenant_id=self.tenant.pk), [node])
         self.assertEqual(evaluation_candidate_nodes(assistant, tenant_id=self.other.pk), [])
         assistant.lensnode = None
-        self.assertEqual(select_execution_lensnode(assistant, tenant_id=self.tenant.pk), node)
+        self.assertEqual(select_execution_lensnode(assistant, tenant_id=self.tenant.pk, agent_runtime=requirement), node)
         datasource = DataSource.objects.create(name="Private data", tenant=self.tenant)
         validate_datasource_lensnode(node, datasource=datasource)
         self.assertEqual(resolve_datasource_lensnode(datasource), node)
         with self.assertRaisesMessage(LensNodeDispatchError, "LENSNODE_UNAVAILABLE"):
-            select_execution_lensnode(assistant, tenant_id=self.other.pk)
+            select_execution_lensnode(assistant, tenant_id=self.other.pk, agent_runtime=requirement)
         with self.assertRaisesMessage(LensNodeDispatchError, "LENSNODE_UNAVAILABLE"):
-            select_execution_lensnode(assistant, tenant_id=None)
+            select_execution_lensnode(assistant, tenant_id=None, agent_runtime=requirement)
 
     def test_roles_and_delegation(self):
         self.assertEqual(self.client.post(self.url, {"name": " "}, format="json").status_code, 400)

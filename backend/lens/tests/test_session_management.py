@@ -29,6 +29,7 @@ from lens.models import (
 )
 from lens.services import create_execution_run
 from lens.tasks import session_workspace_cleanup_task
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class SessionManagementTests(TestCase):
@@ -43,7 +44,7 @@ class SessionManagementTests(TestCase):
             username="other-session-owner",
             password="pass12345",
         )
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Session management node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

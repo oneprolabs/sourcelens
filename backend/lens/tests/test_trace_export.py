@@ -22,6 +22,7 @@ from lens.trace_export import (
     build_ingestion_batch,
     export_run_trace,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -29,7 +30,7 @@ User = get_user_model()
 class LangfuseTraceExportTests(TestCase):
     def setUp(self):
         user = User.objects.create_user(username="trace-user")
-        lensnode = LensNode.objects.create(
+        lensnode = runtime_node(
             name="Trace Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

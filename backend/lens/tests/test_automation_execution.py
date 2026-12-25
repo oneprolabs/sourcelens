@@ -55,6 +55,8 @@ from lens.models import (
     SessionCleanupOperation,
     Skill,
 )
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY
+from lens.runtime_catalog import CODEX_CONNECTION, TESTPLANIT
 from lens.services import (
     LensNodeDispatchError,
     create_execution_run,
@@ -63,6 +65,7 @@ from lens.services import (
     validate_execution_authority,
     validate_run_dispatch,
 )
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.tasks import automation_tick
 from rest_framework.test import APIClient
 
@@ -106,7 +109,10 @@ class AutomationExecutionTests(TransactionTestCase):
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
             tasks=[{"name": "general_chat"}],
             auth_token_hash=hash_lensnode_token("slv2.test-only"),
-            labels={"chatgpt_read_only_v1": True, "tenant_storage_v1": True},
+            labels={
+                "chatgpt_read_only_v1": True, "tenant_storage_v1": True,
+                **runtime_labels("test-r1", runtime_id="deep-agents", profile="interactive"),
+            },
         )
         self.assistant = Assistant.objects.create(
             tenant=self.tenant,
@@ -446,12 +452,17 @@ class AutomationExecutionTests(TransactionTestCase):
 
     def enable_acp(self, *, report_node=True, profile=ACP_REPORT):
         node = self.assistant.lensnode
-        node.labels.update(acp_general_chat_v1=True, acp_automation_v1=report_node)
+        runtime_profile = "automation" if profile == ACP_REPORT else "interactive"
+        node.labels[CAPABILITY_LABEL].extend(runtime_labels(
+            "test-r1", profile=runtime_profile,
+        )[CAPABILITY_LABEL])
+        if profile == ACP_REPORT and not report_node:
+            node.labels["chatgpt_read_only_v1"] = False
         node.save(update_fields=["labels"])
         self.assistant.visibility = Assistant.Visibility.PRIVATE
-        self.assistant.use_acp = True
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
         self.assistant.settings = {"execution_profile": profile}
-        self.assistant.save(update_fields=["visibility", "use_acp", "settings"])
+        self.assistant.save(update_fields=["visibility", "runtime_connection", "settings"])
 
     def issue_api_key(self, assistants):
         """Issue a real bearer credential scoped to the listed Assistants."""
@@ -475,7 +486,10 @@ class AutomationExecutionTests(TransactionTestCase):
         """Check the start payload for chat, API, scheduled, trial and delegated runs."""
 
         node = self.assistant.lensnode
-        node.labels = {"tenant_storage_v1": True}
+        node.labels = {
+            "tenant_storage_v1": True,
+            **runtime_labels("test-r1", runtime_id="deep-agents", profile="interactive"),
+        }
         node.save(update_fields=["labels"])
         self.task.name = "测试质量日报"
         self.task.save(update_fields=["name"])
@@ -533,7 +547,7 @@ class AutomationExecutionTests(TransactionTestCase):
 
         fields = (
             "task", "loaded_skills", "loaded_mcps", "loaded_plugins", "agent_rounds", "tool_budget",
-            "token_budget", "max_agent_turns", "agent_model_ref", "use_acp", "chatgpt_read_only_v1",
+            "token_budget", "max_agent_turns", "agent_model_ref", SNAPSHOT_KEY, "chatgpt_read_only_v1",
             "automation_deliverables_v1",
         )
         commands = []
@@ -553,6 +567,7 @@ class AutomationExecutionTests(TransactionTestCase):
         commands.append(publish.call_args.args[2]["payload"])
         expected = {key: commands[0].get(key) for key in fields}
         for command in commands:
+            self.assertNotIn("use_acp", command)
             self.assertEqual({key: command.get(key) for key in fields}, expected)
         self.assertEqual(commands[0]["loaded_skills"][0]["environment"], {"SKILL_TOKEN": "fixture-skill-token"})
         self.assertEqual(len(commands[0]["loaded_mcps"]), 1)
@@ -627,7 +642,8 @@ class AutomationExecutionTests(TransactionTestCase):
         with patch("lens.services._publish_lensnode_message") as publish:
             execute_answer_run(occurrence.run)
         command = publish.call_args.args[2]["payload"]
-        self.assertTrue(command["use_acp"])
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], "codex")
+        self.assertNotIn("use_acp", command)
         self.assertNotIn("chatgpt_read_only_v1", command)
         self.assertNotIn("automation_deliverables_v1", command)
 
@@ -635,7 +651,9 @@ class AutomationExecutionTests(TransactionTestCase):
         """Bind the reviewed package to an encrypted environment for the scheduled task."""
 
         node = self.assistant.lensnode
-        node.labels["testplanit_automation_v1"] = True
+        node.labels[CAPABILITY_LABEL].extend(runtime_labels(
+            "test-r1", runtime_id=TESTPLANIT, profile="automation",
+        )[CAPABILITY_LABEL])
         node.save(update_fields=["labels"])
         self.assistant.settings = {"execution_profile": TESTPLANIT_REPORT}
         self.assistant.save(update_fields=["settings"])
@@ -664,7 +682,7 @@ class AutomationExecutionTests(TransactionTestCase):
         event = publish.call_args.args[2]
         self.assertEqual(event["type"], "lensnode.run_start_v2")
         command = event["payload"]
-        self.assertTrue(command["testplanit_automation_v1"])
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], TESTPLANIT)
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertEqual(command["loaded_plugins"], [])
         self.assertEqual(command["loaded_mcps"], [])
@@ -897,6 +915,37 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertIsNone(occurrence.run_id)
         self.assertEqual(occurrence.reason, "REPORT_NODE_UNAVAILABLE")
 
+    def test_automation_dispatch_retains_bound_mcp(self):
+        mcp = MCPServer.objects.create(
+            tenant=self.tenant,
+            name="QA MCP",
+            transport=MCPServer.Transport.URL,
+            endpoint="https://mcp.example.test/rpc",
+        )
+        AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        validate_automation_run(occurrence.run)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        payload = publish.call_args.args[2]["payload"]
+        self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "QA MCP")
+        self.assertNotIn("chatgpt_read_only_v1", payload)
+        self.finish(occurrence)
+
+        self.enable_acp(profile="standard")
+        self.task.refresh_from_db()
+        with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
+            acp_occurrence = dispatch_task(self.task.pk, self.now + timedelta(days=1))
+        self.assertIsNotNone(acp_occurrence.run_id, acp_occurrence.reason)
+        validate_automation_run(acp_occurrence.run)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(acp_occurrence.run)
+        payload = publish.call_args.args[2]["payload"]
+        self.assertEqual(payload[SNAPSHOT_KEY]["runtime_id"], "codex")
+        self.assertEqual(payload["loaded_mcps"][0]["mcp_name"], "QA MCP")
+        self.assertNotIn("chatgpt_read_only_v1", payload)
+
     def test_acp_automation_dispatches_tenant_tools_and_publishes_html(self):
         self.enable_acp()
         connection = Connection.objects.create(
@@ -922,7 +971,7 @@ class AutomationExecutionTests(TransactionTestCase):
         event = publish.call_args.args[2]
         self.assertEqual(event["type"], "lensnode.run_start_v2")
         command = event["payload"]
-        self.assertTrue(command["use_acp"])
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], "codex")
         self.assertTrue(command["chatgpt_read_only_v1"])
         self.assertTrue(command["automation_deliverables_v1"])
         self.assertNotIn("automation_task_name", command)
@@ -968,6 +1017,65 @@ class AutomationExecutionTests(TransactionTestCase):
         self.finish(occurrence, files=[artifact])
         self.assertEqual(occurrence.status, AutomationExecution.Status.COMPLETED)
         self.assertEqual(AutomationReport.objects.get(execution=occurrence).files.get(), artifact)
+
+    def test_non_acp_automation_uses_the_same_filtered_resources_and_tool_snapshots(self):
+        connection = Connection.objects.create(
+            tenant=self.tenant, name="Engineering repository", plugin_key="github",
+            endpoint="https://github.com", allowed_scope={"repositories": ["owner/project"]},
+        )
+        AssistantPluginBinding.objects.create(assistant=self.assistant, connection=connection)
+        foreign = Connection.objects.create(
+            tenant=self.other, name="Unrelated repository", plugin_key="github",
+            endpoint="https://github.com", allowed_scope={"repositories": ["foreign/project"]},
+        )
+        AssistantPluginBinding.objects.create(assistant=self.assistant, connection=foreign)
+        env = EnvironmentVariableSet(tenant=self.tenant, name="Reporting secret")
+        env.set_values({"REPORT_SECRET": "secret-value"})
+        env.save()
+        skill = Skill.objects.create(
+            tenant=self.tenant, name="Reporting style",
+            definition={
+                "environment": [{"name": "REPORT_SECRET"}],
+                "api": {"method": "POST"},
+                "transforms": {"transform": "value"},
+                "instructions": "Summarize findings.",
+            },
+        )
+        AssistantSkill.objects.create(assistant=self.assistant, skill=skill, environment_variable_set=env)
+        occurrence = self.fire()
+        self.assertIsNotNone(occurrence.run_id, occurrence.reason)
+        with patch("lens.services._publish_lensnode_message") as publish:
+            execute_answer_run(occurrence.run)
+        event = publish.call_args.args[2]
+        self.assertEqual(event["type"], "lensnode.run_start_v2")
+        command = event["payload"]
+        self.assertEqual(command[SNAPSHOT_KEY]["runtime_id"], "deep-agents")
+        self.assertNotIn("chatgpt_read_only_v1", command)
+        self.assertNotIn("automation_deliverables_v1", command)
+        self.assertEqual(command["loaded_mcps"], [])
+        self.assertEqual([plugin["connection_uuid"] for plugin in command["loaded_plugins"]], [str(connection.uuid)])
+        self.assertTrue(all(tool["side_effect"] == "none" for tool in command["loaded_plugins"][0]["tools"]))
+        report_skill = next(item for item in command["loaded_skills"] if item.get("skill_uuid") == str(skill.uuid))
+        self.assertEqual(report_skill["environment"], {"REPORT_SECRET": "secret-value"})
+        self.assertEqual(report_skill["environment_variable_set_uuid"], str(env.uuid))
+        self.assertIn("environment", report_skill["definition"])
+        self.assertEqual(report_skill["definition"]["instructions"], "Summarize findings.")
+        self.assertNotIn("secret-value", str(occurrence.run.execution.loaded_skills))
+
+        node_client = APIClient()
+        node_client.credentials(HTTP_AUTHORIZATION="Bearer slv2.test-only")
+        url = "/api/lens/plugin-runtime/"
+        payload = {
+            "run_uuid": str(occurrence.run.uuid), "connection_uuid": str(connection.uuid),
+            "tool_key": "github_read_file", "call_id": "automation-read", "arguments": {
+                "repository": "owner/project", "path": "README.md",
+            },
+        }
+        for denied in ({"connection_uuid": str(foreign.uuid)}, {"tool_key": "github_write_file"}):
+            result = node_client.post(f"{url}tool-snapshots/", {**payload, **denied}, format="json")
+            self.assertEqual(result.status_code, 403, result.data)
+        result = node_client.post(f"{url}tool-snapshots/", payload, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
 
     def test_staged_empty_and_unconfirmed_files_do_not_publish_a_report(self):
         occurrence = self.fire()
@@ -1095,7 +1203,10 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(Run.objects.count(), 1)
 
     def test_current_datasource_binding_and_scope_rechecked(self):
-        source = DataSource.objects.create(tenant=self.tenant, name="Fixture", source_type=DataSource.SourceType.UPLOAD)
+        source = DataSource.objects.create(
+            tenant=self.tenant, name="Fixture", source_type=DataSource.SourceType.UPLOAD,
+            lensnode=self.assistant.lensnode,
+        )
         binding = AssistantDataSourceBinding.objects.create(
             assistant=self.assistant,
             datasource=source,
@@ -1241,13 +1352,18 @@ class AutomationExecutionTests(TransactionTestCase):
         self.assertEqual(later_calendar.data["reports"], [])
 
     def test_testplanit_calendar_only_serves_html_with_or_without_legacy_manifest(self):
-        for include_manifest in (False, True):
-            with self.subTest(include_manifest=include_manifest):
-                when = self.now + timedelta(days=int(include_manifest))
+        cases = [(False, False), (False, True), (True, True)]
+        for day, (legacy_snapshot, include_manifest) in enumerate(cases):
+            with self.subTest(legacy_snapshot=legacy_snapshot, include_manifest=include_manifest):
+                when = self.now + timedelta(days=day)
                 with patch("lens.protected_run_delivery.publish_protected_run_enqueue"):
                     occurrence = dispatch_task(self.task.pk, when)
                 execution = occurrence.run.execution
-                execution.runtime_snapshot["testplanit_automation_v1"] = True
+                if legacy_snapshot:
+                    execution.runtime_snapshot.pop(SNAPSHOT_KEY)
+                    execution.runtime_snapshot["testplanit_automation_v1"] = True
+                else:
+                    execution.runtime_snapshot[SNAPSHOT_KEY]["runtime_id"] = TESTPLANIT
                 execution.save(update_fields=["runtime_snapshot"])
                 dashboard = self.upload(occurrence, "00-testplanit-dashboard.html", b"<p>Dashboard</p>")
                 project = self.upload(occurrence, "project.html", b"<p>Project</p>")

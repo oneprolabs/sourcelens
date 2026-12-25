@@ -69,6 +69,8 @@ POST_SWITCH_OBSERVE_SECONDS="${POST_SWITCH_OBSERVE_SECONDS:-30}"
 # GRACE_HEALTH_RETRIES/GRACE_HEALTH_INTERVAL are declared in
 # scripts/lib/deploy-common.sh, sourced below once bootstrap_runtime_state
 # guarantees it's present.
+# On an empty database, Beat can take 180s to persist its first dispatch.
+first_install_celery_retries="${GRACE_HEALTH_RETRIES:-70}"
 
 log() { echo -e "\033[1;36m[install]\033[0m $*"; }
 die() { echo -e "\033[1;31m[install] ERROR:\033[0m $*" >&2; exit 1; }
@@ -334,9 +336,16 @@ sync_images "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
 
 # --- Bring up the deploy color (its startup runs migrate/collectstatic) --
 if [ "$FIRST_INSTALL" != "true" ]; then
-    log "Reminder: migrations in this release must be expand/contract-safe —"
-    log "the outgoing color keeps serving traffic against the post-migration schema"
-    log "for a short window until it's retired below."
+    # The runtime identity migration removes a field the outgoing API needs.
+    if ! docker compose --profile "$DEPLOY_COLOR" run --rm --no-deps --pull never -T \
+        --entrypoint python "sourcelens-api-${DEPLOY_COLOR}" manage.py shell -c '
+from django.db import connection
+from django.db.migrations.loader import MigrationLoader
+if ("lens", "0078_runtime_connections") not in MigrationLoader(connection).applied_migrations:
+    raise SystemExit("Stop the previous stack before applying the runtime identity migration.")
+'; then
+        die "Runtime schema upgrade check failed; no traffic was switched."
+    fi
 fi
 check_memory_gate before-new-slot
 log "Starting sourcelens-api-${DEPLOY_COLOR} / sourcelens-ui-${DEPLOY_COLOR}..."
@@ -344,8 +353,13 @@ docker compose --profile "$DEPLOY_COLOR" up -d \
     "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
 
 # --- Health-gate before touching any traffic ---------------------------
+api_health_endpoint="/health/celery"
+if [ "$FIRST_INSTALL" = "true" ]; then
+    # Fresh installs and stopped-stack cutovers have no running Celery services yet.
+    api_health_endpoint="/health"
+fi
 log "Waiting for sourcelens-api-${DEPLOY_COLOR} to report healthy..."
-if ! wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}"; then
+if ! wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}" "$api_health_endpoint"; then
     log "Health check timed out"
     docker compose --profile "$DEPLOY_COLOR" stop \
         "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
@@ -366,6 +380,15 @@ check_memory_gate before-runtime-roll
 log "Rolling backend-worker / backend-scheduler / lensnode to ${IMAGE_TAG}..."
 sync_images backend-worker backend-scheduler lensnode
 docker compose up -d backend-worker backend-scheduler lensnode
+
+if [ "$FIRST_INSTALL" = "true" ]; then
+    log "Waiting for Celery workers and scheduler to report healthy..."
+    if ! GRACE_HEALTH_RETRIES="$first_install_celery_retries" wait_for_healthy "sourcelens-api-${DEPLOY_COLOR}"; then
+        docker compose --profile "$DEPLOY_COLOR" stop \
+            "sourcelens-api-${DEPLOY_COLOR}" "sourcelens-ui-${DEPLOY_COLOR}"
+        die "Celery never became healthy; first install aborted before nginx startup."
+    fi
+fi
 check_memory_gate before-traffic-switch
 
 # Always ensure nginx is actually running before doing anything that touches it.

@@ -18,6 +18,7 @@ from lens.models import (
 )
 from lens.services import _finalize_delegated_children, create_execution_run
 from lens.tasks import _reap_terminal_delegated_sessions, run_retention_task
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -25,7 +26,7 @@ User = get_user_model()
 class RunRetentionTaskTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="retention-user")
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Retention Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

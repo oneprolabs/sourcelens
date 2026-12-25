@@ -28,6 +28,8 @@ from lens.models import (
     RunTraceEvent,
     Session,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.tests.runtime_fixtures import runtime_contract, runtime_node
 from lens.services import (
     acknowledge_run_admitted,
     append_lensnode_output,
@@ -43,7 +45,7 @@ from lens.services import (
 
 class RunDispatchEvidenceTests(TransactionTestCase):
     def setUp(self):
-        self.node = LensNode.objects.create(name="Evidence node")
+        self.node = runtime_node(name="Evidence node")
         self.other_node = LensNode.objects.create(name="Other node")
         self.user = get_user_model().objects.create_user(username="evidence-user")
         self.assistant = Assistant.objects.create(
@@ -66,6 +68,7 @@ class RunDispatchEvidenceTests(TransactionTestCase):
             task="general_chat",
             dispatch_id=self.dispatch_id,
             status=RunExecution.Status.DISPATCHED,
+            runtime_snapshot={SNAPSHOT_KEY: runtime_contract(self.run)},
         )
         self.attempt = RunDispatchAttempt.objects.create(
             run=self.run,

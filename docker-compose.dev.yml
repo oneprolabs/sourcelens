@@ -226,7 +226,7 @@ services:
     environment:
       LENSNODE_NAME: ${LENSNODE_NAME:-local-dev-lensnode}
       LENSNODE_TOKEN: ${LENSNODE_TOKEN:-dev-lensnode-token}
-      LENSNODE_AGENT_VERSION: ${APP_VERSION:-dev}
+      LENSNODE_AGENT_VERSION: ${APP_VERSION:-local-dev}
       LENSNODE_SERVER_URL: http://backend-api:8000
       # Ignore legacy per-endpoint URLs from env_file; derive from the service topology.
       LENSNODE_CONTROL_WS_URL: ""

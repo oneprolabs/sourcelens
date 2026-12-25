@@ -14,7 +14,7 @@
         <BaseButton
           v-if="!showArchived"
           :disabled="readonly"
-          @click="startCreate"
+          @click="startCreate()"
         >
           <Plus :size="14" aria-hidden="true" />{{
             t('lensAdmin.pages.assistants.action')
@@ -40,7 +40,7 @@
         </span>
         <h2>{{ t('lensAdmin.pages.assistants.emptyDirectory') }}</h2>
         <p>{{ t('lensAdmin.pages.assistants.emptyDirectoryHint') }}</p>
-        <BaseButton :disabled="readonly" @click="startCreate">
+        <BaseButton :disabled="readonly" @click="startCreate()">
           <Plus :size="14" aria-hidden="true" />{{
             t('lensAdmin.pages.assistants.action')
           }}
@@ -655,6 +655,9 @@
       :environment-variable-sets="environmentVariableSets"
       :mcps="mcps"
       :plugin-connections="pluginConnections"
+      :runtime-connections="runtimeConnections"
+      :runtime-connections-error="runtimeConnectionsError"
+      @retry-runtime-connections="loadFormResources"
       :plugin-manifests="pluginManifests"
       :plugin-icon-urls="pluginIconUrls"
       :llm-config-options="llmConfigOptions"
@@ -737,6 +740,7 @@ import {
   watch
 } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 
 import apiClient from '@/api/index'
 import { llmAdminApi } from '@/admin/api/llmAdmin'
@@ -752,6 +756,7 @@ import {
   getPluginIcon,
   getPluginManifest,
   listAssistants,
+  listAssistantRuntimeConnections,
   listDataSources,
   listDataSourceItems,
   listConnections,
@@ -809,6 +814,8 @@ const emit = defineEmits(['saved', 'close'])
 
 const { t, locale } = useI18n()
 const { showSuccess, showError } = useToast()
+const route = useRoute()
+const router = useRouter()
 
 const userStore = useUserStore()
 const showNodeDetails = computed(() => isPlatformAdmin(userStore.userInfo))
@@ -887,6 +894,9 @@ const skills = ref([])
 const environmentVariableSets = ref([])
 const mcps = ref([])
 const pluginConnections = ref([])
+const runtimeConnections = ref([])
+const runtimeConnectionsError = ref(false)
+const requestedConnectionRef = ref('')
 const pluginManifests = ref({})
 const pluginIconUrls = ref({})
 const globalSettings = ref([])
@@ -948,13 +958,22 @@ function assistantState(row) {
 }
 
 function assistantModelName(row) {
+  if (row.runtime_model_mode === 'instance_managed') {
+    return t('lensAdmin.assistantRuntime.subscriptionSource')
+  }
+  const modelRef = row.agent_model_ref || row.runtime_connection_default_model_ref
   return (
-    row.management_checks?.models?.[row.agent_model_ref] ||
-    (row.agent_model_ref
+    row.management_checks?.models?.[modelRef] ||
+    (modelRef
       ? t('lensAdmin.managementChecks.unavailableModel', {
-          ref: row.agent_model_ref.slice(0, 8)
+          ref: modelRef.slice(0, 8)
         })
-      : '—')
+      : row.runtime_connection_ref &&
+          !row.management_checks?.issues?.some(
+            (issue) => issue.code === 'model_missing'
+          )
+        ? t('lensAdmin.assistantRuntime.defaultModel')
+        : '—')
   )
 }
 
@@ -1092,11 +1111,8 @@ const listModels = computed(() => [
 const listNodes = computed(() => [
   ...new Map(
     assistants.value
-      .filter((row) => row.lensnode)
-      .map((row) => [
-        row.lensnode,
-        { uuid: row.lensnode, name: row.lensnode_name || row.lensnode }
-      ])
+      .filter((row) => assistantNodeRef(row))
+      .map((row) => [assistantNodeRef(row), { uuid: assistantNodeRef(row), name: lensNodeName(row) }])
   ).values()
 ])
 const hasFilters = computed(() =>
@@ -1130,7 +1146,7 @@ const filteredAssistants = computed(() => {
       !modelFilter.value ||
       modelFields.some((field) => row[field] === modelFilter.value)
     const matchesNode =
-      !nodeFilter.value || (row.lensnode || 'automatic') === nodeFilter.value
+      !nodeFilter.value || (assistantNodeRef(row) || 'automatic') === nodeFilter.value
     return (
       matchesQuery &&
       matchesType &&
@@ -1223,17 +1239,22 @@ function goNextPage() {
   currentPage.value += 1
 }
 
+function assistantNodeRef(row) {
+  return row?.runtime_connection_node || row?.lensnode
+}
+
 function lensNodeName(value) {
+  if (value?.runtime_model_mode === 'instance_managed') return t('lensAdmin.assistantRuntime.subscriptionNode')
+  const uuid = typeof value === 'object' ? assistantNodeRef(value) : value
   if (!showNodeDetails.value) {
-    const uuid = typeof value === 'object' ? value?.lensnode : value
     return t(
       uuid
         ? 'lensAdmin.assistantPresentation.assignedEnvironment'
         : 'lensAdmin.assistantPresentation.automaticNode'
     )
   }
-  if (value?.lensnode_name) return value.lensnode_name
-  const uuid = typeof value === 'object' ? value?.lensnode : value
+  const name = value?.runtime_connection_node_name || value?.lensnode_name
+  if (name) return name
   const found = lensnodes.value.find((lensnode) => lensnode.uuid === uuid)
   return (
     found?.name ||
@@ -1410,15 +1431,37 @@ async function loadGlobalSettings() {
   await globalSettingsPromise
 }
 
+function resolveRuntimeConnectionRef(preferred = '') {
+  const rows = runtimeConnections.value
+  if (preferred && rows.some(({ ref }) => ref === preferred)) return preferred
+  return rows.find((item) => item.default)?.ref || ''
+}
+
 async function loadFormResources() {
   if (formResourcesPromise) {
     await formResourcesPromise
     return
   }
   formResourcesLoading.value = true
+  runtimeConnectionsError.value = false
   const catalogs = Promise.all(
     Object.keys(resourceEditors).map((kind) => refreshResourceCatalog(kind))
   )
+  const runtimeCatalog = listAssistantRuntimeConnections()
+    .then((rows) => {
+      runtimeConnections.value = normalizeList(rows)
+      if (mode.value !== 'create') return
+      if (requestedConnectionRef.value) {
+        form.value.runtime_connection_ref = resolveRuntimeConnectionRef(requestedConnectionRef.value)
+        requestedConnectionRef.value = ''
+      } else if (!form.value.runtime_connection_ref) {
+        form.value.runtime_connection_ref = resolveRuntimeConnectionRef()
+      }
+    })
+    .catch(() => {
+      runtimeConnections.value = []
+      runtimeConnectionsError.value = true
+    })
   const setup = formResourcesLoaded
     ? Promise.resolve()
     : Promise.all([
@@ -1463,7 +1506,7 @@ async function loadFormResources() {
           })
         }
       )
-  formResourcesPromise = Promise.allSettled([setup, catalogs])
+  formResourcesPromise = Promise.allSettled([setup, catalogs, runtimeCatalog])
     .then(([result]) => {
       if (result.status === 'rejected') throw result.reason
     })
@@ -1842,6 +1885,10 @@ function defaultForm() {
     slug: '',
     lensnode_uuid: '',
     datasource_bindings: [],
+    runtime_connection_ref: resolveRuntimeConnectionRef(requestedConnectionRef.value),
+    runtime_connection_name: '',
+    runtime_model_mode: 'platform_managed',
+    subscription_model_id: '',
     agent_model_ref: '',
     decision_model_ref: '',
     decision_auto: true,
@@ -1900,6 +1947,10 @@ function formFromRow(row) {
       ? row.datasource_bindings
       : [],
     agent_model_ref: row.agent_model_ref || '',
+    runtime_connection_ref: row.runtime_connection_ref || '',
+    runtime_connection_name: row.runtime_connection_name || '',
+    runtime_model_mode: row.runtime_model_mode || 'platform_managed',
+    subscription_model_id: row.subscription_model_id || '',
     decision_model_ref: row.decision_model_ref || '',
     decision_auto: row.decision_auto !== false,
     decision_gates: structuredClone(row.decision_gates || {}),
@@ -2014,6 +2065,7 @@ async function saveByMode(uuid, payload, createFn, updateFn) {
 }
 
 function buildPayload() {
+  const personal = form.value.runtime_connection_ref && form.value.runtime_model_mode === 'instance_managed'
   const guideContent = (form.value.workspace_guide_overview || '').trim()
   return {
     name: form.value.name,
@@ -2033,16 +2085,18 @@ function buildPayload() {
       : {}),
     datasource_bindings:
       form.value.mode === 'smart' ? [] : form.value.datasource_bindings || [],
-    agent_model_ref: form.value.agent_model_ref || null,
-    decision_model_ref: form.value.decision_model_ref || null,
+    ...(!personal && { agent_model_ref: form.value.agent_model_ref || null }),
+    ...(form.value.runtime_connection_ref && { runtime_connection_ref: form.value.runtime_connection_ref }),
+    ...(personal && { subscription_model_id: form.value.subscription_model_id || '' }),
+    ...(!personal && { decision_model_ref: form.value.decision_model_ref || null }),
     decision_auto: form.value.decision_auto !== false,
     decision_gates: form.value.decision_gates || {},
     decision_analyses: form.value.decision_analyses || {},
     ...(mode.value === 'edit'
       ? { max_concurrency: Number(form.value.max_concurrency) || 5 }
       : {}),
-    multimodal_model_ref: form.value.multimodal_model_ref || null,
-    settings: buildAssistantSettings(),
+    ...(!personal && { multimodal_model_ref: form.value.multimodal_model_ref || null }),
+    settings: buildAssistantSettings(personal),
     workspace_guide: {
       ...buildWorkspaceGuidePayload({ content: guideContent })
     },
@@ -2100,7 +2154,7 @@ function buildAccessGrants() {
   ]
 }
 
-function buildAssistantSettings() {
+function buildAssistantSettings(personal) {
   const settings = { ...(form.value.settings || {}) }
   settings.datasource_routing = 'selected'
   settings.retrieval_policy = {
@@ -2134,9 +2188,11 @@ function buildAssistantSettings() {
   } else {
     delete settings.public_share
   }
-  settings.execution_budget = {
-    max_tokens: executionBudgetValue(form.value.execution_max_tokens),
-    max_agent_turns: executionBudgetValue(form.value.execution_max_agent_turns)
+  if (!personal) {
+    settings.execution_budget = {
+      max_tokens: executionBudgetValue(form.value.execution_max_tokens),
+      max_agent_turns: executionBudgetValue(form.value.execution_max_agent_turns)
+    }
   }
   return settings
 }
@@ -2185,7 +2241,22 @@ watch(showDrawer, (visible, previous) => {
 onMounted(async () => {
   window.addEventListener('focus', refreshModelsAfterSettings)
   await load()
-  if (props.embedded) await startCreate()
+  if (props.embedded) {
+    await startCreate()
+    return
+  }
+  if (route.query.create === '1') {
+    const connection = typeof route.query.connection === 'string' ? route.query.connection : ''
+    await router.replace({
+      path: route.path,
+      query: { ...route.query, create: undefined, connection: undefined },
+      hash: route.hash
+    })
+    if (!readonly.value && !listError.value) {
+      requestedConnectionRef.value = connection
+      await startCreate()
+    }
+  }
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshModelsAfterSettings)

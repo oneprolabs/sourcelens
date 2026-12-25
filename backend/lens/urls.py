@@ -66,12 +66,14 @@ from .views.evaluation import (
     EvaluationMetricViewSet,
     EvaluationRunViewSet,
 )
+from .views.runtime_connections import RuntimeConnectionViewSet
 from .views.sessions import ModelAvailabilityView
 
 router = DefaultRouter()
 router.register("admin/automation-tasks", AutomationTaskViewSet, basename="lens-admin-automation-tasks")
 router.register("reports", AutomationReportViewSet, basename="lens-reports")
 router.register("assistants", AssistantViewSet, basename="lens-assistants")
+router.register("admin/runtime-connections", RuntimeConnectionViewSet, basename="lens-admin-runtime-connections")
 router.register("sessions", SessionViewSet, basename="lens-sessions")
 router.register("runs", RunViewSet, basename="lens-runs")
 router.register("shares", SharedQAViewSet, basename="lens-shares")

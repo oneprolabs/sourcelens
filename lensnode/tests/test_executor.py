@@ -31,6 +31,21 @@ from lensnode.runtime_resources import (
 )
 
 
+async def execute_run(executor, command, emit):
+    """Give lifecycle tests a valid v2 frame without bypassing admission."""
+
+    executor.agent.config.agent_version = "test-r1"
+    return await executor.execute({
+        **command,
+        "agent_runtime": {
+            "runtime_id": "deep-agents", "revision": "test-r1",
+            "task": command["task"], "profile": "interactive", "features": [], "model_mode": "platform_managed",
+            "connection_ref": command["run_uuid"], "connection_version": 1,
+            "target_node_uuid": command["run_uuid"],
+        },
+    }, emit)
+
+
 def test_transient_provider_failure_has_distinct_public_error_code():
     error = RuntimeError("provider returned HTTP 503: service is too busy")
 
@@ -93,7 +108,7 @@ def test_executor_emits_streamed_output_delta():
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000001",
                 "task": "knowledge_qa",
@@ -145,7 +160,7 @@ def test_executor_terminal_frame_contains_only_the_current_deliverable_batch():
     executor.agent = DeliverableAgent()
     events = []
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {"run_uuid": "00000000-0000-0000-0000-000000000022", "task": "knowledge_qa", "target_dirs": []},
             events.append,
         )
@@ -168,7 +183,7 @@ def test_executor_repeats_long_final_output_in_terminal_frame():
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000018",
                 "task": "knowledge_qa",
@@ -193,7 +208,7 @@ def test_terminal_result_retains_checkpoint_until_acknowledged():
         patch("lensnode.executor.cleanup_run_runtime_resources") as runtime_cleanup,
     ):
         asyncio.run(
-            executor.execute(
+            execute_run(executor,
                 {
                     "run_uuid": "00000000-0000-0000-0000-000000000017",
                     "task": "knowledge_qa",
@@ -226,7 +241,7 @@ def test_executor_cancellation_preserves_checkpoint():
         executor = LensNodeExecutor.__new__(LensNodeExecutor)
         executor.agent = CancellableAgent()
         task = asyncio.create_task(
-            executor.execute(
+            execute_run(executor,
                 {
                     "run_uuid": "00000000-0000-0000-0000-000000000009",
                     "task": "knowledge_qa",
@@ -279,7 +294,7 @@ def test_explicit_cancellation_cleans_after_agent_stops(tmp_path):
             "target_dirs": [],
             "_explicit_cancel": True,
         }
-        task = asyncio.create_task(executor.execute(command, lambda _p: None))
+        task = asyncio.create_task(execute_run(executor, command, lambda _p: None))
         await asyncio.wait_for(started.wait(), timeout=1)
         task.cancel()
         await asyncio.wait_for(
@@ -481,7 +496,7 @@ def test_executor_emits_checkpoint_ready_for_current_dispatch():
     dispatch_id = "00000000-0000-0000-0000-000000000021"
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": run_uuid,
                 "dispatch_id": dispatch_id,
@@ -561,7 +576,7 @@ def test_executor_derives_run_timeout_from_agent_rounds():
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000008",
                 "task": "general_chat",
@@ -615,7 +630,7 @@ def test_executor_run_timeout_is_independent_of_transport_timeout(
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000009",
                 "task": "general_chat",
@@ -679,7 +694,7 @@ def test_executor_watchdog_fails_stalled_run_and_mutes_late_emits(
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000004",
                 "task": "knowledge_qa",
@@ -734,7 +749,7 @@ def test_executor_watchdog_survives_on_transport_activity(monkeypatch):
     events = []
 
     asyncio.run(
-        executor.execute(
+        execute_run(executor,
             {
                 "run_uuid": "00000000-0000-0000-0000-000000000005",
                 "dispatch_id": "00000000-0000-0000-0000-000000000006",
@@ -796,7 +811,7 @@ def test_executor_enforces_wall_clock_deadline_and_mutes_late_emits(
 
     asyncio.run(
         asyncio.wait_for(
-            executor.execute(
+            execute_run(executor,
                 {
                     "run_uuid": "00000000-0000-0000-0000-000000000006",
                     "task": "general_chat",
@@ -861,7 +876,7 @@ def test_executor_requests_wrapup_before_hard_deadline(monkeypatch):
 
     asyncio.run(
         asyncio.wait_for(
-            executor.execute(
+            execute_run(executor,
                 {
                     "run_uuid": "00000000-0000-0000-0000-000000000007",
                     "task": "general_chat",

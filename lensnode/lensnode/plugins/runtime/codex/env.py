@@ -2,15 +2,20 @@
 
 import json
 
+from ..permissions import INTERACTIVE, codex_permission_config, permission_policy_for_mode
 
-def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effort="low"):
+
+def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effort="low", permission_policy=None):
     """Configure the trusted Codex adapter to use the per-Run bridge."""
     provider = "sourcelens"
+    permission = permission_policy or permission_policy_for_mode(INTERACTIVE)
+    settings = codex_permission_config(permission)
     return {
         **env,
         "NO_BROWSER": "1",
-        # A nested macOS sandbox cannot start. The outer profile confines all descendants.
-        "INITIAL_AGENT_MODE": "agent-full-access" if outer_sandbox else "read-only",
+        # The Run workspace is the agent's working directory; the optional outer
+        # profile confines descendants on hosts that still isolate the process.
+        "INITIAL_AGENT_MODE": settings["initial_agent_mode"],
         "DEFAULT_AUTH_REQUEST": json.dumps({"methodId": "api-key"}),
         "CODEX_API_KEY": key,
         "MODEL_PROVIDER": provider,
@@ -28,7 +33,7 @@ def codex_env(env, base_url, key, model, *, outer_sandbox=False, reasoning_effor
                         "stream_max_retries": 0,
                     }
                 },
-                "web_search": "disabled",
+                **settings["config"],
                 "model_reasoning_effort": reasoning_effort,
             }
         ),

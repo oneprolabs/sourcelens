@@ -17,6 +17,8 @@ from accounts.models import AuditLog, Profile, Tenant, TenantDelegation, TenantM
 from lens.lensnode_auth import hash_lensnode_token
 from lens.model_scope import model_call_scope
 from lens.models import Assistant, LensNode, LLMConfigScope, LLMUsageScope, Message, Run, RunExecution, Session
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.tests.runtime_fixtures import runtime_contract
 
 ROOT = "/api/v1/admin/"
 
@@ -954,7 +956,10 @@ class ModelTenancyTests(TestCase):
             run=run,
             lensnode=node,
             task="general_chat",
-            runtime_snapshot={"model_refs": {"agent": str(self.ca.uuid)}},
+            runtime_snapshot={
+                SNAPSHOT_KEY: runtime_contract(run),
+                "model_refs": {"agent": str(self.ca.uuid)},
+            },
         )
         return run
 

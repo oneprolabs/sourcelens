@@ -7,6 +7,7 @@ from django.contrib.auth.models import Permission
 from django.test import TestCase
 from rest_framework.test import APIClient
 
+from lens.tests.runtime_fixtures import runtime_node
 from lens.evaluation.engine.batch import create_evaluation_run
 from lens.models import Assistant, EvaluationCase, EvaluationDataset, EvaluationResult, LensNode, Message, Run, Session
 from lens.services import create_execution_run
@@ -17,7 +18,7 @@ class EvaluationBaselineTests(TestCase):
         self.user = get_user_model().objects.create_user(username="baseline-admin", is_staff=True)
         self.client = APIClient()
         self.client.force_authenticate(self.user)
-        self.node = LensNode.objects.create(name="node", status="online", enrollment_status="approved")
+        self.node = runtime_node(name="node", status="online", enrollment_status="approved")
         self.assistant = Assistant.objects.create(
             name="assistant", slug="baseline-assistant", lensnode=self.node,
             selected_task="knowledge_qa", agent_model_ref=uuid.uuid4(),

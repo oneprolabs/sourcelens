@@ -28,12 +28,17 @@ from lens.execution import execute_answer_run
 from lens.lensnode_auth import issue_lensnode_token
 from lens.models import (
     Assistant,
+    AssistantAccess,
     LensNode,
     MessageAttachment,
     Run,
     RunExecution,
     Session,
 )
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.runtime_catalog import CODEX_CONNECTION
+from lens.tests.runtime_fixtures import runtime_node
+from lens.tests.test_runtime_capabilities import runtime_labels
 from lens.serializers import AssistantSerializer, MessageSerializer
 from lens.services import (
     LensNodeDispatchError,
@@ -168,7 +173,7 @@ class DocumentAttachmentTests(TestCase):
             email="document-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Local LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -323,6 +328,84 @@ class DocumentAttachmentTests(TestCase):
 
         self.assertIs(payload["supports_document_attachments"], False)
 
+    def test_acp_assistant_dispatches_documents_and_images(self):
+        self.lensnode.labels = {
+            "run_document_attachments": True,
+            **runtime_labels("fixture-r1", task="code_analysis"),
+        }
+        self.lensnode.save(update_fields=["labels"])
+        self.assistant.visibility = Assistant.Visibility.PRIVATE
+        self.assistant.capability = Assistant.Capability.CODE_ANALYSIS
+        self.assistant.runtime_connection_id = CODEX_CONNECTION
+        self.assistant.agent_model_ref = uuid.uuid4()
+        self.assistant.multimodal_model_ref = uuid.uuid4()
+        self.assistant.save(
+            update_fields=[
+                "visibility",
+                "capability",
+                "runtime_connection",
+                "agent_model_ref",
+                "multimodal_model_ref",
+            ]
+        )
+        AssistantAccess.objects.create(
+            assistant=self.assistant,
+            user=self.user,
+        )
+
+        payload = AssistantSerializer(self.assistant).data
+        self.assertIs(payload["supports_document_attachments"], True)
+
+        metadata = store_document_attachment(
+            self.session,
+            self.user,
+            _pdf_upload(),
+        )
+        image = MessageAttachment.objects.create(
+            session=self.session,
+            uploaded_by=self.user,
+            kind=MessageAttachment.Kind.IMAGE,
+            original_name="diagram.png",
+            mime_type="image/png",
+            byte_size=7,
+        )
+        run = create_execution_run(
+            session=self.session,
+            question="Review both attachments",
+            enqueue=False,
+            attachment_uuids=[metadata["uuid"], str(image.uuid)],
+        )
+
+        with (
+            patch(
+                "lens.services.attachment_data_url",
+                return_value="data:image/png;base64,encoded",
+            ),
+            patch("lens.services.get_channel_layer"),
+            patch("lens.services.async_to_sync") as async_to_sync,
+        ):
+            sender = async_to_sync.return_value
+            dispatch_run_to_lensnode(run, "Review both attachments")
+
+        dispatch_payload = sender.call_args.args[1]["payload"]
+        self.assertEqual(dispatch_payload[SNAPSHOT_KEY]["runtime_id"], "codex")
+        self.assertEqual(
+            dispatch_payload["subject_documents"][0]["uuid"],
+            metadata["uuid"],
+        )
+        self.assertEqual(
+            dispatch_payload["subject_documents"][0]["original_name"],
+            "tender.pdf",
+        )
+        self.assertEqual(
+            dispatch_payload["image_data_urls"],
+            ["data:image/png;base64,encoded"],
+        )
+        self.assertEqual(
+            dispatch_payload["agent_model_ref"],
+            str(self.assistant.multimodal_model_ref),
+        )
+
     def test_unbound_assistant_reports_dynamic_document_capability(self):
         self.assistant.lensnode = None
         self.assistant.save(update_fields=["lensnode"])
@@ -339,7 +422,7 @@ class DocumentAttachmentTests(TestCase):
         self.lensnode.tasks = [{"name": self.assistant.capability}]
         self.lensnode.labels = {}
         self.lensnode.save(update_fields=["labels", "tasks"])
-        capable_node = LensNode.objects.create(
+        capable_node = runtime_node(
             name="Document-capable LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

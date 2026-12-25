@@ -23,6 +23,7 @@ from lens.tasks import (
     generate_session_title,
     generate_session_title_legacy,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class SessionTitleTests(TestCase):
@@ -33,7 +34,7 @@ class SessionTitleTests(TestCase):
             username="title-user",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Title Node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

@@ -11,9 +11,10 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..acp.client import ask
+from .adapter import CodexACPAdapter
 from .bridge import serve_gateway
-from .client import ask
-from .codex import codex_env
+from .env import codex_env
 
 
 def _mac_sandbox(workspace, home, agent, runtime_roots, port):
@@ -142,12 +143,13 @@ def main():
                     options.question,
                     env,
                     lambda part: print(part, end="", flush=True),
+                    adapter=CodexACPAdapter(),
                 )
             )
             if base_url and (not status_codes or status_codes[-1] != 200):
                 raise RuntimeError("The Responses bridge did not complete successfully")
         except (RuntimeError, TimeoutError, OSError, ValueError) as error:
-            parser.exit(1, f"\nACP PoC failed: {error}\n")
+            parser.exit(1, f"\nACP runtime failed: {error}\n")
         print()
 
 

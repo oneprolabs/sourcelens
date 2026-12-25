@@ -98,6 +98,64 @@
           maxlength="160"
         />
       </FormRow>
+      <AssistantRuntimeConnectionSelect
+        :model-value="form.runtime_connection_ref"
+        :connection-name="form.runtime_connection_name"
+        :model-source="form.runtime_model_mode"
+        :model-override="Boolean(form.agent_model_ref)"
+        :model-label="currentModelLabel"
+        :connections="runtimeConnections"
+        :disabled="formResourcesLoading || runtimeConnectionsError"
+        @update:model-value="selectConnection"
+      />
+      <div v-if="runtimeConnectionsError" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-theme-muted">
+        {{ t('lensAdmin.assistantRuntime.connectionsFailed') }}
+        <BaseButton size="sm" variant="outline" @click="emit('retry-runtime-connections')">
+          {{ t('common.tryAgain') }}
+        </BaseButton>
+      </div>
+      <p v-if="modelConfigMissing" class="text-xs leading-relaxed text-warning-700" role="status">
+        {{ t('lensAdmin.wizard.noChatModel') }}
+        <router-link
+          v-if="isAdmin"
+          to="/management/llm/config"
+          target="_blank"
+          rel="noopener"
+          class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+          @click="emit('model-settings-opened')"
+          @auxclick.middle="emit('model-settings-opened')"
+        >
+          {{ t('lensAdmin.wizard.configureModel') }}
+        </router-link>
+      </p>
+      <details class="space-y-3 rounded-lg border border-line p-3">
+        <summary class="cursor-pointer text-sm font-medium">
+          {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
+        </summary>
+        <AssistantRuntimeModelSource
+          :model-value="form.runtime_model_mode"
+          v-model:subscription-model-id="form.subscription_model_id"
+          :connection-ref="form.runtime_connection_ref"
+          :connections="runtimeConnections"
+          :disabled="formResourcesLoading"
+        />
+        <BaseSelect
+          v-if="!personalSubscription"
+          v-model="form.agent_model_ref"
+          :label="t('lensAdmin.assistantRuntime.model')"
+        >
+          <option value="">
+            {{ t(`lensAdmin.assistantRuntime.${gatewayDefaultLabel}`) }}
+          </option>
+          <option
+            v-for="model in chatModelOptions"
+            :key="model.uuid"
+            :value="model.uuid"
+          >
+            {{ formatLLMConfigLabel(model) }}
+          </option>
+        </BaseSelect>
+      </details>
       <FormRow
         v-if="requiresWorkspace"
         :label="t('lensAdmin.datasourceSelection.title') + ' *'"
@@ -157,7 +215,7 @@
           </p>
         </div>
       </FormRow>
-      <FormRow v-else :label="t('lensAdmin.wizard.skillsSection') + ' *'">
+      <FormRow v-else-if="!personalSubscription" :label="t('lensAdmin.wizard.skillsSection') + ' *'">
         <div class="space-y-2">
           <label
             v-for="skill in quickSkillOptions"
@@ -183,15 +241,7 @@
           />
         </div>
       </FormRow>
-      <div
-        class="space-y-2 rounded-lg border border-line bg-surface-sunken p-4 text-sm text-ink-600"
-      >
-        <p>
-          {{ t('lensAdmin.creation.defaultModel') }}:
-          <strong>{{ quickModelLabel }}</strong>
-        </p>
-        <p>{{ t('lensAdmin.creation.quickDefaults') }}</p>
-      </div>
+      <p class="text-xs text-theme-muted">{{ t('lensAdmin.creation.quickDefaults') }}</p>
     </fieldset>
     <fieldset v-else :disabled="saving" class="assistant-wizard-layout min-w-0">
       <aside class="assistant-wizard-sidebar">
@@ -315,236 +365,288 @@
               </span>
             </p>
           </FormRow>
-          <FormRow :label="t('lensAdmin.fields.agentModel') + ' *'">
-            <BaseSelect
-              v-model="form.agent_model_ref"
-              required
-              :disabled="formResourcesLoading"
-            >
-              <option value="">
-                {{ t('lensAdmin.placeholders.selectModel') }}
-              </option>
-              <option
-                v-for="c in chatModelOptions"
-                :key="c.uuid"
-                :value="c.uuid"
-              >
-                {{ formatLLMConfigLabel(c) }}
-              </option>
-              <template #selected="{ option }">
-                <span :class="formResourcesLoading ? 'text-ink-400' : ''">{{
-                  formResourcesLoading
-                    ? t('lensAdmin.placeholders.loadingModels')
-                    : option?.label || ''
-                }}</span>
-              </template>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{
-                t(
-                  `lensAdmin.wizard.${isSmartMode ? 'smartAgentModelHint' : 'agentModelHint'}`
-                )
-              }}
-            </p>
-          </FormRow>
-          <FormRow
-            v-if="!isSmartMode"
-            :label="t('lensAdmin.fields.multimodalModel')"
-          >
-            <BaseSelect v-model="form.multimodal_model_ref">
-              <option value="">
-                {{ t('lensAdmin.placeholders.noModel') }}
-              </option>
-              <option
-                v-for="c in visionModelOptions"
-                :key="c.uuid"
-                :value="c.uuid"
-                :disabled="!isVisionModelEligible(c)"
-              >
-                {{ formatLLMConfigLabel(c) }}
-                {{ isVisionModelEligible(c) ? ' · Vision' : ' · Unavailable' }}
-              </option>
-            </BaseSelect>
-            <p
-              v-if="!visionModelOptions.some(isVisionModelEligible)"
-              class="mt-1 text-xs text-amber-700"
-            >
-              {{ t('lensAdmin.wizard.noVisionModel') }}
-              <router-link
-                v-if="isAdmin"
-                to="/management/llm/config"
-                target="_blank"
-                rel="noopener"
-                class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
-                @click="emit('model-settings-opened')"
-                @auxclick.middle="emit('model-settings-opened')"
-              >
-                {{ t('lensAdmin.wizard.configureVisionModel') }}
-              </router-link>
-            </p>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.multimodalModelHint') }}
-            </p>
-          </FormRow>
-          <FormRow :label="t('lensAdmin.fields.decisionModel')">
-            <BaseSelect
-              v-model="form.decision_model_ref"
-              :disabled="formResourcesLoading"
-            >
-              <option value="">
-                {{ t('lensAdmin.wizard.noDecisionModel') }}
-              </option>
-              <option
-                v-for="config in decisionModelOptions"
-                :key="config.uuid"
-                :value="config.uuid"
-              >
-                {{ formatLLMConfigLabel(config) }}
-              </option>
-              <template #selected="{ option }">
-                <span :class="formResourcesLoading ? 'text-ink-400' : ''">{{
-                  formResourcesLoading
-                    ? t('lensAdmin.placeholders.loadingModels')
-                    : option?.label || ''
-                }}</span>
-              </template>
-            </BaseSelect>
-            <p class="mt-1 text-xs text-ink-500">
-              {{ t('lensAdmin.wizard.decisionModelHint') }}
-            </p>
+          <AssistantRuntimeConnectionSelect
+            :model-value="form.runtime_connection_ref"
+            :connection-name="form.runtime_connection_name"
+            @update:model-value="selectConnection"
+            :model-source="form.runtime_model_mode"
+            :model-override="Boolean(form.agent_model_ref)"
+            :model-label="currentModelLabel"
+            :connections="runtimeConnections"
+            :disabled="formResourcesLoading || runtimeConnectionsError"
+          />
+          <div v-if="runtimeConnectionsError" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-theme-muted">
+            {{ t('lensAdmin.assistantRuntime.connectionsFailed') }}
+            <BaseButton size="sm" variant="outline" @click="emit('retry-runtime-connections')">
+              {{ t('common.tryAgain') }}
+            </BaseButton>
+          </div>
+          <p v-if="modelConfigMissing" class="text-xs leading-relaxed text-warning-700" role="status">
+            {{ t('lensAdmin.wizard.noChatModel') }}
             <router-link
-              v-if="
-                isAdmin && !formResourcesLoading && !decisionModelOptions.length
-              "
+              v-if="isAdmin"
               to="/management/llm/config"
               target="_blank"
               rel="noopener"
-              class="mt-1 block text-xs text-brand-700 underline"
+              class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
               @click="emit('model-settings-opened')"
               @auxclick.middle="emit('model-settings-opened')"
             >
-              {{ t('lensAdmin.wizard.configureDecisionModel') }}
+              {{ t('lensAdmin.wizard.configureModel') }}
             </router-link>
-            <div
-              v-if="form.decision_model_ref"
-              class="mt-3 space-y-3 rounded-lg border border-line p-3"
+          </p>
+          <details class="space-y-4 rounded-lg border border-line p-3">
+            <summary
+              class="cursor-pointer text-sm font-medium"
             >
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <label
-                  class="flex cursor-pointer items-center gap-2 text-xs text-ink-700"
+              {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
+            </summary>
+            <AssistantRuntimeModelSource
+              :model-value="form.runtime_model_mode"
+              v-model:subscription-model-id="form.subscription_model_id"
+              :connection-ref="form.runtime_connection_ref"
+              :connections="runtimeConnections"
+              :disabled="formResourcesLoading"
+            />
+            <FormRow
+              v-if="!personalSubscription"
+              :label="t('lensAdmin.fields.agentModel')"
+            >
+              <BaseSelect
+                v-model="form.agent_model_ref"
+                :disabled="formResourcesLoading"
+              >
+                <option value="">
+                  {{ t(`lensAdmin.assistantRuntime.${gatewayDefaultLabel}`) }}
+                </option>
+                <option
+                  v-for="c in chatModelOptions"
+                  :key="c.uuid"
+                  :value="c.uuid"
                 >
-                  <input
-                    type="radio"
-                    name="builtin-decision-mode"
-                    class="h-4 w-4 border-line text-brand-600 focus:ring-brand-500"
-                    :checked="form.decision_auto !== false"
-                    @change="setBuiltinDecisionAuto(true)"
-                  />
-                  {{ t('lensAdmin.wizard.decisionAutomatic') }}
-                </label>
-                <label
-                  class="flex cursor-pointer items-center gap-2 text-xs text-ink-700"
+                  {{ formatLLMConfigLabel(c) }}
+                </option>
+                <template #selected="{ option }">
+                  <span :class="formResourcesLoading ? 'text-ink-400' : ''">{{
+                    formResourcesLoading
+                      ? t('lensAdmin.placeholders.loadingModels')
+                      : option?.label || ''
+                  }}</span>
+                </template>
+              </BaseSelect>
+              <p class="mt-1 text-xs text-ink-500">
+                {{
+                  t(
+                    `lensAdmin.wizard.${isSmartMode ? 'smartAgentModelHint' : 'agentModelHint'}`
+                  )
+                }}
+              </p>
+            </FormRow>
+            <FormRow
+              v-if="!isSmartMode && !personalSubscription"
+              :label="t('lensAdmin.fields.multimodalModel')"
+            >
+              <BaseSelect v-model="form.multimodal_model_ref">
+                <option value="">
+                  {{ t('lensAdmin.placeholders.noModel') }}
+                </option>
+                <option
+                  v-for="c in visionModelOptions"
+                  :key="c.uuid"
+                  :value="c.uuid"
+                  :disabled="!isVisionModelEligible(c)"
                 >
-                  <input
-                    type="radio"
-                    name="builtin-decision-mode"
-                    class="h-4 w-4 border-line text-brand-600 focus:ring-brand-500"
-                    :checked="form.decision_auto === false"
-                    @change="setBuiltinDecisionAuto(false)"
-                  />
-                  {{ t('lensAdmin.wizard.decisionModeAdvanced') }}
-                </label>
-              </div>
-              <div v-if="form.decision_auto === false" class="space-y-3">
-                <div
-                  v-for="gate in builtinGates"
-                  :key="gate.key"
-                  class="space-y-2 rounded-md bg-surface-sunken p-3"
+                  {{ formatLLMConfigLabel(c) }}
+                  {{
+                    isVisionModelEligible(c) ? ' · Vision' : ' · Unavailable'
+                  }}
+                </option>
+              </BaseSelect>
+              <p
+                v-if="!visionModelOptions.some(isVisionModelEligible)"
+                class="mt-1 text-xs text-amber-700"
+              >
+                {{ t('lensAdmin.wizard.noVisionModel') }}
+                <router-link
+                  v-if="isAdmin"
+                  to="/management/llm/config"
+                  target="_blank"
+                  rel="noopener"
+                  class="ml-1 font-medium text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                  @click="emit('model-settings-opened')"
+                  @auxclick.middle="emit('model-settings-opened')"
                 >
+                  {{ t('lensAdmin.wizard.configureVisionModel') }}
+                </router-link>
+              </p>
+              <p class="mt-1 text-xs text-ink-500">
+                {{ t('lensAdmin.wizard.multimodalModelHint') }}
+              </p>
+            </FormRow>
+            <FormRow v-if="!personalSubscription" :label="t('lensAdmin.fields.decisionModel')">
+              <BaseSelect
+                v-model="form.decision_model_ref"
+                :disabled="formResourcesLoading"
+              >
+                <option value="">
+                  {{ t('lensAdmin.wizard.noDecisionModel') }}
+                </option>
+                <option
+                  v-for="config in decisionModelOptions"
+                  :key="config.uuid"
+                  :value="config.uuid"
+                >
+                  {{ formatLLMConfigLabel(config) }}
+                </option>
+                <template #selected="{ option }">
+                  <span :class="formResourcesLoading ? 'text-ink-400' : ''">{{
+                    formResourcesLoading
+                      ? t('lensAdmin.placeholders.loadingModels')
+                      : option?.label || ''
+                  }}</span>
+                </template>
+              </BaseSelect>
+              <p class="mt-1 text-xs text-ink-500">
+                {{ t('lensAdmin.wizard.decisionModelHint') }}
+              </p>
+              <router-link
+                v-if="
+                  isAdmin &&
+                  !formResourcesLoading &&
+                  !decisionModelOptions.length
+                "
+                to="/management/llm/config"
+                target="_blank"
+                rel="noopener"
+                class="mt-1 block text-xs text-brand-700 underline"
+                @click="emit('model-settings-opened')"
+                @auxclick.middle="emit('model-settings-opened')"
+              >
+                {{ t('lensAdmin.wizard.configureDecisionModel') }}
+              </router-link>
+              <div
+                v-if="form.decision_model_ref"
+                class="mt-3 space-y-3 rounded-lg border border-line p-3"
+              >
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <label
-                    class="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-800"
+                    class="flex cursor-pointer items-center gap-2 text-xs text-ink-700"
+                  >
+                    <input
+                      type="radio"
+                      name="builtin-decision-mode"
+                      class="h-4 w-4 border-line text-brand-600 focus:ring-brand-500"
+                      :checked="form.decision_auto !== false"
+                      @change="setBuiltinDecisionAuto(true)"
+                    />
+                    {{ t('lensAdmin.wizard.decisionAutomatic') }}
+                  </label>
+                  <label
+                    class="flex cursor-pointer items-center gap-2 text-xs text-ink-700"
+                  >
+                    <input
+                      type="radio"
+                      name="builtin-decision-mode"
+                      class="h-4 w-4 border-line text-brand-600 focus:ring-brand-500"
+                      :checked="form.decision_auto === false"
+                      @change="setBuiltinDecisionAuto(false)"
+                    />
+                    {{ t('lensAdmin.wizard.decisionModeAdvanced') }}
+                  </label>
+                </div>
+                <div v-if="form.decision_auto === false" class="space-y-3">
+                  <div
+                    v-for="gate in builtinGates"
+                    :key="gate.key"
+                    class="space-y-2 rounded-md bg-surface-sunken p-3"
+                  >
+                    <label
+                      class="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink-800"
+                    >
+                      <input
+                        type="checkbox"
+                        class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+                        :checked="Boolean(form.decision_gates?.[gate.key])"
+                        @change="
+                          toggleBuiltinDecision(
+                            'decision_gates',
+                            gate,
+                            $event.target.checked
+                          )
+                        "
+                      />
+                      {{ decisionTitle('', gate) }}
+                    </label>
+                    <p class="pl-6 text-xs leading-5 text-ink-500">
+                      {{ decisionDescription('', gate) }}
+                    </p>
+                    <div
+                      v-if="
+                        form.decision_gates?.[gate.key] && gate.kind === 'noul'
+                      "
+                      class="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2"
+                    >
+                      <label class="text-xs text-ink-500"
+                        >{{ t('lensAdmin.wizard.decisionGateThreshold') }}
+                        <input
+                          v-model.number="
+                            form.decision_gates[gate.key].threshold
+                          "
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          class="form-input mt-1"
+                        />
+                      </label>
+                      <label class="text-xs text-ink-500"
+                        >{{ t('lensAdmin.wizard.decisionGateMargin') }}
+                        <input
+                          v-model.number="form.decision_gates[gate.key].margin"
+                          type="number"
+                          min="0"
+                          max="1"
+                          step="0.05"
+                          class="form-input mt-1"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+                <div class="space-y-2 border-t border-line pt-3">
+                  <p class="text-xs font-medium text-ink-700">
+                    {{ t('lensAdmin.wizard.decisionAnalyses') }}
+                  </p>
+                  <label
+                    v-for="analysis in builtinAnalyses"
+                    :key="analysis.key"
+                    class="flex cursor-pointer items-start gap-2 rounded-md bg-surface-sunken p-3"
                   >
                     <input
                       type="checkbox"
-                      class="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
-                      :checked="Boolean(form.decision_gates?.[gate.key])"
+                      class="mt-0.5 h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
+                      :checked="Boolean(form.decision_analyses?.[analysis.key])"
                       @change="
                         toggleBuiltinDecision(
-                          'decision_gates',
-                          gate,
+                          'decision_analyses',
+                          analysis,
                           $event.target.checked
                         )
                       "
                     />
-                    {{ decisionTitle('', gate) }}
+                    <span class="min-w-0 flex-1">
+                      <span class="block text-xs font-medium text-ink-800">
+                        {{ decisionTitle('', analysis) }}
+                      </span>
+                      <span class="mt-0.5 block text-xs leading-5 text-ink-500">
+                        {{ decisionDescription('', analysis) }}
+                      </span>
+                    </span>
                   </label>
-                  <p class="pl-6 text-xs leading-5 text-ink-500">
-                    {{ decisionDescription('', gate) }}
-                  </p>
-                  <div
-                    v-if="
-                      form.decision_gates?.[gate.key] && gate.kind === 'noul'
-                    "
-                    class="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2"
-                  >
-                    <label class="text-xs text-ink-500"
-                      >{{ t('lensAdmin.wizard.decisionGateThreshold') }}
-                      <input
-                        v-model.number="form.decision_gates[gate.key].threshold"
-                        type="number"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        class="form-input mt-1"
-                      />
-                    </label>
-                    <label class="text-xs text-ink-500"
-                      >{{ t('lensAdmin.wizard.decisionGateMargin') }}
-                      <input
-                        v-model.number="form.decision_gates[gate.key].margin"
-                        type="number"
-                        min="0"
-                        max="1"
-                        step="0.05"
-                        class="form-input mt-1"
-                      />
-                    </label>
-                  </div>
                 </div>
               </div>
-              <div class="space-y-2 border-t border-line pt-3">
-                <p class="text-xs font-medium text-ink-700">
-                  {{ t('lensAdmin.wizard.decisionAnalyses') }}
-                </p>
-                <label
-                  v-for="analysis in builtinAnalyses"
-                  :key="analysis.key"
-                  class="flex cursor-pointer items-start gap-2 rounded-md bg-surface-sunken p-3"
-                >
-                  <input
-                    type="checkbox"
-                    class="mt-0.5 h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500"
-                    :checked="Boolean(form.decision_analyses?.[analysis.key])"
-                    @change="
-                      toggleBuiltinDecision(
-                        'decision_analyses',
-                        analysis,
-                        $event.target.checked
-                      )
-                    "
-                  />
-                  <span class="min-w-0 flex-1">
-                    <span class="block text-xs font-medium text-ink-800">
-                      {{ decisionTitle('', analysis) }}
-                    </span>
-                    <span class="mt-0.5 block text-xs leading-5 text-ink-500">
-                      {{ decisionDescription('', analysis) }}
-                    </span>
-                  </span>
-                </label>
-              </div>
-            </div>
-          </FormRow>
+            </FormRow>
+          </details>
           <FormRow
             v-if="mode === 'edit'"
             :label="t('lensAdmin.fields.maxConcurrency')"
@@ -560,10 +662,11 @@
               {{ t('lensAdmin.wizard.maxConcurrencyHint') }}
             </p>
           </FormRow>
-          <h4 class="assistant-budget-heading">
+          <h4 v-if="!personalSubscription" class="assistant-budget-heading">
             {{ t('lensAdmin.assistantDetail.executionBudget') }}
           </h4>
           <FormRow
+            v-if="!personalSubscription"
             class="assistant-budget-field"
             :label="t('lensAdmin.fields.executionMaxTokens')"
           >
@@ -577,6 +680,7 @@
             />
           </FormRow>
           <FormRow
+            v-if="!personalSubscription"
             class="assistant-budget-field"
             :label="t('lensAdmin.fields.executionMaxTurns')"
           >
@@ -2129,6 +2233,8 @@ import AdminFormActions from '@/components/ui/AdminFormActions.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseDrawer from '@/components/ui/BaseDrawer.vue'
 import AssistantResourceAction from './AssistantResourceAction.vue'
+import AssistantRuntimeConnectionSelect from './AssistantRuntimeConnectionSelect.vue'
+import AssistantRuntimeModelSource from './AssistantRuntimeModelSource.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import { useUserStore } from '@/store/user'
@@ -2169,6 +2275,8 @@ const props = defineProps({
   environmentVariableSets: { type: Array, default: () => [] },
   mcps: { type: Array, default: () => [] },
   pluginConnections: { type: Array, default: () => [] },
+  runtimeConnections: { type: Array, default: () => [] },
+  runtimeConnectionsError: Boolean,
   pluginManifests: { type: Object, default: () => ({}) },
   pluginIconUrls: { type: Object, default: () => ({}) },
   llmConfigOptions: { type: Array, default: () => [] },
@@ -2192,6 +2300,7 @@ const emit = defineEmits([
   'save',
   'create-resource',
   'refresh-resource',
+  'retry-runtime-connections',
   'model-settings-opened'
 ])
 
@@ -2535,7 +2644,7 @@ const wizardStepsMeta = computed(() => {
     {
       key: 'basic',
       title: t('lensAdmin.wizard.step1Title'),
-      description: t('lensAdmin.wizard.step1Desc')
+      description: t('lensAdmin.wizard.step1RuntimeDesc')
     }
   ]
   if (isSmartMode.value || requiresWorkspace.value) {
@@ -2553,7 +2662,7 @@ const wizardStepsMeta = computed(() => {
       )
     })
   }
-  if (!isSmartMode.value) {
+  if (!isSmartMode.value && !personalSubscription.value) {
     steps.push({
       key: 'tools',
       title: t('lensAdmin.wizard.step3Title'),
@@ -2585,15 +2694,23 @@ const toolSections = computed(() => {
 })
 const basicConfigurationComplete = computed(
   () =>
+    !props.runtimeConnectionsError &&
     !!props.form.name?.trim() &&
     props.form.name.trim().length <= 160 &&
     slugPattern.test(canonicalSlug.value) &&
     canonicalSlug.value.length <= slugMaxLength &&
-    chatModelOptions.value.some(
-      (model) => model.uuid === props.form.agent_model_ref
-    )
+    (personalSubscription.value ||
+      !props.form.agent_model_ref ||
+      chatModelOptions.value.some(
+        (model) => model.uuid === props.form.agent_model_ref
+      ))
 )
 const executionConfigurationComplete = computed(() => {
+  if (personalSubscription.value) {
+    return !isSmartMode.value && props.form.capability === 'general_chat' &&
+      props.runtimeConnections.find((item) => item.ref === props.form.runtime_connection_ref)
+        ?.subscription_status === 'authorized'
+  }
   if (isSmartMode.value) {
     const members = props.form.collaboration_member_uuids || []
     return (
@@ -2621,7 +2738,7 @@ const executionConfigurationComplete = computed(() => {
   )
 })
 const toolsConfigurationComplete = computed(() => {
-  if (isSmartMode.value) return true
+  if (isSmartMode.value || personalSubscription.value) return true
   const selected = props.form.skill_uuids || []
   const hasGeneralChatExecutionTool =
     !isGeneralChatTask.value ||
@@ -2650,14 +2767,6 @@ const quickSkillOptions = computed(() =>
       !(skill.definition?.required_plugins || []).length
   )
 )
-const quickModelLabel = computed(() => {
-  const model = chatModelOptions.value.find(
-    (item) => item.uuid === props.form.agent_model_ref
-  )
-  return model
-    ? formatLLMConfigLabel(model)
-    : t('lensAdmin.creation.needsModel')
-})
 const canSaveAssistant = computed(
   () =>
     !props.saving &&
@@ -2666,7 +2775,8 @@ const canSaveAssistant = computed(
     basicConfigurationComplete.value &&
     executionConfigurationComplete.value &&
     toolsConfigurationComplete.value &&
-    (!quickCreate.value ||
+    (personalSubscription.value ||
+      !quickCreate.value ||
       !isGeneralChatTask.value ||
       isSmartMode.value ||
       ((props.form.skill_uuids || []).length > 0 &&
@@ -2674,6 +2784,20 @@ const canSaveAssistant = computed(
           quickSkillOptions.value.some((skill) => skill.uuid === uuid)
         )))
 )
+
+function selectConnection(ref) {
+  const connection = props.runtimeConnections.find((item) => item.ref === ref)
+  const source = connection?.model_source || 'platform_managed'
+  if (
+    props.form.runtime_connection_ref !== ref &&
+    props.form.runtime_model_mode === 'instance_managed' &&
+    source === 'instance_managed'
+  ) {
+    props.form.subscription_model_id = ''
+  }
+  props.form.runtime_connection_ref = ref
+  props.form.runtime_model_mode = source
+}
 
 function selectAssistantType(type, quick = false) {
   if (props.saving) return
@@ -2692,11 +2816,6 @@ function selectAssistantType(type, quick = false) {
   typePickerOpen.value = false
   if (quickCreate.value) {
     props.form.slug ||= `assistant-${generateUUID()}`
-    props.form.agent_model_ref = chatModelOptions.value.some(
-      (model) => model.uuid === props.form.agent_model_ref
-    )
-      ? props.form.agent_model_ref
-      : chatModelOptions.value[0]?.uuid || ''
     props.form.visibility = 'private'
     props.form.access_group_ids = []
     props.form.access_user_ids = []
@@ -2845,15 +2964,6 @@ function submitAssistant(advance = false) {
   if (canSaveAssistant.value) emit('save', advance)
 }
 
-watch(
-  () => props.llmConfigOptions,
-  () => {
-    if (quickCreate.value && !props.form.agent_model_ref && !props.saving) {
-      props.form.agent_model_ref = chatModelOptions.value[0]?.uuid || ''
-    }
-  }
-)
-
 const datasourceSearch = ref('')
 const knowledgePicker = ref(null)
 const selectedDatasourceCount = computed(
@@ -2906,6 +3016,14 @@ const isCodeAnalysisTask = computed(
 const requiresWorkspace = computed(() =>
   ['code_analysis', 'knowledge_qa'].includes(props.form.capability)
 )
+const personalSubscription = computed(
+  () => Boolean(props.form.runtime_connection_ref) && props.form.runtime_model_mode === 'instance_managed'
+)
+const gatewayDefaultLabel = computed(() =>
+  props.runtimeConnections.some(({ ref, default_model_ref }) => ref === props.form.runtime_connection_ref && default_model_ref)
+    ? 'defaultConnectionModel'
+    : 'defaultModel'
+)
 
 watch(
   () => props.form.mode,
@@ -2927,6 +3045,55 @@ const chatModelOptions = computed(() =>
       config.is_active !== false &&
       (!config.model_type || config.model_type === 'llm')
   )
+)
+const selectedRuntimeConnection = computed(() =>
+  props.runtimeConnections.find(
+    ({ ref }) => ref === props.form.runtime_connection_ref
+  )
+)
+const currentModelLabel = computed(() => {
+  if (personalSubscription.value) {
+    const selected = (
+      selectedRuntimeConnection.value?.subscription_models || []
+    ).find(({ id }) => id === props.form.subscription_model_id)
+    return (
+      selected?.name ||
+      t('lensAdmin.assistantRuntime.subscriptionDefaultModel')
+    )
+  }
+  if (props.form.agent_model_ref) {
+    const override = props.llmConfigOptions.find(
+      ({ uuid }) => uuid === props.form.agent_model_ref
+    )
+    return override
+      ? formatLLMConfigLabel(override)
+      : t('lensAdmin.assistantRuntime.unavailable')
+  }
+  const connectionDefault = selectedRuntimeConnection.value?.default_model_ref
+  if (connectionDefault) {
+    const model = props.llmConfigOptions.find(
+      ({ uuid }) => uuid === connectionDefault
+    )
+    return model
+      ? formatLLMConfigLabel(model)
+      : t('lensAdmin.assistantRuntime.defaultConnectionModel')
+  }
+  const tenantDefault =
+    props.llmConfigOptions.find(
+      (config) =>
+        config.is_default &&
+        config.is_active !== false &&
+        (!config.model_type || config.model_type === 'llm')
+    ) || chatModelOptions.value[0]
+  return tenantDefault
+    ? formatLLMConfigLabel(tenantDefault)
+    : t('lensAdmin.assistantRuntime.defaultModel')
+})
+const modelConfigMissing = computed(
+  () =>
+    !props.formResourcesLoading &&
+    !personalSubscription.value &&
+    !chatModelOptions.value.length
 )
 const decisionModelOptions = computed(() =>
   props.llmConfigOptions.filter(

@@ -15,6 +15,7 @@ from lens.services import (
     create_execution_run,
     validate_run_dispatch,
 )
+from lens.tests.runtime_fixtures import runtime_node
 
 User = get_user_model()
 
@@ -33,7 +34,7 @@ class LensNodeDrainingTests(TransactionTestCase):
             email="drain-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Drain LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

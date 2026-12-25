@@ -71,7 +71,7 @@ test('connects message citations to the authenticated code drawer', async () => 
   assert.match(chat, /:references="messageReferences\(message\)"/)
   assert.match(chat, /<CodeCitationDrawer/)
   assert.match(chat, /getRunCitationSource/)
-  assert.match(renderer, /inline-citation-icon/)
+  assert.match(renderer, /inline-citation/)
   assert.match(citationDrawer, /<BaseDrawer/)
   assert.match(citationDrawer, /highlight_start_line/)
   assert.match(citationDrawer, /role="alert"/)

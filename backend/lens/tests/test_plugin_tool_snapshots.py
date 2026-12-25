@@ -20,6 +20,7 @@ from lens.models import (
 )
 from lens.services import create_execution_run
 from rest_framework.test import APIClient
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class PluginToolSnapshotTests(TestCase):
@@ -29,7 +30,7 @@ class PluginToolSnapshotTests(TestCase):
         self.user = get_user_model().objects.create_user(
             username="plugin-tool-user",
         )
-        self.node = LensNode.objects.create(
+        self.node = runtime_node(
             name="Tool node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -498,7 +499,7 @@ class PluginToolSnapshotTests(TestCase):
 
     def test_tool_snapshot_rejects_run_owned_by_another_node(self):
         run = self._create_active_run()
-        other = LensNode.objects.create(
+        other = runtime_node(
             name="Other node",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,

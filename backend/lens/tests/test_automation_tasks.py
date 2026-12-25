@@ -16,15 +16,19 @@ from lens.model_scope import runtime_model_tenant
 from lens.models import (
     Assistant,
     AssistantDataSourceBinding,
+    AssistantMCP,
+    AssistantSkill,
     AutomationExecution,
     AutomationTask,
     DataSource,
     DataSourceItem,
     LLMConfigScope,
     LLMUsageScope,
+    MCPServer,
     NotificationChannelScope,
     Run,
     Session,
+    Skill,
 )
 
 ROOT = "/api/lens/admin/automation-tasks/"
@@ -265,6 +269,49 @@ class AutomationTaskTests(TestCase):
         self.assertLessEqual(params["timeout"], 45)
         model.refresh_from_db()
         self.assertNotIn("thinking", model.config)
+
+    def test_instruction_optimization_accepts_bound_skills_without_acp(self):
+        self.configure_optimizer_model(self.a)
+        self.assertEqual(self.assistant.runtime_id, "deep-agents")
+        skill = Skill.objects.create(
+            tenant=self.a, name="Test quality", definition={"instructions": "Summarize QA results."}
+        )
+        AssistantSkill.objects.create(assistant=self.assistant, skill=skill)
+        result = ModelResponse(
+            model="gpt-4o-mini",
+            choices=[
+                {
+                    "message": {"role": "assistant", "content": "汇总上一个自然日的测试质量。"},
+                    "finish_reason": "stop",
+                }
+            ],
+            usage={"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+        )
+        with patch("litellm.completion", return_value=result):
+            response = self.optimize()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"instruction": "汇总上一个自然日的测试质量。"})
+
+    def test_instruction_optimization_accepts_bound_mcp(self):
+        self.configure_optimizer_model(self.a)
+        mcp = MCPServer.objects.create(
+            tenant=self.a, name="Bound MCP", transport=MCPServer.Transport.URL, endpoint="https://example.test/mcp"
+        )
+        AssistantMCP.objects.create(assistant=self.assistant, mcp=mcp)
+        result = ModelResponse(
+            model="gpt-4o-mini",
+            choices=[
+                {
+                    "message": {"role": "assistant", "content": "检查上一个自然日的交付情况。"},
+                    "finish_reason": "stop",
+                }
+            ],
+            usage={"prompt_tokens": 30, "completion_tokens": 12, "total_tokens": 42},
+        )
+        with patch("litellm.completion", return_value=result):
+            response = self.optimize()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, {"instruction": "检查上一个自然日的交付情况。"})
 
     def test_instruction_optimization_rejects_unscoped_requests_before_provider_call(self):
         self.configure_optimizer_model(self.b)

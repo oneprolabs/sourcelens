@@ -25,6 +25,7 @@ from lens.models import (
     Session,
 )
 from lens.services import create_execution_run
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class UnifiedAlertTests(TestCase):
@@ -40,7 +41,7 @@ class UnifiedAlertTests(TestCase):
         self.tenant, _ = Tenant.objects.get_or_create(slug="default", defaults={"name": "Default"})
         self.user = get_user_model().objects.create_user(username="subscriber", email="subscriber@example.com")
         self.admin = get_user_model().objects.create_user(username="operator", is_staff=True)
-        self.node = LensNode.objects.create(name="node")
+        self.node = runtime_node(name="node")
         self.assistant = Assistant.objects.create(tenant=self.tenant, name="Assistant", slug="test", lensnode=self.node)
         TenantMembership.objects.create(user=self.user, tenant=self.tenant, role="member")
         TenantMembership.objects.create(user=self.admin, tenant=self.tenant, role="tenant_admin")

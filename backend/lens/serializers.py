@@ -118,6 +118,13 @@ from .routing_descriptions import (
     build_routing_description,
     refresh_routing_description,
 )
+from .runtime_catalog import PLATFORM_MANAGED
+from .runtime_connections import (
+    INSTANCE_MANAGED,
+    RuntimeConnectionField,
+    validate_connection_change,
+    validate_model_source,
+)
 from .runtime_events import (
     public_step_detail,
     public_run_error,
@@ -809,12 +816,21 @@ class AssistantListSerializer(serializers.ModelSerializer):
     datasource_bindings = DatasourceBindingsField(read_only=True)
     lensnode = serializers.UUIDField(source="lensnode.uuid", read_only=True)
     lensnode_name = serializers.CharField(source="lensnode.name", read_only=True)
+    runtime_connection_ref = serializers.UUIDField(source="runtime_connection_id", read_only=True)
+    runtime_connection_node = serializers.UUIDField(source="runtime_connection.lensnode.uuid", read_only=True, default=None)
+    runtime_connection_default_model_ref = serializers.UUIDField(
+        source="runtime_connection.default_model_ref", read_only=True, default=None,
+    )
+    runtime_connection_node_name = serializers.CharField(
+        source="runtime_connection.lensnode.name", read_only=True, default=None,
+    )
     mode = serializers.CharField(read_only=True)
     collaboration_members = serializers.SerializerMethodField()
     skill_summary = serializers.SerializerMethodField()
     mcp_summary = serializers.SerializerMethodField()
     plugin_summary = serializers.SerializerMethodField()
     supports_document_attachments = serializers.SerializerMethodField()
+    supports_deep_thinking = serializers.SerializerMethodField()
     vision_model_capability = serializers.SerializerMethodField()
     can_process_images = serializers.SerializerMethodField()
     show_citations = serializers.SerializerMethodField()
@@ -841,6 +857,11 @@ class AssistantListSerializer(serializers.ModelSerializer):
             "multimodal_model_ref",
             "lensnode",
             "lensnode_name",
+            "runtime_connection_ref",
+            "runtime_connection_node",
+            "runtime_connection_node_name",
+            "runtime_connection_default_model_ref",
+            "runtime_model_mode",
             "mode",
             "routing_mode",
             "collaboration_members",
@@ -851,6 +872,7 @@ class AssistantListSerializer(serializers.ModelSerializer):
             "mcp_summary",
             "plugin_summary",
             "supports_document_attachments",
+            "supports_deep_thinking",
             "vision_model_capability",
             "can_process_images",
             "show_citations",
@@ -872,6 +894,11 @@ class AssistantListSerializer(serializers.ModelSerializer):
         """Expose the citation display preference for chat clients."""
 
         return assistant.show_citations
+
+    def get_supports_deep_thinking(self, assistant) -> bool:
+        """Expose whether the host can set the Run's reasoning effort."""
+
+        return assistant.runtime_model_mode != INSTANCE_MANAGED
 
     def get_datasource_routing(self, assistant):
         """Expose the data selection mode without other runtime settings."""
@@ -926,7 +953,7 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_supports_document_attachments(self, assistant):
         """Return whether an Assistant can execute with Run documents."""
-        if assistant.use_acp:
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
             return False
         support = self.context.get("document_attachment_support")
         if support is not None:
@@ -954,9 +981,8 @@ class AssistantListSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the Assistant accepts image input."""
-        if assistant.use_acp:
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
             return False
-
         capability = self._vision_capability(assistant)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
@@ -984,6 +1010,7 @@ class AssistantUsageSerializer(AssistantListSerializer):
             "visibility",
             "collaboration_members",
             "supports_document_attachments",
+            "supports_deep_thinking",
             "can_process_images",
             "show_citations",
         ]
@@ -1041,7 +1068,17 @@ class AssistantSerializer(serializers.ModelSerializer):
     kind = serializers.CharField(required=False, write_only=True)
     selected_task = serializers.CharField(required=False, write_only=True)
 
-    use_acp = serializers.BooleanField(read_only=True)
+    runtime_id = serializers.CharField(read_only=True)
+    runtime_connection_ref = RuntimeConnectionField()
+    runtime_connection_name = serializers.CharField(source="runtime_connection.name", read_only=True, default=None)
+    runtime_connection_default_model_ref = serializers.UUIDField(
+        source="runtime_connection.default_model_ref", read_only=True, default=None,
+    )
+    runtime_connection_node = serializers.UUIDField(source="runtime_connection.lensnode.uuid", read_only=True, default=None)
+    runtime_connection_node_name = serializers.CharField(
+        source="runtime_connection.lensnode.name", read_only=True, default=None,
+    )
+    runtime_model_mode = serializers.CharField(read_only=True)
 
     class Meta:
         model = Assistant
@@ -1068,7 +1105,14 @@ class AssistantSerializer(serializers.ModelSerializer):
             "decision_analyses",
             "agent_rounds",
             "deep_thinking",
-            "use_acp",
+            "runtime_id",
+            "runtime_connection_ref",
+            "runtime_connection_name",
+            "runtime_connection_node",
+            "runtime_connection_node_name",
+            "runtime_connection_default_model_ref",
+            "runtime_model_mode",
+            "subscription_model_id",
             "token_budget_profile",
             "max_concurrency",
             "settings",
@@ -1149,17 +1193,7 @@ class AssistantSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         tenant = get_user_tenant(getattr(request, "user", None))
         tenant_id = getattr(tenant, "pk", None)
-        if assistant.lensnode_id:
-            return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
-        cache = getattr(self, "_document_capability_cache", None)
-        if cache is None:
-            cache = {}
-            self._document_capability_cache = cache
-        if assistant.capability not in cache:
-            cache[assistant.capability] = assistant_supports_document_attachments(
-                assistant, tenant_id=tenant_id
-            )
-        return cache[assistant.capability]
+        return assistant_supports_document_attachments(assistant, tenant_id=tenant_id)
 
     def get_vision_model_capability(self, assistant):
         """Return the authoritative capability of the assigned vision model."""
@@ -1168,9 +1202,8 @@ class AssistantSerializer(serializers.ModelSerializer):
 
     def get_can_process_images(self, assistant):
         """Return whether the current assistant can accept image input."""
-        if assistant.use_acp:
+        if assistant.runtime_model_mode == INSTANCE_MANAGED:
             return False
-
         capability = resolve_model_capability(assistant.multimodal_model_ref)
         return bool(
             assistant.status == Assistant.Status.ACTIVE
@@ -1357,16 +1390,10 @@ class AssistantSerializer(serializers.ModelSerializer):
                 {"capability": "capability is not available on LensNode"}
             )
 
-        if getattr(self.instance, "use_acp", False) and (
-            attrs.get("visibility", self.instance.visibility) != Assistant.Visibility.PRIVATE
-            or capability not in {Assistant.Capability.CODE_ANALYSIS, Assistant.Capability.GENERAL_CHAT}
-            or routing_mode != Assistant.RoutingMode.DIRECT
-            or not attrs.get("agent_model_ref", self.instance.agent_model_ref)
-        ):
-            raise serializers.ValidationError({"use_acp": "Turn off ACP before changing this assistant configuration."})
-
         if not requires_workspace:
-            if mode_behavior.requires_skill:
+            connection = attrs.get("runtime_connection") or getattr(self.instance, "runtime_connection", None)
+            model_mode = getattr(connection, "model_source", PLATFORM_MANAGED)
+            if mode_behavior.requires_skill and model_mode != INSTANCE_MANAGED:
                 skill_bindings = attrs.get("skill_bindings")
                 if (
                     skill_bindings is None
@@ -1990,6 +2017,8 @@ class AssistantSerializer(serializers.ModelSerializer):
             Tenant.objects.select_for_update().get(pk=tenant.pk)
             require_member_authority(request, tenant)
             validated_data["owner_user"] = request.user
+        validate_connection_change(validated_data, tenant=tenant)
+        validate_model_source(validated_data, tenant=tenant)
         assistant = Assistant.objects.create(**validated_data)
         replace_datasource_bindings(assistant, datasource_bindings)
         self._sync_bindings(
@@ -2007,9 +2036,6 @@ class AssistantSerializer(serializers.ModelSerializer):
                 assistant,
                 collaboration_member_uuids or [],
             )
-        from lens.assistant_runtime import enable_default_acp
-
-        enable_default_acp(assistant)
         check_assistant_model_refs(assistant)
         refresh_routing_description(assistant)
         return assistant
@@ -2019,6 +2045,8 @@ class AssistantSerializer(serializers.ModelSerializer):
         """Update assistant and optional bindings."""
 
         instance = Assistant.objects.select_for_update().get(pk=instance.pk)
+        validate_connection_change(validated_data, assistant=instance)
+        validate_model_source(validated_data, assistant=instance)
         datasource_bindings = validated_data.pop("datasource_bindings", None)
         replace_datasource_bindings(instance, datasource_bindings)
         was_smart = instance.mode_handler.supports_members
@@ -2048,10 +2076,21 @@ class AssistantManagementDetailSerializer(AssistantSerializer):
     """Expose tenant-scoped ownership and readiness to assistant managers."""
 
     owner_name = serializers.SerializerMethodField()
+    is_owned_by_viewer = serializers.SerializerMethodField()
     management_checks = serializers.SerializerMethodField()
 
     class Meta(AssistantSerializer.Meta):
-        fields = [*AssistantSerializer.Meta.fields, "owner_name", "management_checks"]
+        fields = [*AssistantSerializer.Meta.fields, "owner_name", "is_owned_by_viewer", "management_checks"]
+
+    def get_is_owned_by_viewer(self, assistant) -> bool:
+        """Identify whether the current manager can use their subscription for this assistant."""
+
+        request = self.context.get("request")
+        return bool(
+            assistant.owner_user_id
+            and assistant.owner_user_id == getattr(getattr(request, "user", None), "pk", None)
+            and not is_delegated_request()
+        )
 
     def get_owner_name(self, assistant) -> str | None:
         """Show the current owner only when their membership belongs to this tenant."""
@@ -5272,6 +5311,8 @@ class SessionSerializer(serializers.ModelSerializer):
             "assistant_mode",
             "routing_mode",
             "allowed_assistant_uuids",
+            "model_ref",
+            "subscription_model_id",
             "routing_assistants",
             "user",
             "source",
@@ -5298,6 +5339,53 @@ class SessionSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def validate_model_ref(self, value):
+        """Allow only active tenant chat models for this conversation."""
+
+        if value is None:
+            return value
+        instance = self.instance
+        tenant = getattr(instance, "tenant", None)
+        if instance is None or instance.assistant.runtime_model_mode == INSTANCE_MANAGED:
+            raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE")
+        from .model_scope import configured_model_ref
+
+        try:
+            configured_model_ref(value, tenant)
+        except ValueError as exc:
+            raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE") from exc
+        return value
+
+    def validate_subscription_model_id(self, value):
+        """Allow only models reported by the authorized tenant subscription runtime."""
+
+        instance = self.instance
+        if not value:
+            return ""
+        if instance is None or instance.assistant.runtime_model_mode != INSTANCE_MANAGED:
+            raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE")
+        from .runtime_connections import subscription_catalog
+
+        status, models = subscription_catalog(instance.tenant_id, instance.assistant.runtime_connection)
+        if status != "authorized" or value not in models:
+            raise serializers.ValidationError("SESSION_MODEL_UNAVAILABLE")
+        return value
+
+    def validate(self, attrs):
+        """Keep platform and tenant subscription model selections mutually exclusive."""
+
+        attrs = super().validate(attrs)
+        instance = self.instance
+        mode = instance.assistant.runtime_model_mode if instance is not None else PLATFORM_MANAGED
+        if mode == INSTANCE_MANAGED:
+            if attrs.get("model_ref") is not None:
+                raise serializers.ValidationError({"model_ref": "SESSION_MODEL_UNAVAILABLE"})
+            if "subscription_model_id" in attrs:
+                attrs["subscription_model_id"] = attrs["subscription_model_id"] or ""
+        elif attrs.get("subscription_model_id"):
+            raise serializers.ValidationError({"subscription_model_id": "SESSION_MODEL_UNAVAILABLE"})
+        return attrs
 
     def get_routing_assistants(self, obj):
         """Return the frozen assistant range for a smart-routing session."""
@@ -5602,7 +5690,7 @@ class RunCreateSerializer(serializers.Serializer):
     def create(self, validated_data):
         session = self.context["session"]
         request = self.context.get("request")
-        auth = request.auth if request else None
+        auth = getattr(request, "auth", None)
         run_inline = validated_data.get("run_inline", False)
         try:
             run = create_execution_run(

@@ -8,71 +8,114 @@
   >
     <section class="detail-panel">
       <div class="detail-panel-heading">
-        <h2>{{ t('lensAdmin.assistantDetail.modelsAndBudget') }}</h2>
+        <h2>{{ t('lensAdmin.assistantRuntime.executionMode') }}</h2>
       </div>
       <div class="assistant-runtime-grid">
-        <BaseSelect
-          v-model="draft.agent_model_ref"
+        <AssistantRuntimeConnectionSelect
+          :model-value="draft.runtime_connection_ref"
+          :connection-name="assistant.runtime_connection_name || ''"
+          :model-source="draft.runtime_model_mode"
+          :model-override="Boolean(draft.agent_model_ref)"
+          :model-label="currentModelLabel"
           variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.model')"
-          :disabled="locked || !models"
-        >
-          <option value="">{{ modelLabel(null) }}</option>
-          <option
-            v-if="missingModel"
-            :value="baseline.agent_model_ref"
-            disabled
-          >
-            {{ modelLabel(baseline.agent_model_ref) }}
-          </option>
-          <option v-for="model in models" :key="model.uuid" :value="model.uuid">
-            {{ formatLLMConfigLabel(model) }}
-          </option>
-          <template #option="{ option }">
-            <span class="whitespace-normal break-words">{{
-              option.label
-            }}</span>
-          </template>
-        </BaseSelect>
-        <BaseSelect
-          v-model="draft.deep_thinking"
-          variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.thinking')"
-          :disabled="locked"
-        >
-          <option value="standard">
-            {{ t('lensAdmin.assistantRuntime.standard') }}
-          </option>
-          <option value="deep">
-            {{ t('lensAdmin.assistantRuntime.deep') }}
-          </option>
-        </BaseSelect>
-        <BaseSelect
-          v-if="showRuntime"
-          v-model="runtimeChoice"
-          variant="unstyled"
-          :label="t('lensAdmin.assistantRuntime.executionMode')"
-          :help="draft.use_acp ? t('lensAdmin.assistantRuntime.codexHelp') : ''"
-          :disabled="locked"
-        >
-          <option value="deep-agents">Deep Agents</option>
-          <option value="codex">Codex</option>
-        </BaseSelect>
-        <label v-for="field in budgetFields" :key="field">
-          <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
-          <input
-            v-model.number="draft[field]"
-            :name="field"
-            :aria-describedby="`${formId}-budget-hint`"
-            :disabled="locked"
-            required
-            type="number"
-            min="0"
-            max="2147483647"
-            step="1"
-          />
-        </label>
+          :connections="connections"
+          :disabled="locked || loadingConnections || connectionsError"
+          @update:model-value="selectConnection"
+        />
       </div>
+      <div
+        v-if="connectionsError"
+        class="assistant-runtime-message"
+        role="alert"
+      >
+        <p>{{ t('lensAdmin.assistantRuntime.connectionsFailed') }}</p>
+        <BaseButton variant="outline" @click="loadConnections">{{
+          t('common.tryAgain')
+        }}</BaseButton>
+      </div>
+    </section>
+
+    <section class="detail-panel">
+      <details class="assistant-runtime-other">
+        <summary>
+          {{ t('lensAdmin.assistantRuntime.advancedSettings') }}
+        </summary>
+        <div class="assistant-runtime-grid">
+          <AssistantRuntimeModelSource
+            :model-value="draft.runtime_model_mode"
+            v-model:subscription-model-id="draft.subscription_model_id"
+            variant="unstyled"
+            :connection-ref="draft.runtime_connection_ref"
+            :connections="connections"
+            :disabled="locked || loadingConnections"
+          />
+          <BaseSelect
+            v-if="!personal"
+            v-model="draft.agent_model_ref"
+            variant="unstyled"
+            :label="t('lensAdmin.assistantRuntime.model')"
+            :disabled="locked || !models"
+          >
+            <option value="">{{ modelLabel(null) }}</option>
+            <option
+              v-if="missingModel"
+              :value="baseline.agent_model_ref"
+              disabled
+            >
+              {{ modelLabel(baseline.agent_model_ref) }}
+            </option>
+            <option
+              v-for="model in models"
+              :key="model.uuid"
+              :value="model.uuid"
+            >
+              {{ formatLLMConfigLabel(model) }}
+            </option>
+            <template #option="{ option }">
+              <span class="whitespace-normal break-words">{{
+                option.label
+              }}</span>
+            </template>
+          </BaseSelect>
+          <BaseSelect
+            v-if="!personal"
+            v-model="draft.deep_thinking"
+            variant="unstyled"
+            :label="t('lensAdmin.assistantRuntime.thinking')"
+            :disabled="locked"
+          >
+            <option value="standard">
+              {{ t('lensAdmin.assistantRuntime.standard') }}
+            </option>
+            <option value="deep">
+              {{ t('lensAdmin.assistantRuntime.deep') }}
+            </option>
+          </BaseSelect>
+          <label v-for="field in personal ? [] : budgetFields" :key="field">
+            <span>{{ t(`lensAdmin.assistantRuntime.${field}`) }}</span>
+            <input
+              v-model.number="draft[field]"
+              :name="field"
+              :aria-describedby="`${formId}-budget-hint`"
+              :disabled="locked"
+              required
+              type="number"
+              min="0"
+              max="2147483647"
+              step="1"
+            />
+          </label>
+        </div>
+        <div v-if="!personal && modelError" class="assistant-runtime-message" role="alert">
+          <p>{{ t('lensAdmin.assistantRuntime.modelsFailed') }}</p>
+          <BaseButton variant="outline" @click="loadModels">{{
+            t('common.tryAgain')
+          }}</BaseButton>
+        </div>
+        <p v-if="!personal" :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
+          {{ t('lensAdmin.executionBudgetHint') }}
+        </p>
+      </details>
     </section>
 
     <section class="detail-panel">
@@ -81,9 +124,9 @@
       </div>
       <div class="assistant-runtime-node">
         <Server :size="16" aria-hidden="true" />
-        <span>{{ lensnodeName }}</span>
+        <span>{{ personal ? t('lensAdmin.assistantRuntime.subscriptionNode') : connectionNode || nodeName }}</span>
         <span
-          v-if="nodeState"
+          v-if="!personal && !connectionNode && !connectionChanged && nodeState"
           class="assistant-runtime-node-state"
           :data-online="nodeState === 'online'"
         >
@@ -92,12 +135,6 @@
       </div>
     </section>
 
-    <div v-if="modelError" class="assistant-runtime-message" role="alert">
-      <p>{{ t('lensAdmin.assistantRuntime.modelsFailed') }}</p>
-      <BaseButton variant="outline" @click="loadModels">{{
-        t('common.tryAgain')
-      }}</BaseButton>
-    </div>
     <div
       v-if="error"
       ref="errorRegion"
@@ -116,9 +153,6 @@
       </BaseButton>
     </div>
 
-    <p :id="`${formId}-budget-hint`" class="assistant-runtime-hint">
-      {{ t('lensAdmin.executionBudgetHint') }}
-    </p>
     <details class="assistant-runtime-other">
       <summary>{{ t('lensAdmin.assistantRuntime.otherSettings') }}</summary>
       <dl class="detail-definition-grid">
@@ -137,12 +171,18 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { llmAdminApi } from '@/admin/api/llmAdmin'
-import { getAssistant, updateAssistantRuntime } from '@/api/lens'
+import {
+  getAssistant,
+  listAssistantRuntimeConnections,
+  updateAssistantRuntime
+} from '@/api/lens'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { lensConfigurationErrorMessage } from '@/utils/lensConfigurationErrors'
 
 import { formatLLMConfigLabel, normalizeList } from './adminHelpers'
+import AssistantRuntimeConnectionSelect from './AssistantRuntimeConnectionSelect.vue'
+import AssistantRuntimeModelSource from './AssistantRuntimeModelSource.vue'
 
 const props = defineProps({
   assistant: { type: Object, required: true },
@@ -164,6 +204,9 @@ const draft = ref({})
 const models = ref(null)
 const modelError = ref(false)
 const loadingModels = ref(false)
+const connections = ref([])
+const loadingConnections = ref(false)
+const connectionsError = ref(false)
 const error = ref('')
 const errorRegion = ref(null)
 const conflict = ref(false)
@@ -174,6 +217,17 @@ let disposed = false
 const locked = computed(
   () => !props.editable || saving.value || reloading.value || conflict.value
 )
+const personal = computed(
+  () => selectedConnection.value?.model_source === 'instance_managed'
+)
+const selectedConnection = computed(() =>
+  connections.value.find(({ ref }) => ref === draft.value.runtime_connection_ref)
+)
+const connectionNode = computed(() => selectedConnection.value?.lensnode_name)
+const connectionChanged = computed(() => draft.value.runtime_connection_ref !== baseline.value.runtime_connection_ref)
+const nodeName = computed(() =>
+  (!connectionChanged.value && props.lensnodeName) || t('lensAdmin.runtimeConnections.automatic')
+)
 const missingModel = computed(
   () =>
     baseline.value.agent_model_ref &&
@@ -181,6 +235,34 @@ const missingModel = computed(
       (model) => model.uuid === baseline.value.agent_model_ref
     )
 )
+const currentModelLabel = computed(() => {
+  if (personal.value) {
+    const selected = (selectedConnection.value?.subscription_models || []).find(
+      ({ id }) => id === draft.value.subscription_model_id
+    )
+    return (
+      selected?.name ||
+      t('lensAdmin.assistantRuntime.subscriptionDefaultModel')
+    )
+  }
+  if (draft.value.agent_model_ref) {
+    return modelLabel(draft.value.agent_model_ref)
+  }
+  const connectionDefault = selectedConnection.value?.default_model_ref
+  if (connectionDefault) {
+    const model = models.value?.find(
+      ({ uuid }) => uuid === connectionDefault
+    )
+    return model
+      ? formatLLMConfigLabel(model)
+      : t('lensAdmin.assistantRuntime.defaultConnectionModel')
+  }
+  const tenantDefault =
+    models.value?.find((model) => model.is_default) || models.value?.[0]
+  return tenantDefault
+    ? formatLLMConfigLabel(tenantDefault)
+    : t('lensAdmin.assistantRuntime.defaultModel')
+})
 const changes = computed(() =>
   Object.fromEntries(
     Object.entries(draft.value).filter(
@@ -188,19 +270,6 @@ const changes = computed(() =>
     )
   )
 )
-const showRuntime = computed(
-  () =>
-    props.assistant.visibility === 'private' &&
-    ['code_analysis', 'general_chat'].includes(props.assistant.capability) &&
-    (props.assistant.mode || props.assistant.routing_mode || 'direct') ===
-      'direct'
-)
-const runtimeChoice = computed({
-  get: () => (draft.value.use_acp ? 'codex' : 'deep-agents'),
-  set: (value) => {
-    draft.value.use_acp = value === 'codex'
-  }
-})
 const dirty = computed(() => Object.keys(changes.value).length > 0)
 const canSave = computed(
   () => !locked.value && Boolean(baselineVersion.value) && dirty.value
@@ -209,7 +278,7 @@ const canSave = computed(
 function modelLabel(ref) {
   return ref
     ? props.modelNames[ref] || t('lensAdmin.assistantDetail.modelConfigured')
-    : t('lensAdmin.assistantRuntime.defaultModel')
+    : t(`lensAdmin.assistantRuntime.${selectedConnection.value?.default_model_ref ? 'defaultConnectionModel' : 'defaultModel'}`)
 }
 
 function reset(assistant) {
@@ -217,7 +286,9 @@ function reset(assistant) {
   baseline.value = {
     agent_model_ref: assistant.agent_model_ref || '',
     deep_thinking: assistant.deep_thinking ? 'deep' : 'standard',
-    use_acp: assistant.use_acp === true,
+    runtime_connection_ref: assistant.runtime_connection_ref || '',
+    runtime_model_mode: assistant.runtime_model_mode || 'platform_managed',
+    subscription_model_id: assistant.subscription_model_id || '',
     ...Object.fromEntries(
       budgetFields.map((key) => [
         key,
@@ -231,7 +302,7 @@ function reset(assistant) {
 }
 
 async function loadModels() {
-  if (models.value || loadingModels.value || !props.editable) return
+  if (models.value || loadingModels.value || !props.editable || personal.value) return
   loadingModels.value = true
   modelError.value = false
   try {
@@ -250,6 +321,19 @@ async function loadModels() {
   }
 }
 
+async function loadConnections() {
+  if (loadingConnections.value || !props.editable) return
+  loadingConnections.value = true
+  connectionsError.value = false
+  try {
+    connections.value = normalizeList(await listAssistantRuntimeConnections())
+  } catch {
+    connectionsError.value = true
+  } finally {
+    loadingConnections.value = false
+  }
+}
+
 async function showSaveError(message) {
   error.value = message
   await nextTick()
@@ -263,11 +347,15 @@ async function save() {
   try {
     const assistant = await updateAssistantRuntime(props.assistant.uuid, {
       updated_at: baselineVersion.value,
-      ...changes.value,
-      ...('agent_model_ref' in changes.value && {
+      ...Object.fromEntries(Object.entries(changes.value).filter(([key]) =>
+        personal.value
+          ? ['runtime_connection_ref', 'subscription_model_id'].includes(key)
+          : !['runtime_model_mode', 'subscription_model_id'].includes(key)
+      )),
+      ...(!personal.value && 'agent_model_ref' in changes.value && {
         agent_model_ref: changes.value.agent_model_ref || null
       }),
-      ...('deep_thinking' in changes.value && {
+      ...(!personal.value && 'deep_thinking' in changes.value && {
         deep_thinking: changes.value.deep_thinking === 'deep'
       })
     })
@@ -302,6 +390,7 @@ async function reload() {
     reset(assistant)
     models.value = null
     loadModels()
+    loadConnections()
     emit('updated', assistant, false)
     await nextTick()
     form.value?.focus({ preventScroll: true })
@@ -320,10 +409,29 @@ watch(
   },
   { immediate: true }
 )
+function selectConnection(ref) {
+  const connection = connections.value.find((item) => item.ref === ref)
+  const source = connection?.model_source || 'platform_managed'
+  if (
+    draft.value.runtime_connection_ref !== ref &&
+    draft.value.runtime_model_mode === 'instance_managed' &&
+    source === 'instance_managed'
+  ) {
+    draft.value.subscription_model_id = ''
+  }
+  draft.value.runtime_connection_ref = ref
+  draft.value.runtime_model_mode = source
+}
+watch(personal, (enabled) => {
+  if (!enabled && props.active) loadModels()
+})
 watch(
   () => props.active && props.editable,
   (active) => {
-    if (active) loadModels()
+    if (active) {
+      loadModels()
+      loadConnections()
+    }
   },
   { immediate: true }
 )

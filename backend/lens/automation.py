@@ -24,6 +24,7 @@ from .services import (
     LensNodeDispatchError,
     create_execution_run,
 )
+from .runtime_catalog import INSTANCE_MANAGED
 from .runtime_events import public_run_error
 from .session_deletion import delete_sessions
 
@@ -150,6 +151,8 @@ def _validate_task_assistant(tenant, assistant):
         or assistant.status != Assistant.Status.ACTIVE
     ):
         raise LensNodeDispatchError("AUTOMATION_ASSISTANT_UNAVAILABLE")
+    if assistant.runtime_model_mode == INSTANCE_MANAGED:
+        raise LensNodeDispatchError("AUTOMATION_RUNTIME_UNSUPPORTED")
 
 
 def validate_automation_assistant(tenant, assistant):
@@ -168,7 +171,7 @@ def validate_automation_assistant(tenant, assistant):
         ):
             raise LensNodeDispatchError("AUTOMATION_DATA_SOURCE_UNAVAILABLE")
     try:
-        model_ref = authorized_model_ref(assistant.agent_model_ref, tenant)
+        model_ref = authorized_model_ref(assistant.agent_model_ref or assistant.runtime_connection.default_model_ref, tenant)
     except ValueError:
         raise LensNodeDispatchError("AUTOMATION_MODEL_UNAVAILABLE") from None
     return model_ref, bindings

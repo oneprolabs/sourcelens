@@ -49,6 +49,14 @@ from lens.models import (
 )
 from lens.node_access import nodes_available_to_tenant
 from lens.protected_run_delivery import schedule_protected_run_enqueue
+from lens.runtime_capabilities import SNAPSHOT_KEY, match_runtime
+from lens.runtime_connections import (
+    CONNECTION_UNAVAILABLE,
+    INSTANCE_MANAGED,
+    SUBSCRIPTION_SCOPE,
+    admitted_runtime,
+    connection_allows_run,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +92,6 @@ def _assistant_snapshot(assistant):
         "slug": assistant.slug,
         "capability": assistant.capability,
         "routing_mode": assistant.routing_mode,
-        "use_acp": assistant.use_acp and assistant.can_use_acp,
         "deep_thinking": assistant.deep_thinking,
         "agent_rounds": assistant.agent_rounds,
         "token_budget_profile": assistant.token_budget_profile,
@@ -124,6 +131,8 @@ def create_evaluation_run(
     from lens.evaluation.models import EvaluationDataset
 
     dataset = EvaluationDataset.objects.select_for_update().get(pk=dataset.pk)
+    if dataset.assistant.runtime_model_mode == INSTANCE_MANAGED:
+        raise ValueError(SUBSCRIPTION_SCOPE)
     if dataset.tenant_id != dataset.assistant.tenant_id:
         raise ValueError("EVALUATION_TENANT_MISMATCH")
     if dataset.tenant_id is not None and dataset.tenant.status != "active":
@@ -173,6 +182,16 @@ def create_evaluation_run(
         "label": label,
         "options": runtime_config,
     }
+    from lens.services import execution_task_for_capability, freeze_runtime_models
+
+    assistant = dataset.assistant
+    requirement = admitted_runtime(
+        assistant, dataset.tenant_id, execution_task_for_capability(assistant.capability), "evaluation",
+    )
+    if not requirement:
+        raise ValueError(CONNECTION_UNAVAILABLE)
+    snapshot[SNAPSHOT_KEY] = requirement
+    snapshot.update(freeze_runtime_models(assistant, dataset.tenant, requirement))
     evaluation_run = EvaluationRun.objects.create(
         dataset=dataset,
         requested_by=requested_by,
@@ -196,20 +215,22 @@ def _metric_configs_from_snapshot(evaluation_run):
     return metrics_snapshot(resolve_metric_configs(_metric_rows()))
 
 
-def _batch_uses_acp(evaluation_run):
-    """Keep batches created before evaluation ACP on their original runtime."""
-
-    return (evaluation_run.config_snapshot or {}).get("assistant", {}).get("use_acp") is True
-
-
 def _select_node(evaluation_run):
     """Return the next dispatch node and a waiting reason when none is free.
 
     Only nodes in the globally configured pool are considered.
     """
 
+    snapshot = evaluation_run.config_snapshot or {}
+    requirement = snapshot.get(SNAPSHOT_KEY)
+    if not isinstance(requirement, dict):
+        return None, WAITING_NO_NODE
     assistant = evaluation_run.dataset.assistant
-    selection = {"tenant_id": evaluation_run.tenant_id, "require_acp": _batch_uses_acp(evaluation_run)}
+    selection = {
+        "tenant_id": evaluation_run.tenant_id,
+        "agent_runtime": requirement,
+        "connection_node_uuid": requirement.get("target_node_uuid"),
+    }
     if not evaluation_candidate_nodes(assistant, **selection):
         return None, WAITING_NO_NODE
     available = destination_nodes_with_capacity(assistant, **selection)
@@ -376,7 +397,7 @@ def _case_session(evaluation_run, case):
 def ensure_case_run(evaluation_run, case, node=None):
     """Return the case Run, creating it once per batch and case."""
 
-    from lens.services import create_execution_run
+    from lens.services import LensNodeDispatchError, create_execution_run
 
     validate_evaluation_scope(evaluation_run, case, require_active=True)
     key = case_run_key(evaluation_run, case)
@@ -384,8 +405,24 @@ def ensure_case_run(evaluation_run, case, node=None):
     if existing is not None:
         validate_evaluation_scope(evaluation_run, case, existing)
         return existing
+    batch = EvaluationRun.objects.select_for_update().only("config_snapshot").get(pk=evaluation_run.pk)
+    evaluation_run.config_snapshot = batch.config_snapshot
+    snapshot = batch.config_snapshot
+    requirement = snapshot.get(SNAPSHOT_KEY)
+    if not connection_allows_run(requirement, evaluation_run.tenant_id):
+        raise LensNodeDispatchError(CONNECTION_UNAVAILABLE)
+    if node is None:
+        node, _ = _select_node(evaluation_run)
+    agent_runtime = match_runtime(node, requirement)
+    if agent_runtime is None:
+        raise LensNodeDispatchError("RUNTIME_UNAVAILABLE")
+    if "revision" not in requirement:
+        snapshot = {**snapshot, SNAPSHOT_KEY: agent_runtime}
+        batch.config_snapshot = snapshot
+        batch.save(update_fields=["config_snapshot", "updated_at"])
+        evaluation_run.config_snapshot = snapshot
     session = _case_session(evaluation_run, case)
-    frozen = (evaluation_run.config_snapshot or {}).get("case_expectations", {}).get(str(case.uuid), {})
+    frozen = snapshot.get("case_expectations", {}).get(str(case.uuid), {})
     return create_execution_run(
         session=session,
         question=frozen.get("input", case.input),
@@ -393,7 +430,7 @@ def ensure_case_run(evaluation_run, case, node=None):
         enqueue=False,
         run_source=Run.Source.EVALUATION,
         evaluation_lensnode=node,
-        evaluation_use_acp=_batch_uses_acp(evaluation_run),
+        evaluation_snapshot=snapshot,
     )
 
 
@@ -1007,6 +1044,9 @@ def retry_failed_cases(evaluation_run_uuid):
     validate_evaluation_scope(evaluation_run, require_active=True)
     retryable = _retryable_evaluation_results(evaluation_run)
     snapshot = dict(evaluation_run.config_snapshot or {})
+    requirement = snapshot.get(SNAPSHOT_KEY)
+    if not requirement or not connection_allows_run(requirement, evaluation_run.tenant_id):
+        raise ValueError(CONNECTION_UNAVAILABLE)
     retry_keys = dict(snapshot.get("case_retry_keys") or {})
     for result in retryable:
         retry_keys[str(result.case_id)] = str(uuid.uuid4())

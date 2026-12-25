@@ -23,6 +23,7 @@ from lens.models import (
     RunExecution,
     Session,
 )
+from lens.runtime_capabilities import CAPABILITY_LABEL, SNAPSHOT_KEY, runtime_requirement
 from lens.services import (
     LENSNODE_DISCONNECT_GRACE_SECONDS_DEFAULT,
     RECONCILE_CONFIRM_GRACE_SECONDS_DEFAULT,
@@ -35,6 +36,8 @@ from lens.tasks import (
     check_lensnode_disconnect_grace_period,
     register_datasource_conversion_task,
 )
+from lens.tests.runtime_fixtures import runtime_node
+from lens.runtime_catalog import DEFAULT_CONNECTION
 
 User = get_user_model()
 
@@ -53,7 +56,7 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
             email="grace-user@example.com",
             password="pass12345",
         )
-        self.lensnode = LensNode.objects.create(
+        self.lensnode = runtime_node(
             name="Grace LensNode",
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
@@ -95,82 +98,71 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
             run=run, lensnode=self.lensnode, dispatch_id=dispatch_id
         )
         async_to_sync(self._dispatch_identity_after_replacement)(
-            token, run.uuid, dispatch_id
+            token, run.uuid, dispatch_id, run.execution.runtime_snapshot[SNAPSHOT_KEY],
         )
         attempt.refresh_from_db()
         self.assertTrue(attempt.delivery_connection_id)
         self.assertEqual(attempt.delivery_executor_instance_id, "old-process")
 
-    def test_dispatch_is_bound_before_hello(self):
+    def test_dispatch_waits_for_hello_then_binds_the_executor(self):
         token = issue_lensnode_token(self.lensnode)
         run = self._make_running_run()
         dispatch_id = uuid.uuid4()
         run.execution.dispatch_id = dispatch_id
         run.execution.save(update_fields=["dispatch_id"])
         attempt = RunDispatchAttempt.objects.create(run=run, lensnode=self.lensnode, dispatch_id=dispatch_id)
-        async_to_sync(self._dispatch_before_hello)(token, run.uuid, dispatch_id)
+        async_to_sync(self._dispatch_after_hello)(token, run.uuid, dispatch_id, run.execution.runtime_snapshot[SNAPSHOT_KEY])
         attempt.refresh_from_db()
         self.assertEqual(attempt.delivery_executor_instance_id, "early-process")
 
-    def test_workspace_is_bound_before_hello_and_cannot_change(self):
+    def test_dispatch_binds_the_reported_workspace_and_it_cannot_change(self):
         token = issue_lensnode_token(self.lensnode)
         run = self._make_running_run()
         dispatch_id, workspace_id = uuid.uuid4(), uuid.uuid4()
         run.execution.dispatch_id = dispatch_id
         run.execution.save(update_fields=["dispatch_id"])
         attempt = RunDispatchAttempt.objects.create(run=run, lensnode=self.lensnode, dispatch_id=dispatch_id)
-        async_to_sync(self._dispatch_before_hello_with_workspace)(token, run.uuid, dispatch_id, workspace_id)
+        async_to_sync(self._dispatch_after_hello)(
+            token, run.uuid, dispatch_id, run.execution.runtime_snapshot[SNAPSHOT_KEY], workspace_id,
+        )
         attempt.refresh_from_db()
         self.assertEqual(attempt.delivery_workspace_id, str(workspace_id))
 
-    async def _dispatch_before_hello_with_workspace(self, token, run_uuid, dispatch_id, workspace_id):
+    async def _dispatch_after_hello(self, token, run_uuid, dispatch_id, runtime, workspace_id=None):
         from channels.layers import get_channel_layer
         from channels.testing import WebsocketCommunicator
         from lens.services import lensnode_group_name
 
-        socket = WebsocketCommunicator(
-            application,
-            f"/ws/lens/lensnodes/?token={token}&executor_instance_id=early-process&workspace_id={workspace_id}",
-        )
+        url = f"/ws/lens/lensnodes/?token={token}&executor_instance_id=early-process"
+        if workspace_id:
+            url += f"&workspace_id={workspace_id}"
+        socket = WebsocketCommunicator(application, url)
         self.assertTrue((await socket.connect())[0])
         await socket.receive_json_from()
         payload = {
             "type": "run_start", "run_uuid": str(run_uuid), "dispatch_id": str(dispatch_id),
-            "delivery_fence_v1": True,
+            "delivery_fence_v1": True, SNAPSHOT_KEY: runtime,
         }
-        await get_channel_layer().group_send(
-            lensnode_group_name(self.lensnode.uuid), {"type": "lensnode.command", "payload": payload}
-        )
+        event = {"type": "lensnode.command", "payload": payload}
+        group = lensnode_group_name(self.lensnode.uuid)
+        await get_channel_layer().group_send(group, event)
+        self.assertTrue(await socket.receive_nothing(timeout=0.2))
+        hello = {
+            "type": "hello", "executor_instance_id": "early-process", "labels": self.lensnode.labels,
+            "active_runs": [str(run_uuid)],
+        }
+        if workspace_id:
+            hello["workspace_id"] = str(workspace_id)
+        await socket.send_json_to(hello)
+        self.assertEqual((await socket.receive_json_from())["type"], "hello_ack")
+        await get_channel_layer().group_send(group, event)
         self.assertEqual(await socket.receive_json_from(), payload)
-        await socket.send_json_to({
-            "type": "hello", "executor_instance_id": "early-process", "workspace_id": str(uuid.uuid4()),
-        })
+        changed = {"workspace_id": str(uuid.uuid4())} if workspace_id else {"executor_instance_id": "different-process"}
+        await socket.send_json_to({**hello, **changed})
         self.assertEqual(await socket.receive_output(), {"type": "websocket.close", "code": 4400})
         await socket.disconnect()
 
-    async def _dispatch_before_hello(self, token, run_uuid, dispatch_id):
-        from channels.layers import get_channel_layer
-        from channels.testing import WebsocketCommunicator
-        from lens.services import lensnode_group_name
-
-        socket = WebsocketCommunicator(
-            application, f"/ws/lens/lensnodes/?token={token}&executor_instance_id=early-process"
-        )
-        self.assertTrue((await socket.connect())[0])
-        await socket.receive_json_from()
-        payload = {
-            "type": "run_start", "run_uuid": str(run_uuid), "dispatch_id": str(dispatch_id),
-            "delivery_fence_v1": True,
-        }
-        await get_channel_layer().group_send(
-            lensnode_group_name(self.lensnode.uuid), {"type": "lensnode.command", "payload": payload}
-        )
-        self.assertEqual(await socket.receive_json_from(), payload)
-        await socket.send_json_to({"type": "hello", "executor_instance_id": "different-process"})
-        self.assertEqual(await socket.receive_output(), {"type": "websocket.close", "code": 4400})
-        await socket.disconnect()
-
-    async def _dispatch_identity_after_replacement(self, token, run_uuid, dispatch_id):
+    async def _dispatch_identity_after_replacement(self, token, run_uuid, dispatch_id, runtime):
         from channels.layers import get_channel_layer
         from channels.testing import WebsocketCommunicator
         from lens.services import lensnode_group_name
@@ -184,6 +176,7 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
                 "type": "hello",
                 "executor_instance_id": "old-process",
                 "active_runs": [str(run_uuid)],
+                "labels": self.lensnode.labels,
             }
         )
         self.assertEqual((await old.receive_json_from())["type"], "hello_ack")
@@ -192,6 +185,7 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
             "run_uuid": str(run_uuid),
             "dispatch_id": str(dispatch_id),
             "delivery_fence_v1": True,
+            SNAPSHOT_KEY: runtime,
         }
         event = {"type": "lensnode.command", "payload": payload}
         await get_channel_layer().group_send(
@@ -508,9 +502,58 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
             async_to_sync(self._superseded_connection_report)(token, "hello")
         reconcile.assert_not_called()
 
+    def test_replacement_socket_requires_its_own_runtime_report(self):
+        token = issue_lensnode_token(self.lensnode)
+        async_to_sync(self._versioned_start_after_replacement)(token)
+        self.lensnode.refresh_from_db()
+        self.assertNotIn(CAPABILITY_LABEL, self.lensnode.labels)
+        self.assertTrue(self.lensnode.labels["run_checkpoint_resume"])
+
+    async def _versioned_start_after_replacement(self, token):
+        from channels.layers import get_channel_layer
+        from channels.testing import WebsocketCommunicator
+
+        from lens.services import lensnode_group_name
+
+        contract = runtime_requirement("knowledge_qa", runtime_id="deep-agents", profile="interactive")
+        contract.update(revision="release-r1", target_node_uuid=str(self.lensnode.uuid),
+                        connection_ref=str(DEFAULT_CONNECTION), connection_version=1)
+        labels = {**self.lensnode.labels, CAPABILITY_LABEL: [{
+            "runtime_id": contract["runtime_id"], "revision": contract["revision"],
+            "supports": [{
+                "task": contract["task"], "profile": contract["profile"], "features": [],
+                "model_modes": [contract["model_mode"]],
+            }],
+        }]}
+        path = f"/ws/lens/lensnodes/?token={token}"
+        old = WebsocketCommunicator(application, path)
+        replacement = WebsocketCommunicator(application, path)
+        self.assertTrue((await old.connect())[0])
+        await old.receive_json_from()
+        await old.send_json_to({"type": "hello", "labels": labels})
+        self.assertEqual((await old.receive_json_from())["type"], "hello_ack")
+
+        payload = {"type": "run_start", "run_uuid": str(uuid.uuid4()), SNAPSHOT_KEY: contract}
+        group = lensnode_group_name(self.lensnode.uuid)
+        event = {"type": "lensnode.command", "payload": payload}
+        await get_channel_layer().group_send(group, event)
+        self.assertEqual(await old.receive_json_from(), payload)
+
+        self.assertTrue((await replacement.connect())[0])
+        await replacement.receive_json_from()
+        await get_channel_layer().group_send(group, event)
+        self.assertTrue(await replacement.receive_nothing(timeout=0.2))
+        await replacement.send_json_to({"type": "hello"})
+        self.assertEqual((await replacement.receive_json_from())["type"], "hello_ack")
+        await get_channel_layer().group_send(group, event)
+        self.assertTrue(await replacement.receive_nothing(timeout=0.2))
+        await old.disconnect()
+        await replacement.disconnect()
+
     def test_superseded_connection_does_not_receive_new_commands(self):
         token = issue_lensnode_token(self.lensnode)
-        async_to_sync(self._superseded_connection_command)(token)
+        run = self._make_running_run()
+        async_to_sync(self._superseded_connection_command)(token, run.execution.runtime_snapshot[SNAPSHOT_KEY])
 
     def test_superseded_connection_cannot_satisfy_health_probe(self):
         token = issue_lensnode_token(self.lensnode)
@@ -576,7 +619,7 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
         await old.disconnect()
         await new.disconnect()
 
-    async def _superseded_connection_command(self, token):
+    async def _superseded_connection_command(self, token, runtime):
         from channels.layers import get_channel_layer
         from channels.testing import WebsocketCommunicator
         from lens.services import lensnode_group_name
@@ -587,7 +630,9 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
         await old.receive_json_from()
         self.assertTrue((await new.connect())[0])
         await new.receive_json_from()
-        payload = {"type": "run_start", "run_uuid": "example"}
+        await new.send_json_to({"type": "hello", "labels": self.lensnode.labels})
+        self.assertEqual((await new.receive_json_from())["type"], "hello_ack")
+        payload = {"type": "run_start", "run_uuid": "example", SNAPSHOT_KEY: runtime}
         await get_channel_layer().group_send(
             lensnode_group_name(self.lensnode.uuid),
             {"type": "lensnode.command", "payload": payload},

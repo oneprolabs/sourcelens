@@ -131,7 +131,7 @@ def _collect_report(config, command, cancel_event, on_activity, emit_progress):
     if (
         command.get("chatgpt_read_only_v1") is not True or command.get("automation_deliverables_v1") is not True
         or not command.get("tenant_uuid") or not command.get("admission_id") or command.get("resume")
-        or command.get("use_acp") or command.get("loaded_plugins") or command.get("loaded_mcps") or len(skills) != 1
+        or command.get("loaded_plugins") or command.get("loaded_mcps") or len(skills) != 1
         or skills[0].get("skill_package_name") != PACKAGE or skills[0].get("package_hash") != PACKAGE_HASH
     ):
         raise TestPlanItAutomationError("TESTPLANIT_REPORT_PACKAGE_UNAUTHORIZED")

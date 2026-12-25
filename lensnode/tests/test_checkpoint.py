@@ -655,3 +655,64 @@ def test_resume_defaults_to_no_decision_gate_verdicts(tmp_path, monkeypatch):
         checkpoint._saver = None
 
     assert state.decision_gates == {}
+
+
+def test_resume_roundtrips_acp_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("LENSNODE_CHECKPOINT_DIR", str(tmp_path))
+    checkpoint._saver = None
+    run_uuid = "00000000-0000-0000-0000-000000000024"
+    checkpoint.save_resume_metadata(run_uuid, str(tmp_path))
+    checkpoint.save_initial_checkpoint(run_uuid, str(tmp_path), [])
+    saved = {
+        "messages": [{"role": "user", "content": "Question"}],
+        "turns_used": 2,
+        "remaining": 3,
+        "usage": {"total_tokens": 11},
+        "message_result": None,
+        "final_answer": "Answer",
+        "evidence": {"artifact_required": True},
+        "capability_state": {"success_count": 1},
+        "approved": ["Answer"],
+        "outcome": "completed",
+        "termination_detail": {"reason": "done"},
+        "deliverables": {"deliverables/report.html": "upload-id"},
+    }
+    checkpoint.save_runtime_state(run_uuid, str(tmp_path), acp_state=saved)
+
+    try:
+        state = checkpoint.load_resume_state(run_uuid, str(tmp_path))
+    finally:
+        checkpoint.close_checkpoint_saver()
+
+    assert state.acp_state == saved
+
+
+def test_resume_rejects_invalid_acp_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("LENSNODE_CHECKPOINT_DIR", str(tmp_path))
+    checkpoint._saver = None
+    run_uuid = "00000000-0000-0000-0000-000000000025"
+    checkpoint.save_resume_metadata(run_uuid, str(tmp_path))
+    checkpoint.save_initial_checkpoint(run_uuid, str(tmp_path), [])
+    checkpoint.save_runtime_state(run_uuid, str(tmp_path), acp_state=["invalid"])
+
+    try:
+        with pytest.raises(checkpoint.CheckpointResumeError, match="ACP state is invalid"):
+            checkpoint.load_resume_state(run_uuid, str(tmp_path))
+    finally:
+        checkpoint.close_checkpoint_saver()
+
+
+def test_resume_defaults_missing_acp_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("LENSNODE_CHECKPOINT_DIR", str(tmp_path))
+    checkpoint._saver = None
+    run_uuid = "00000000-0000-0000-0000-000000000026"
+    checkpoint.save_resume_metadata(run_uuid, str(tmp_path))
+    checkpoint.save_initial_checkpoint(run_uuid, str(tmp_path), [])
+    checkpoint.save_runtime_state(run_uuid, str(tmp_path))
+
+    try:
+        state = checkpoint.load_resume_state(run_uuid, str(tmp_path))
+    finally:
+        checkpoint.close_checkpoint_saver()
+
+    assert state.acp_state == {}

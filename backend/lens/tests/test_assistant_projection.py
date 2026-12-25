@@ -7,6 +7,7 @@ from rest_framework.test import APIClient
 
 from accounts.models import Profile, Tenant, TenantDelegation, TenantMembership
 from lens.models import Assistant, AssistantAccess, AssistantDataSourceBinding, DataSource, LensNode, ScheduledTask, Session
+from lens.tests.runtime_fixtures import runtime_node
 
 
 class AssistantProjectionTests(TestCase):
@@ -25,6 +26,7 @@ class AssistantProjectionTests(TestCase):
         "visibility",
         "collaboration_members",
         "supports_document_attachments",
+        "supports_deep_thinking",
         "can_process_images",
         "show_citations",
     }
@@ -36,7 +38,7 @@ class AssistantProjectionTests(TestCase):
         self.admin = self.member("admin", self.tenant, "tenant_admin")
         self.peer = self.member("peer", self.tenant)
         self.other = self.member("other", self.foreign, "tenant_admin")
-        self.node = LensNode.objects.create(name="Internal execution node")
+        self.node = runtime_node(name="Internal execution node")
         self.assistant = Assistant.objects.create(
             tenant=self.tenant,
             name="Usable assistant",
@@ -97,10 +99,10 @@ class AssistantProjectionTests(TestCase):
         LensNode.objects.filter(pk=self.node.pk).update(
             status=LensNode.Status.ONLINE,
             enrollment_status=LensNode.EnrollmentStatus.APPROVED,
-            labels={"run_document_attachments": True},
+            labels={**(self.node.labels or {}), "run_document_attachments": True},
             tasks=[{"name": self.assistant.capability}],
         )
-        foreign_node = LensNode.objects.create(
+        foreign_node = runtime_node(
             name="Other tenant node",
             owner_tenant=self.foreign,
             enrollment_status=LensNode.EnrollmentStatus.PRIVATE_APPROVED,
@@ -135,7 +137,7 @@ class AssistantProjectionTests(TestCase):
         node = self.node
         node.status = LensNode.Status.ONLINE
         node.enrollment_status = LensNode.EnrollmentStatus.APPROVED
-        node.labels = {"run_document_attachments": True}
+        node.labels = {**(node.labels or {}), "run_document_attachments": True}
         node.tasks = [{"name": self.assistant.capability}]
         node.save()
         Assistant.objects.filter(pk=self.assistant.pk).update(lensnode=None)

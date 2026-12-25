@@ -20,6 +20,8 @@ from .evaluation.models import (
     EvaluationRun,
 )
 
+from .runtime_catalog import DEFAULT_CONNECTION
+
 
 class TimestampedUUIDModel(models.Model):
     """Abstract model with a public UUID and timestamps."""
@@ -89,6 +91,8 @@ class LensNode(TimestampedUUIDModel):
     auth_token_hash = models.CharField(max_length=128, blank=True, default="")
     token_issued_at = models.DateTimeField(null=True, blank=True)
     token_revoked = models.BooleanField(default=False)
+    acp_subscription_only = models.BooleanField(default=False, db_default=False)
+    tenant_acp_subscription_authorization = models.UUIDField(null=True, blank=True, unique=True)
     last_authenticated_at = models.DateTimeField(null=True, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True, blank=True)
     last_health_probe_at = models.DateTimeField(null=True, blank=True)
@@ -259,6 +263,26 @@ class AssistantQuerySet(models.QuerySet):
         return queryset.filter(public | (owned & allowed)).distinct()
 
 
+class RuntimeConnection(TimestampedUUIDModel):
+    """Tenant configuration for a runtime installed on trusted LensNodes."""
+
+    tenant = models.ForeignKey(
+        "accounts.Tenant", on_delete=models.CASCADE, related_name="runtime_connections", null=True, blank=True,
+    )
+    name = models.CharField(max_length=120)
+    runtime_id = models.CharField(max_length=32)
+    model_source = models.CharField(max_length=24, default="platform_managed", db_default="platform_managed")
+    default_model_ref = models.UUIDField(null=True, blank=True)
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
+    lensnode = models.ForeignKey(LensNode, on_delete=models.PROTECT, null=True, blank=True)
+    enabled = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ("name", "uuid")
+        constraints = [models.UniqueConstraint(fields=["tenant", "name"], name="lens_runtime_connection_name_uniq")]
+
+
 class Assistant(TimestampedUUIDModel):
     """Externally visible capability bound to one LensNode."""
 
@@ -359,7 +383,10 @@ class Assistant(TimestampedUUIDModel):
     decision_gates = models.JSONField(default=dict, blank=True)
     decision_analyses = models.JSONField(default=dict, blank=True)
     deep_thinking = models.BooleanField(default=False)
-    use_acp = models.BooleanField(default=False, db_default=False)
+    runtime_connection = models.ForeignKey(
+        RuntimeConnection, to_field="uuid", on_delete=models.RESTRICT, default=DEFAULT_CONNECTION, related_name="assistants",
+    )
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     agent_rounds = models.CharField(
         max_length=16,
         choices=AgentRounds.choices,
@@ -381,18 +408,6 @@ class Assistant(TimestampedUUIDModel):
     )
 
     class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=Q(use_acp=False)
-                | Q(
-                    visibility="private",
-                    capability__in=["code_analysis", "general_chat"],
-                    routing_mode="direct",
-                    is_system=False,
-                ),
-                name="lens_assistant_acp_private_code",
-            ),
-        ]
         indexes = [
             models.Index(
                 fields=["lensnode"],
@@ -404,6 +419,18 @@ class Assistant(TimestampedUUIDModel):
             ),
         ]
         ordering = ["name"]
+
+    @property
+    def runtime_id(self):
+        """Get the engine from the selected connection."""
+
+        return self.runtime_connection.runtime_id
+
+    @property
+    def runtime_model_mode(self):
+        """Get the model source from the selected connection."""
+
+        return self.runtime_connection.model_source
 
     def __str__(self):
         return self.name
@@ -467,16 +494,6 @@ class Assistant(TimestampedUUIDModel):
         if not update_fields or routing_fields.intersection(update_fields):
             _refresh_assistant_routing_description(self)
         return result
-
-    @property
-    def can_use_acp(self):
-        """Restrict ACP to private direct code and general-chat assistants."""
-        return (
-            not self.is_system
-            and self.visibility == self.Visibility.PRIVATE
-            and self.routing_mode == self.RoutingMode.DIRECT
-            and self.capability in {self.Capability.CODE_ANALYSIS, self.Capability.GENERAL_CHAT}
-        )
 
     def is_accessible_by(self, user):
         """Return True when the user may view/use this assistant."""
@@ -1559,6 +1576,8 @@ class Session(TimestampedUUIDModel):
         blank=True,
         db_default=[],
     )
+    model_ref = models.UUIDField(null=True, blank=True)
+    subscription_model_id = models.CharField(max_length=120, blank=True, default="", db_default="")
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True
     )

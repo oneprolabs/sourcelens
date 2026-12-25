@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import logging
 import math
 import re
@@ -6,14 +7,14 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from .acp_runtime import LensACPRuntime
-from .agent_runtime import LensDeepAgentRuntime
-from .agent_runtime.testplanit_automation import answer_testplanit_automation
 from .checkpoint import cleanup_run_checkpoint
-from .tenant_storage import scoped_config
 from .logging_utils import elapsed_since, format_duration, task_log, utc_now
-from .runtime_resources import cleanup_run_runtime_resources
 from .run_stop import RunStopStore
+from .runtime_registry import (
+    RuntimeSelectionError, default_runtime, select_runtime, verify_runtime_contract,
+)
+from .runtime_resources import cleanup_run_runtime_resources
+from .tenant_storage import scoped_config
 from .trajectory import RunTrajectory
 
 LOGGER = logging.getLogger("lensnode")
@@ -273,16 +274,93 @@ TASKS = [
 
 
 class LensNodeExecutor:
-    """Translate LensNode protocol commands into Deep Agents execution."""
+    """Translate LensNode protocol commands into registered Runtime execution."""
 
     def __init__(self, config, http_client=None, plugin_http_pool=None):
-        self.agent = LensDeepAgentRuntime(
+        self._default_runtime_id, self._default_registration = default_runtime()
+        self.agent = self._default_registration.factory(
             config,
             http_client=http_client,
             plugin_http_pool=plugin_http_pool,
         )
+        self._runtime_agents = {}
         self._pending_workers = {}
         self._pending_cleanup_runs = set()
+
+    @classmethod
+    def _cache_value(cls, value):
+        """Freeze a config value into a stable, bounded cache key component."""
+
+        if isinstance(value, dict):
+            return tuple(sorted((key, cls._cache_value(item)) for key, item in value.items()))
+        if isinstance(value, (list, tuple, set, frozenset)):
+            items = [cls._cache_value(item) for item in value]
+            return tuple(sorted(items, key=repr)) if isinstance(value, (set, frozenset)) else tuple(items)
+        try:
+            hash(value)
+        except TypeError:
+            if hasattr(value, "__dict__"):
+                return tuple(sorted(
+                    (key, cls._cache_value(item)) for key, item in vars(value).items()
+                ))
+            return ("id", id(value))
+        return value
+
+    @classmethod
+    def _config_cache_key(cls, config):
+        """Identify a runtime configuration by value when it can be inspected."""
+
+        if dataclasses.is_dataclass(config):
+            return (
+                "dataclass",
+                type(config),
+                tuple(
+                    (field.name, cls._cache_value(getattr(config, field.name)))
+                    for field in dataclasses.fields(config)
+                ),
+            )
+        if hasattr(config, "__dict__"):
+            return (
+                "object",
+                type(config),
+                tuple(sorted(
+                    (key, cls._cache_value(item)) for key, item in vars(config).items()
+                )),
+            )
+        return ("id", id(config))
+
+    def _agent_for(self, runtime_id, runtime, config):
+        """Reuse the declared default agent or a cached runtime for this config."""
+
+        agent = getattr(self, "agent", None)
+        default_runtime_id = getattr(self, "_default_runtime_id", None)
+        if default_runtime_id is None:
+            try:
+                default_runtime_id, _ = default_runtime()
+            except RuntimeSelectionError:
+                default_runtime_id = None
+        default_registration = getattr(self, "_default_registration", None)
+        if (
+            runtime_id == default_runtime_id
+            and (default_registration is None or default_registration is runtime)
+            and config is getattr(agent, "config", None)
+        ):
+            return agent
+        cache = getattr(self, "_runtime_agents", None)
+        if cache is None:
+            cache = {}
+            self._runtime_agents = cache
+        key = (runtime_id, id(runtime), self._config_cache_key(config))
+        cached = cache.get(key)
+        if cached is not None:
+            return cached
+        instance = runtime.factory(
+            config,
+            http_client=getattr(agent, "http_client", None),
+            plugin_http_pool=getattr(agent, "plugin_http_pool", None),
+        )
+        cache[key] = instance
+        return instance
 
     def _track_pending_worker(self, run_uuid, worker_task):
         """Track a timed-out agent task until its worker has stopped."""
@@ -376,18 +454,22 @@ class LensNodeExecutor:
                 "detail": {"message": "The workspace is temporarily unavailable."},
             })
             return
-        use_acp = command.get("use_acp") is True
-        testplanit = command.get("testplanit_automation_v1") is True
-        agent = self.agent
-        if use_acp and not testplanit:
-            agent = LensACPRuntime(
-                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-            )
-        elif config is not self.agent.config and not testplanit:
-            agent = LensDeepAgentRuntime(
-                config, http_client=self.agent.http_client, plugin_http_pool=self.agent.plugin_http_pool,
-            )
-        runtime_name = "TestPlanIt" if testplanit else "ACP" if use_acp else "Deep Agents"
+        try:
+            runtime_id, runtime = select_runtime(command)
+            verify_runtime_contract(command, config, runtime_id)
+        except RuntimeSelectionError as exc:
+            emit({
+                "type": "run_done",
+                "run_uuid": command["run_uuid"],
+                "status": "failed",
+                "error": "RUNTIME_UNAVAILABLE",
+                "detail": {"message": str(exc)},
+            })
+            return
+        agent = self._agent_for(runtime_id, runtime, config)
+        answer = agent.answer
+        runtime_name = runtime.label
+        cancel_task_on_stop = runtime.cancel_task_on_stop
         started_at = utc_now()
         run_uuid = command["run_uuid"]
         trajectory = RunTrajectory(
@@ -582,10 +664,7 @@ class LensNodeExecutor:
                 )
             # Budget provider work against the same cutoff as the Run's tool-free wrapup.
             command["_plugin_tool_deadline"] = time.monotonic() + (wrapup_at - loop.time())
-            answer_task = asyncio.create_task(
-                answer_testplanit_automation(command, config, **answer_options)
-                if testplanit else agent.answer(command, **answer_options)
-            )
+            answer_task = asyncio.create_task(answer(command, **answer_options))
 
             async def emit_run_activity():
                 """Keep the control plane informed during long model calls."""
@@ -618,7 +697,7 @@ class LensNodeExecutor:
                 """Signal a timed-out worker and track it until it exits."""
 
                 cancel_event.set()
-                if use_acp:
+                if cancel_task_on_stop:
                     answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
 
@@ -678,7 +757,7 @@ class LensNodeExecutor:
                 # answer_task or its worker thread on its own. Signal the
                 # worker and track it until it stops issuing model calls.
                 cancel_event.set()
-                if use_acp:
+                if cancel_task_on_stop:
                     answer_task.cancel()
                 self._track_pending_worker(run_uuid, answer_task)
                 if command.get("_explicit_cancel"):
