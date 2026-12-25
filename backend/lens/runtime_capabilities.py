@@ -1,12 +1,11 @@
-"""Match versioned LensNode runtime reports against frozen Run requirements."""
+"""Match LensNode runtime reports against frozen Run requirements."""
 
 import re
 
-from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED, RUNTIME_API_VERSION
+from .runtime_catalog import MODEL_MODES, PLATFORM_MANAGED
 
-CAPABILITY_LABEL = "agent_runtimes_v2"
+CAPABILITY_LABEL = "agent_runtimes"
 SNAPSHOT_KEY = "agent_runtime"
-API_VERSION = RUNTIME_API_VERSION
 _REVISION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 
 
@@ -15,7 +14,6 @@ def runtime_requirement(task, *, runtime_id, profile, features=(), model_mode=PL
 
     return {
         "runtime_id": runtime_id,
-        "api_version": API_VERSION,
         "task": task,
         "profile": profile,
         "features": sorted(set(features)),
@@ -32,11 +30,10 @@ def _strings(value):
 def match_runtime(node, requirement):
     """Return the exact runtime revision, with no fallback to legacy labels."""
 
-    if not isinstance(requirement, dict) or type(requirement.get("api_version")) is not int:
+    if not isinstance(requirement, dict):
         return None
     if (
-        requirement["api_version"] != API_VERSION
-        or not isinstance(requirement.get("runtime_id"), str)
+        not isinstance(requirement.get("runtime_id"), str)
         or _strings(requirement.get("features")) is None
     ):
         return None
@@ -45,12 +42,7 @@ def match_runtime(node, requirement):
     if not isinstance(entries, list):
         return None
     for entry in entries:
-        if (
-            not isinstance(entry, dict)
-            or entry.get("runtime_id") != requirement.get("runtime_id")
-            or type(entry.get("api_version")) is not int
-            or entry["api_version"] != API_VERSION
-        ):
+        if not isinstance(entry, dict) or entry.get("runtime_id") != requirement.get("runtime_id"):
             continue
         revision = entry.get("revision")
         if not isinstance(revision, str) or not _REVISION.fullmatch(revision) or revision in {"dev", "unknown"}:
@@ -78,12 +70,10 @@ def match_runtime(node, requirement):
 
 
 def frozen_runtime(contract):
-    """Recognize a complete v2 Run contract before consuming it."""
+    """Recognize a complete Run contract before consuming it."""
 
     return (
         isinstance(contract, dict)
-        and type(contract.get("api_version")) is int
-        and contract["api_version"] == API_VERSION
         and all(isinstance(contract.get(key), str) and contract[key] for key in (
             "runtime_id", "revision", "task", "profile", "model_mode", "connection_ref", "target_node_uuid",
         ))

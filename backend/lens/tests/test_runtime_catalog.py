@@ -111,8 +111,6 @@ class RuntimeCatalogValidationTests(SimpleTestCase):
                 name="Valid",
                 model_modes=(PLATFORM_MANAGED, PLATFORM_MANAGED),
             )
-        with self.assertRaisesMessage(ValueError, "Unsupported runtime API version"):
-            RuntimeDescriptor(runtime_id="valid-runtime", name="Valid", api_version=1)
         with self.assertRaisesMessage(ValueError, "query_rewrite"):
             RuntimeDescriptor(runtime_id="valid-runtime", name="Valid", query_rewrite="yes")
 

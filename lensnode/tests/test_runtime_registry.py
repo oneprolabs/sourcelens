@@ -31,7 +31,7 @@ def _command(runtime_id=DEEP_AGENTS_RUNTIME, *, profile="interactive", revision=
         "run_uuid": RUN_UUID, "task": "general_chat", "tenant_uuid": TENANT_UUID,
         "agent_runtime": {
             "runtime_id": runtime_id, "task": "general_chat", "profile": profile,
-            "api_version": 2, "revision": revision, "features": [], "model_mode": "platform_managed",
+            "revision": revision, "features": [], "model_mode": "platform_managed",
             "connection_ref": RUN_UUID, "connection_version": 1, "target_node_uuid": TENANT_UUID,
         },
         **selection,
@@ -179,10 +179,10 @@ def test_cancel_stops_registered_async_adapter(monkeypatch, node):
         ("release-r1", "automation", False, False),
     ],
 )
-def test_node_rechecks_the_versioned_runtime_before_starting(
+def test_node_rechecks_the_frozen_runtime_before_starting(
     monkeypatch, node, revision, profile, restricted, succeeds,
 ):
-    """A versioned frame cannot survive a replaced build or run under an unsupported policy."""
+    """A frozen frame cannot survive a replaced build or run under an unsupported policy."""
 
     node.agent.config.agent_version = "release-r1"
 
@@ -200,8 +200,8 @@ def test_node_rechecks_the_versioned_runtime_before_starting(
         assert events[-1]["error"] == "RUNTIME_UNAVAILABLE"
 
 
-def test_registry_rejects_duplicate_runtime_ids_and_unsupported_api_versions():
-    """Registration enforces stable identifiers and the supported runtime API."""
+def test_registry_rejects_duplicate_and_invalid_runtime_ids():
+    """Registration enforces stable identifiers."""
 
     registration = RuntimeRegistration(
         THIRD_RUNTIME, lambda *_args, **_kwargs: object(),
@@ -210,11 +210,6 @@ def test_registry_rejects_duplicate_runtime_ids_and_unsupported_api_versions():
     with _registered_runtime(THIRD_RUNTIME, registration):
         with pytest.raises(ValueError, match="already registered"):
             register_runtime(THIRD_RUNTIME, registration)
-    with pytest.raises(ValueError, match="API version"):
-        register_runtime(THIRD_RUNTIME, RuntimeRegistration(
-            THIRD_RUNTIME, lambda *_args, **_kwargs: object(), api_version=1,
-            supports=(RuntimeCapability("general_chat", "interactive"),),
-        ))
     with pytest.raises(ValueError, match="Invalid runtime_id"):
         register_runtime("Invalid RUNTIME", registration)
     with pytest.raises(ValueError, match="default"):
@@ -250,7 +245,6 @@ def test_describe_runtimes_isolates_a_failing_probe():
     runtime_ids = [entry["runtime_id"] for entry in entries]
     assert DEEP_AGENTS_RUNTIME in runtime_ids
     assert THIRD_RUNTIME not in runtime_ids
-    assert all(entry["api_version"] == 2 for entry in entries)
 
 
 def test_personal_node_uses_subscription_supports_not_runtime_id(tmp_path, monkeypatch):
@@ -279,7 +273,7 @@ def test_personal_node_uses_subscription_supports_not_runtime_id(tmp_path, monke
     }]
 
 
-def test_verify_runtime_contract_uses_the_selected_registration_api_version(tmp_path, monkeypatch):
+def test_verify_runtime_contract_checks_registration_and_revision(tmp_path, monkeypatch):
     """A personal subscription runtime contract is checked against its own declaration."""
 
     registration = RuntimeRegistration(
@@ -298,7 +292,7 @@ def test_verify_runtime_contract_uses_the_selected_registration_api_version(tmp_
         "type": "run_start_v2", "task": "general_chat", "tenant_uuid": TENANT_UUID,
         "agent_runtime": {
             "runtime_id": PERSONAL_RUNTIME, "task": "general_chat", "profile": "interactive",
-            "api_version": 2, "revision": "release-r1", "model_mode": "instance_managed", "features": [],
+            "revision": "release-r1", "model_mode": "instance_managed", "features": [],
             "connection_ref": RUN_UUID, "connection_version": 1, "target_node_uuid": node_uuid,
             "subscription_authorization": {"authorization_id": authorization, "node_uuid": node_uuid},
         },
@@ -306,7 +300,7 @@ def test_verify_runtime_contract_uses_the_selected_registration_api_version(tmp_
     monkeypatch.setattr(runtime_registry, "subscription_home", lambda _: tmp_path)
     with _registered_runtime(PERSONAL_RUNTIME, registration):
         runtime_registry.verify_runtime_contract(command, config, PERSONAL_RUNTIME)
-        invalid = {**command, "agent_runtime": {**command["agent_runtime"], "api_version": 1}}
+        invalid = {**command, "agent_runtime": {**command["agent_runtime"], "revision": "release-r2"}}
         with pytest.raises(runtime_registry.RuntimeSelectionError):
             runtime_registry.verify_runtime_contract(invalid, config, PERSONAL_RUNTIME)
 

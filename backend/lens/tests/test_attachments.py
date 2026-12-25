@@ -772,6 +772,48 @@ class AttachmentServiceTests(TestCase):
         self.assertFalse(detail["model_calls"][0]["is_subagent"])
         self.assertTrue(detail["model_calls"][1]["is_subagent"])
 
+    def test_admin_run_detail_separates_answer_and_decision_models(self):
+        from lens.views.admin_runs import _admin_run_detail
+
+        run = create_execution_run(
+            session=self.session,
+            question="q",
+            enqueue=False,
+        )
+        LLMUsage.objects.create(
+            user=self.user,
+            model="deepseek-v4-flash",
+            prompt_tokens=10,
+            completion_tokens=2,
+            total_tokens=12,
+            metadata={"run_uuid": str(run.uuid), "model_type": "decision"},
+        )
+        LLMUsage.objects.create(
+            user=self.user,
+            model="qwen3-coder-plus",
+            prompt_tokens=20,
+            completion_tokens=4,
+            total_tokens=24,
+            metadata={"run_uuid": str(run.uuid), "source_type": "lensnode_gateway"},
+        )
+        LLMUsage.objects.create(
+            user=self.user,
+            model="deepseek-v4-flash",
+            prompt_tokens=5,
+            completion_tokens=1,
+            total_tokens=6,
+            metadata={"run_uuid": str(run.uuid), "decision_source": "decision_gate"},
+        )
+
+        detail = _admin_run_detail(run, request=self.admin_request())
+
+        self.assertEqual(detail["answer_models"], ["qwen3-coder-plus"])
+        self.assertEqual(detail["decision_models"], ["deepseek-v4-flash"])
+        self.assertEqual(
+            detail["models_used"],
+            ["deepseek-v4-flash", "qwen3-coder-plus"],
+        )
+
     def test_admin_run_detail_deduplicates_models_in_call_order(self):
         from lens.views.admin_runs import _admin_run_detail
 

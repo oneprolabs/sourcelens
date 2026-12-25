@@ -40,6 +40,7 @@ async function component(name, overrides = {}, props = {}) {
       (...args) =>
         events.push(args),
     useI18n: () => ({ t: (key) => key }),
+    useRuntimeLabels: () => ({ runtimeLabel: () => '' }),
     useRoute: () => ({ query: {} }),
     useRouter: () => ({}),
     useToast: () => ({

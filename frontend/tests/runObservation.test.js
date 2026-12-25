@@ -31,6 +31,8 @@ test('history menu opens the matching run detail tab', async () => {
   assert.deepEqual(context.opened, ['run-a', 'execution'])
   context.openRunAction('answer', { uuid: 'run-b' })
   assert.deepEqual(context.opened, ['run-b', 'results'])
+  context.openRunAction('overview', { uuid: 'run-c' })
+  assert.deepEqual(context.opened, ['run-c', 'overview'])
 })
 
 test('closing a history detail restores focus to its originating control', async () => {
@@ -42,6 +44,7 @@ test('closing a history detail restores focus to its originating control', async
     previewFile: { value: null },
     questionCanExpand: { value: false },
     questionExpanded: { value: false },
+    citationsExpanded: { value: true },
     detailReturnFocus: {
       isConnected: true,
       focus: () => (context.focused = true)
@@ -54,6 +57,7 @@ test('closing a history detail restores focus to its originating control', async
   vm.runInContext(contents.slice(start, end), context)
   context.closeDetail()
   assert.equal(context.detailVisible.value, false)
+  assert.equal(context.citationsExpanded.value, false)
   assert.equal(context.focused, true)
 })
 
@@ -100,12 +104,47 @@ test('run overview groups related fields and localizes analysis depth', async ()
   assert.doesNotMatch(contents, /· \{\{ detail\.agent_rounds \}\}/)
 })
 
-test('run overview shows the models actually used by the run', async () => {
+test('run overview separates answer and decision models', async () => {
   const contents = await source()
 
-  assert.match(contents, /data-testid="run-models-used"/)
-  assert.match(contents, /lensRuns\.modelsUsed/)
-  assert.match(contents, /detail\.models_used/)
+  assert.match(contents, /data-testid="run-answer-models"/)
+  assert.match(contents, /data-testid="run-decision-models"/)
+  assert.match(contents, /lensRuns\.answerModels/)
+  assert.match(contents, /lensRuns\.decisionModels/)
+  assert.match(contents, /detail\.answer_models/)
+  assert.match(contents, /detail\.decision_models/)
+})
+
+test('run overview and results expose the frozen runtime environment', async () => {
+  const contents = await source()
+
+  assert.match(contents, /data-testid="run-overview-runtime"/)
+  assert.match(contents, /lensRuns\.runtimeSection/)
+  assert.match(contents, /RuntimePluginIcon/)
+  assert.match(contents, /runtimeLabel\(runRuntime\)/)
+  assert.match(contents, /runRuntime\.connection_name/)
+  assert.match(contents, /runRuntime\.value\?\.model_mode/)
+  assert.match(contents, /runtimeSourceLabel/)
+  assert.match(contents, /runRuntime\.revision/)
+  assert.match(contents, /runRuntime\.lensnode_agent_version/)
+  assert.doesNotMatch(contents, /lensRuns\.runtimeProfile/)
+  assert.doesNotMatch(contents, /runRuntime\.profile/)
+  assert.match(contents, /lensRuns\.modelSourcePlatform/)
+  assert.match(contents, /lensRuns\.modelSourceSubscription/)
+  assert.match(contents, /runRuntime\.subscription_model_id/)
+  assert.match(contents, /lensRuns\.runtimeUnavailable/)
+})
+
+test('run termination detail only renders meaningful termination fields', async () => {
+  const contents = await source()
+
+  assert.match(contents, /hasTerminationDetail/)
+  assert.match(contents, /v-if="hasTerminationDetail \|\| hasFailureSummary"/)
+  assert.match(contents, /v-if="hasTerminationDetail"/)
+  assert.doesNotMatch(
+    contents,
+    /Object\.keys\(detail\.termination_detail \|\| \{\}\)\.length/
+  )
 })
 
 test('run question collapses after ten lines and can be expanded', async () => {
@@ -188,7 +227,7 @@ test('run overview separates executor status from business outcome', async () =>
   assert.match(contents, /lensRuns\.businessOutcome/)
 })
 
-test('run history presents Q&A first and limits troubleshooting tabs by permission', async () => {
+test('run history presents overview first and limits troubleshooting tabs by permission', async () => {
   const vue = await import('vue')
   const { compile, parse } = await import('@vue/compiler-dom')
   const { parse: parseSfc } = await import('@vue/compiler-sfc')
@@ -216,17 +255,17 @@ test('run history presents Q&A first and limits troubleshooting tabs by permissi
     [
       true,
       true,
-      ['historyDetailTab', 'tabTrace', 'diagnosisSection', 'tabOverview']
+      ['tabOverview', 'historyDetailTab', 'tabTrace', 'diagnosisSection']
     ],
-    [true, false, ['historyDetailTab', 'tabTrace', 'tabOverview']],
-    [false, false, ['historyDetailTab', 'tabOverview']]
+    [true, false, ['tabOverview', 'historyDetailTab', 'tabTrace']],
+    [false, false, ['tabOverview', 'historyDetailTab']]
   ]) {
     const html = await renderToString(
       vue.createSSRApp({
         data: () => ({
           canInspectConfiguration,
           canDiagnoseRun,
-          activeDetailTab: 'results',
+          activeDetailTab: 'overview',
           detail: { event_count: 0 },
           t: (key) => key
         }),
@@ -422,6 +461,7 @@ test('opening a run from a notification loads that run even when the drawer is a
     previewFile: ref({}),
     questionCanExpand: ref(true),
     questionExpanded: ref(true),
+    citationsExpanded: ref(true),
     fetchDetail: async () => loaded.push(context.selectedUuid.value)
   })
   vm.runInContext(contents.slice(start, end), context)
@@ -429,8 +469,19 @@ test('opening a run from a notification loads that run even when the drawer is a
   assert.equal(context.selectedUuid.value, 'notification-run')
   assert.equal(context.detailVisible.value, true)
   assert.equal(context.detail.value, null)
-  assert.equal(context.activeDetailTab.value, 'results')
+  assert.equal(context.activeDetailTab.value, 'overview')
+  assert.equal(context.citationsExpanded.value, false)
   assert.deepEqual(loaded, ['notification-run'])
+})
+
+test('verified citations default to collapsed and can be expanded', async () => {
+  const contents = await source()
+
+  assert.match(contents, /const citationsExpanded = ref\(false\)/)
+  assert.match(contents, /data-testid="run-verified-citations"/)
+  assert.match(contents, /:aria-expanded="citationsExpanded"/)
+  assert.match(contents, /v-show="citationsExpanded"/)
+  assert.match(contents, /citationsExpanded = !citationsExpanded/)
 })
 
 test('a previous run request cannot replace the selected run or end its loading state', async () => {

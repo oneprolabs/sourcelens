@@ -38,7 +38,7 @@ async def execute_run(executor, command, emit):
     return await executor.execute({
         **command,
         "agent_runtime": {
-            "runtime_id": "deep-agents", "api_version": 2, "revision": "test-r1",
+            "runtime_id": "deep-agents", "revision": "test-r1",
             "task": command["task"], "profile": "interactive", "features": [], "model_mode": "platform_managed",
             "connection_ref": command["run_uuid"], "connection_version": 1,
             "target_node_uuid": command["run_uuid"],

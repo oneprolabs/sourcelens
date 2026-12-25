@@ -21,7 +21,6 @@ LOGGER = logging.getLogger("lensnode")
 DEEP_AGENTS_RUNTIME = "deep-agents"
 CODEX_RUNTIME = "codex"
 TESTPLANIT_RUNTIME = "testplanit-automation"
-RUNTIME_API_VERSION = 2
 _RUNTIME_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,31}")
 _RELEASE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
 _RUNTIME_TASKS = ("code_analysis", "general_chat", "knowledge_qa")
@@ -105,7 +104,6 @@ class RuntimeRegistration:
     cancel_task_on_stop: bool = False
     probe: Callable[..., bool] | None = None
     supports: tuple[RuntimeCapability, ...] = ()
-    api_version: int = RUNTIME_API_VERSION
     subscription_supports: tuple[RuntimeCapability, ...] = ()
     default: bool = False
 
@@ -156,8 +154,6 @@ def _validate_registration(runtime_id, registration):
         raise ValueError("Runtime registration flags must be booleans.")
     if registration.probe is not None and not callable(registration.probe):
         raise ValueError("Runtime probe must be callable when set.")
-    if type(registration.api_version) is not int or registration.api_version != RUNTIME_API_VERSION:
-        raise ValueError(f"Unsupported runtime API version: {registration.api_version!r}.")
     if runtime_id in RUNTIME_REGISTRY:
         raise ValueError(f"Runtime is already registered: {runtime_id}.")
     if registration.default and any(item.default for item in RUNTIME_REGISTRY.values()):
@@ -229,7 +225,6 @@ def describe_runtimes(config):
                 continue
         entries.append({
             "runtime_id": runtime_id,
-            "api_version": runtime.api_version,
             "revision": revision,
             "supports": [
                 {
@@ -259,8 +254,6 @@ def verify_runtime_contract(command, config, runtime_id):
         or not contract.get("connection_ref")
         or type(contract.get("connection_version")) is not int
         or contract.get("profile") != profile
-        or type(contract.get("api_version")) is not int
-        or contract["api_version"] != registration.api_version
     ):
         raise RuntimeSelectionError("The dispatched runtime contract is invalid.")
     binding = contract.get("subscription_authorization")
@@ -315,7 +308,7 @@ for _runtime_id, _registration in (
     (
         CODEX_RUNTIME,
         RuntimeRegistration(
-            "ACP",
+            "Codex",
             LensACPRuntime,
             cancel_task_on_stop=True,
             probe=acp_runtime_available,

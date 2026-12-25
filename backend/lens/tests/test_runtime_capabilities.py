@@ -23,7 +23,6 @@ def runtime_labels(revision, *, runtime_id="codex", profile="interactive", task=
     return {
         CAPABILITY_LABEL: [{
             "runtime_id": runtime_id,
-            "api_version": 2,
             "revision": revision,
             "supports": [{
                 "task": task,

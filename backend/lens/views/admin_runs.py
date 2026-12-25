@@ -41,6 +41,7 @@ from lens.models import (
     Run,
     RunExecution,
     RunTraceEvent,
+    RuntimeConnection,
     user_sees_all_assistants,
 )
 from lens.run_access import (
@@ -50,6 +51,8 @@ from lens.run_access import (
     scope_run_queryset,
 )
 from lens.stream_access import StreamAuthority, authorized_stream_events
+from lens.runtime_capabilities import SNAPSHOT_KEY
+from lens.runtime_catalog import runtime_descriptor
 from lens.runtime_events import (
     public_run_error,
     public_step_detail,
@@ -291,6 +294,8 @@ def _admin_run_model_usage(run):
         metadata__run_uuid__in=run_uuids,
     ).order_by("created_at")
     calls = []
+    answer_models = []
+    decision_models = []
     total_cost = 0.0
     has_cost = False
     for usage in usages:
@@ -298,6 +303,13 @@ def _admin_run_model_usage(run):
         if usage.cost is not None:
             total_cost += float(usage.cost)
             has_cost = True
+        if usage.model:
+            is_decision = metadata.get("model_type") == "decision" or bool(
+                metadata.get("decision_source")
+            )
+            bucket = decision_models if is_decision else answer_models
+            if usage.model not in bucket:
+                bucket.append(usage.model)
         calls.append(
             {
                 "uuid": str(usage.id),
@@ -335,6 +347,8 @@ def _admin_run_model_usage(run):
         "models_used": list(
             dict.fromkeys(item["model"] for item in calls if item["model"])
         ),
+        "answer_models": answer_models,
+        "decision_models": decision_models,
         "subagent_model_calls": sum(1 for item in calls if item["is_subagent"]),
         "total_tokens": sum(item["total_tokens"] for item in calls),
         "prompt_tokens": sum(item["prompt_tokens"] for item in calls),
@@ -1083,6 +1097,58 @@ def _admin_run_resource_usage(run, execution):
     }
 
 
+def _admin_run_runtime(run, runtime_snapshot):
+    """Serialize the frozen runtime contract without exposing provider internals."""
+
+    snapshot = runtime_snapshot if isinstance(runtime_snapshot, dict) else {}
+    contract = snapshot.get(SNAPSHOT_KEY)
+    if not isinstance(contract, dict) or not isinstance(contract.get("runtime_id"), str):
+        return None
+    runtime_id = contract["runtime_id"]
+    descriptor = runtime_descriptor(runtime_id) or {}
+    connection_ref = contract.get("connection_ref")
+    connection = None
+    if isinstance(connection_ref, str) and connection_ref:
+        try:
+            connection_uuid = uuid_lib.UUID(connection_ref)
+        except (TypeError, ValueError):
+            connection_uuid = None
+        if connection_uuid is not None:
+            connection = (
+                RuntimeConnection.objects.filter(
+                    Q(tenant_id=run.tenant_id) | Q(tenant_id__isnull=True),
+                    uuid=connection_uuid,
+                )
+                .only("name", "tenant_id")
+                .first()
+            )
+    revision = contract.get("revision") or snapshot.get("lensnode_agent_version") or ""
+    features = contract.get("features")
+    return {
+        "runtime_id": runtime_id,
+        "runtime_label": descriptor.get("label", runtime_id),
+        "runtime_label_key": descriptor.get("label_key", runtime_id),
+        "runtime_icon": descriptor.get("icon", "blocks"),
+        "runtime_description": descriptor.get("description", ""),
+        "runtime_description_key": descriptor.get("description_key", ""),
+        "task": contract.get("task") or "",
+        "profile": contract.get("profile") or "",
+        "model_mode": contract.get("model_mode") or "",
+        "features": [item for item in features if isinstance(item, str)] if isinstance(features, list) else [],
+        "revision": revision if isinstance(revision, str) else "",
+        "connection_ref": connection_ref if isinstance(connection_ref, str) and connection_ref else None,
+        "connection_name": (
+            descriptor.get("label", runtime_id)
+            if connection is not None and connection.tenant_id is None
+            else connection.name if connection else descriptor.get("label", runtime_id)
+        ),
+        "connection_built_in": bool(connection is not None and connection.tenant_id is None),
+        "connection_version": contract.get("connection_version"),
+        "subscription_model_id": contract.get("subscription_model_id") or "",
+        "lensnode_agent_version": snapshot.get("lensnode_agent_version") or "",
+    }
+
+
 def _admin_run_detail(run, request=None):
     """Serialize a run with full Q&A, timeline and execution snapshot."""
 
@@ -1177,6 +1243,7 @@ def _admin_run_detail(run, request=None):
             "agent_rounds": agent_rounds,
             "deep_thinking": runtime_snapshot.get("deep_thinking"),
             "reasoning_effort_requested": runtime_snapshot.get("reasoning_effort_requested"),
+            "runtime": _admin_run_runtime(run, runtime_snapshot),
             "failure_summary": _admin_run_failure_summary(run),
             "trace_event_count": run.trace_events.filter(tenant_id=run.tenant_id).count(),
             "steps": steps,
@@ -1216,6 +1283,8 @@ def _admin_run_detail(run, request=None):
                 "reasoning_tokens": 0,
                 "subagent_model_calls": 0,
                 "models_used": [],
+                "answer_models": [],
+                "decision_models": [],
                 "model_calls": [],
             }
         )

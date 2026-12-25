@@ -122,10 +122,6 @@ jobs:
             context: .
             file: ./lensnode/Dockerfile
             target: ''
-          - image_name: sourcelens-lensnode-acp
-            context: .
-            file: ./lensnode/Dockerfile
-            target: acp
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

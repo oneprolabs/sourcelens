@@ -49,7 +49,7 @@ from lens.models import (
 )
 from lens.node_access import nodes_available_to_tenant
 from lens.protected_run_delivery import schedule_protected_run_enqueue
-from lens.runtime_capabilities import API_VERSION, SNAPSHOT_KEY, match_runtime
+from lens.runtime_capabilities import SNAPSHOT_KEY, match_runtime
 from lens.runtime_connections import (
     CONNECTION_UNAVAILABLE,
     INSTANCE_MANAGED,
@@ -223,7 +223,7 @@ def _select_node(evaluation_run):
 
     snapshot = evaluation_run.config_snapshot or {}
     requirement = snapshot.get(SNAPSHOT_KEY)
-    if not isinstance(requirement, dict) or requirement.get("api_version") != API_VERSION:
+    if not isinstance(requirement, dict):
         return None, WAITING_NO_NODE
     assistant = evaluation_run.dataset.assistant
     selection = {
@@ -1045,7 +1045,7 @@ def retry_failed_cases(evaluation_run_uuid):
     retryable = _retryable_evaluation_results(evaluation_run)
     snapshot = dict(evaluation_run.config_snapshot or {})
     requirement = snapshot.get(SNAPSHOT_KEY)
-    if not requirement or requirement.get("api_version") != API_VERSION or not connection_allows_run(requirement, evaluation_run.tenant_id):
+    if not requirement or not connection_allows_run(requirement, evaluation_run.tenant_id):
         raise ValueError(CONNECTION_UNAVAILABLE)
     retry_keys = dict(snapshot.get("case_retry_keys") or {})
     for result in retryable:

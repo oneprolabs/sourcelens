@@ -28,4 +28,4 @@ SourceLens 需要在同一套控制面中接入 Deep Agents、Codex ACP 以及�
 
 ## 取代关系
 
-ADR-002 已完成运行时 v2 的硬切换：统一运行时目录和连接 UUID，统一 `agent_runtimes_v2` 能力声明，统一 `RunExecution.runtime_snapshot.agent_runtime` 合同，并移除并行的旧配置路径。后续设计、实现和测试不得恢复被 ADR-002 取代的兼容分支；如果需要历史迁移说明，应引用迁移文件和发布记录，而不是把旧协议重新写入当前架构。
+ADR-002 已完成运行时 v2 的硬切换：统一运行时目录和连接 UUID，统一 `agent_runtimes` 能力声明，统一 `RunExecution.runtime_snapshot.agent_runtime` 合同，并移除并行的旧配置路径。后续设计、实现和测试不得恢复被 ADR-002 取代的兼容分支；如果需要历史迁移说明，应引用迁移文件和发布记录，而不是把旧协议重新写入当前架构。

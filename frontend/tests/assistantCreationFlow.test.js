@@ -467,7 +467,7 @@ test('quick creation submits a connection and only uses a model when explicitly 
     runtimeConnections: [
       {
         ref: CODEX_RUNTIME_CONNECTION_REF,
-        name: 'Codex ACP',
+        name: 'Codex',
         default_model_ref: 'connection-model',
         model_source: 'platform_managed',
         subscription_status: 'authorized',

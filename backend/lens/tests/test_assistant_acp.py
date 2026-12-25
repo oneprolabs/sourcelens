@@ -103,11 +103,11 @@ class RuntimeConnectionTests(TestCase):
             "name": "Chat runtime", "runtime_id": "codex", "lensnode_uuid": str(self.node.uuid),
         }, format="json")
         self.assertEqual(codex.status_code, 201, codex.data)
-        self.assertEqual(codex.data["runtime_label"], "Codex ACP")
+        self.assertEqual(codex.data["runtime_label"], "Codex")
         self.assertEqual(codex.data["runtime_icon"], "codex")
         self.assertEqual(codex.data["runtime_label_key"], "codexAcp")
         self.assertEqual(codex.data["runtime_description_key"], "codexAcpDescription")
-        self.assertEqual(codex.data["runtime_description"], "Codex through the Agent Client Protocol")
+        self.assertEqual(codex.data["runtime_description"], "Codex agent runtime")
         ref = codex.data["uuid"]
         connection_url = f"{url}{ref}/"
         catalog = {

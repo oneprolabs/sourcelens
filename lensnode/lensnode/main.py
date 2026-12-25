@@ -2804,7 +2804,7 @@ class LensNodeClient:
                             ),
                         ),
                         "run_document_attachments": True,
-                        "agent_runtimes_v2": describe_runtimes(self.config),
+                        "agent_runtimes": describe_runtimes(self.config),
                         **({SUBSCRIPTION_LABEL: subscription_status} if personal else {}),
                         "session_datasource_download_v1": not personal,
                         "health_probe_v1": True,

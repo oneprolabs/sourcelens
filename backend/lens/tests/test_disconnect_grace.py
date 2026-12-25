@@ -519,7 +519,7 @@ class LensNodeDisconnectGraceTests(TransactionTestCase):
         contract.update(revision="release-r1", target_node_uuid=str(self.lensnode.uuid),
                         connection_ref=str(DEFAULT_CONNECTION), connection_version=1)
         labels = {**self.lensnode.labels, CAPABILITY_LABEL: [{
-            "runtime_id": contract["runtime_id"], "api_version": 2, "revision": contract["revision"],
+            "runtime_id": contract["runtime_id"], "revision": contract["revision"],
             "supports": [{
                 "task": contract["task"], "profile": contract["profile"], "features": [],
                 "model_modes": [contract["model_mode"]],

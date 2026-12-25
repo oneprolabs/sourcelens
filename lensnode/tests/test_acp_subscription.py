@@ -89,7 +89,7 @@ def test_subscription_node_refuses_platform_legacy_resume_and_old_authorization(
     command = {
         "type": "run_start_v2", "task": "general_chat", "tenant_uuid": str(uuid4()),
         "agent_runtime": {
-            "runtime_id": "codex", "task": "general_chat", "profile": "interactive", "api_version": 2,
+            "runtime_id": "codex", "task": "general_chat", "profile": "interactive",
             "revision": "release-1", "model_mode": "instance_managed", "features": [],
             "connection_ref": str(uuid4()), "connection_version": 1, "target_node_uuid": node_uuid,
             "subscription_authorization": {"authorization_id": authorization, "node_uuid": node_uuid},

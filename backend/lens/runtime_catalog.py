@@ -12,7 +12,6 @@ MODEL_MODES = (PLATFORM_MANAGED, INSTANCE_MANAGED)
 DEEP_AGENTS = "deep-agents"
 CODEX = "codex"
 TESTPLANIT = "testplanit-automation"
-RUNTIME_API_VERSION = 2
 ACP_REPORT = "acp_report"
 TESTPLANIT_REPORT = "testplanit_report"
 RUNTIME_TASKS = ("code_analysis", "general_chat", "knowledge_qa")
@@ -78,7 +77,6 @@ class RuntimeDescriptor:
     description: str = ""
     description_key: str = ""
     model_modes: tuple[str, ...] = (PLATFORM_MANAGED,)
-    api_version: int = RUNTIME_API_VERSION
     selectable: bool = True
     default: bool = False
     connection_uuid: UUID | None = None
@@ -109,8 +107,6 @@ class RuntimeDescriptor:
         if not modes or len(set(modes)) != len(modes) or any(mode not in MODEL_MODES for mode in modes):
             raise ValueError("Runtime model_modes must contain unique supported model modes.")
         object.__setattr__(self, "model_modes", modes)
-        if type(self.api_version) is not int or self.api_version != RUNTIME_API_VERSION:
-            raise ValueError(f"Unsupported runtime API version: {self.api_version!r}.")
         if not isinstance(self.selectable, bool) or not isinstance(self.default, bool):
             raise ValueError("Runtime selection flags must be booleans.")
         if self.default and not self.selectable:
@@ -368,10 +364,10 @@ for _builtin in (
     ),
     RuntimeDescriptor(
         runtime_id=CODEX,
-        name="Codex ACP",
+        name="Codex",
         label_key="codexAcp",
         icon="codex",
-        description="Codex through the Agent Client Protocol",
+        description="Codex agent runtime",
         description_key="codexAcpDescription",
         model_modes=(PLATFORM_MANAGED, INSTANCE_MANAGED),
         connection_uuid=UUID("00000000-0000-4000-8000-000000000002"),

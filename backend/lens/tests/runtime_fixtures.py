@@ -14,7 +14,6 @@ def runtime_node(*, tasks=None, labels=None, **fields):
     labels = {
         CAPABILITY_LABEL: [{
             "runtime_id": "deep-agents",
-            "api_version": 2,
             "revision": "fixture-r1",
             "supports": [
                 {

@@ -40,14 +40,14 @@ test('known runtime descriptors translate declared locale keys', () => {
   const runtime = {
     runtime_id: 'codex',
     runtime_label_key: 'codexAcp',
-    runtime_label: 'Codex ACP',
+    runtime_label: 'Codex',
     runtime_description_key: 'codexAcpDescription',
-    runtime_description: 'Codex through the Agent Client Protocol'
+    runtime_description: 'Codex agent runtime'
   }
   const translate = (key, fallback) =>
-    key === 'codexAcp' ? 'Codex ACP (localized)' : key === 'codexAcpDescription' ? 'Localized description' : fallback
+    key === 'codexAcp' ? 'Codex (localized)' : key === 'codexAcpDescription' ? 'Localized description' : fallback
 
-  assert.equal(resolveRuntimeLabel(runtime, translate), 'Codex ACP (localized)')
+  assert.equal(resolveRuntimeLabel(runtime, translate), 'Codex (localized)')
   assert.equal(resolveRuntimeDescription(runtime, translate), 'Localized description')
 })
 

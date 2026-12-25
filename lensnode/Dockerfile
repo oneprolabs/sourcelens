@@ -38,6 +38,15 @@ RUN uv pip install \
         -exec rm -rf {} +
 
 # -----------------------------------------------------------------------------
+# Codex adapter dependencies
+# -----------------------------------------------------------------------------
+
+FROM node:22-bookworm-slim AS acp-dependencies
+WORKDIR /opt/acp
+RUN npm install --omit=dev --no-audit --no-fund --save-exact \
+        @agentclientprotocol/codex-acp@2.13.0 @openai/codex@0.172.0
+
+# -----------------------------------------------------------------------------
 # LensNode runtime image
 # -----------------------------------------------------------------------------
 
@@ -82,7 +91,7 @@ RUN rm -rf \
         /usr/local/bin/pip3 \
         /usr/local/bin/pip3.12
 
-# CodeGraph self-contained bundle (no Node/npm in the runtime image).
+# CodeGraph self-contained bundle (does not require npm in the runtime image).
 # Uses the npm registry tarball and links the launcher onto PATH.
 ARG TARGETARCH
 RUN set -eux; \
@@ -101,6 +110,9 @@ RUN set -eux; \
     fi
 
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=acp-dependencies /usr/local/bin/node /usr/local/bin/node
+COPY --from=acp-dependencies /opt/acp /opt/acp
+ENV LENSNODE_ACP_AGENT_PATH=/opt/acp/node_modules/.bin/codex-acp
 COPY lensnode/docker/entrypoint.sh /entrypoint.sh
 COPY plugins /opt/plugins
 COPY scripts/build_plugin_manifest.py /tmp/build_plugin_manifest.py
@@ -120,20 +132,9 @@ RUN set -eux; \
     fi; \
     if [ "$INSTALL_CODEGRAPH" = "true" ]; then \
         test -x /usr/local/bin/codegraph; \
-    fi
+    fi; \
+    test -x /opt/acp/node_modules/.bin/codex-acp; \
+    node --version >/dev/null
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["lensnode"]
-
-# The optional ACP image carries the pinned adapter; regular LensNode images do not.
-FROM node:22-bookworm-slim AS acp-dependencies
-WORKDIR /opt/acp
-RUN npm install --omit=dev --no-audit --no-fund --save-exact \
-        @agentclientprotocol/codex-acp@2.13.0 @openai/codex@0.172.0
-
-FROM runtime AS acp
-COPY --from=acp-dependencies /usr/local/bin/node /usr/local/bin/node
-COPY --from=acp-dependencies /opt/acp /opt/acp
-ENV LENSNODE_ACP_AGENT_PATH=/opt/acp/node_modules/.bin/codex-acp
-
-FROM runtime AS default
