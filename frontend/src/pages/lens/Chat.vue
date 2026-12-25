@@ -2427,24 +2427,6 @@
                     v-if="assistantAllowsCitations"
                     v-model="citationPreference"
                   />
-                  <BaseSelect
-                    v-if="showConversationModelSelector"
-                    :model-value="conversationModelRef"
-                    class="conversation-model-select"
-                    :full-width="false"
-                    :aria-label="t('lens.chat.conversationModel')"
-                    :disabled="conversationModelSaving || isRunActive"
-                    @update:model-value="changeConversationModel"
-                  >
-                    <option value="">{{ t('lens.chat.followRuntimeModel') }}</option>
-                    <option
-                      v-for="model in conversationModelOptions"
-                      :key="model.id"
-                      :value="model.id"
-                    >
-                      {{ model.provider ? `${model.provider} · ` : '' }}{{ model.name }}
-                    </option>
-                  </BaseSelect>
                   <DeepThinkingToggle
                     v-if="supportsDeepThinking"
                     v-model="effectiveDeepThinking"
@@ -2797,7 +2779,6 @@ import {
   updateRunFeedback,
   uploadAttachment
 } from '@/api/lens'
-import BaseSelect from '@/components/ui/BaseSelect.vue'
 
 import {
   isWorkspaceSession,
@@ -3072,67 +3053,6 @@ const selectedSession = computed(
     sessions.value.find((item) => item.uuid === selectedSessionUuid.value) ||
     null
 )
-
-const conversationModelOptions = ref([])
-const conversationModelSource = ref('')
-const conversationModelRef = ref('')
-const conversationModelSaving = ref(false)
-let conversationModelRequest = 0
-const showConversationModelSelector = computed(
-  () =>
-    !isAnonymous.value &&
-    Boolean(selectedSessionUuid.value) &&
-    ['platform', 'subscription'].includes(conversationModelSource.value) &&
-    conversationModelOptions.value.length > 1
-)
-
-async function loadConversationModelOptions(sessionUuid) {
-  const request = ++conversationModelRequest
-  conversationModelOptions.value = []
-  conversationModelSource.value = ''
-  conversationModelRef.value = ''
-  if (!sessionUuid || isAnonymous.value) return
-  try {
-    const result = await getSessionModelOptions(sessionUuid)
-    if (request !== conversationModelRequest || selectedSessionUuid.value !== sessionUuid) return
-    conversationModelSource.value = result?.source || ''
-    conversationModelOptions.value = Array.isArray(result?.options) ? result.options : []
-    conversationModelRef.value =
-      result?.source === 'subscription'
-        ? selectedSession.value?.subscription_model_id || ''
-        : selectedSession.value?.model_ref || ''
-  } catch {
-    if (request === conversationModelRequest) conversationModelOptions.value = []
-  }
-}
-
-async function changeConversationModel(value) {
-  const session = selectedSession.value
-  if (!session || conversationModelSaving.value || isRunActive.value) return
-  const next = value || ''
-  const field = conversationModelSource.value === 'subscription'
-    ? 'subscription_model_id'
-    : 'model_ref'
-  const previous = session[field] || ''
-  if (next === previous) return
-  conversationModelRef.value = next
-  conversationModelSaving.value = true
-  try {
-    const updated = await updateSession(session.uuid, {
-      [field]: next || (field === 'model_ref' ? null : '')
-    })
-    sessions.value = sessions.value.map((item) =>
-      item.uuid === updated.uuid ? updated : item
-    )
-    conversationModelRef.value = updated[field] || ''
-    showSuccess(t('lens.chat.conversationModelUpdated'))
-  } catch {
-    conversationModelRef.value = previous
-    showError(t('lens.chat.conversationModelUpdateFailed'))
-  } finally {
-    conversationModelSaving.value = false
-  }
-}
 
 const selectedSessionArchived = computed(
   () => selectedSession.value?.status === 'archived'
@@ -5019,8 +4939,6 @@ async function createNewSession(
   const previousDraftKey = activeDraftKey
   const previousText = question.value
   selectedSessionUuid.value = session.uuid
-  conversationModelRef.value = session.model_ref || ''
-  void loadConversationModelOptions(session.uuid)
   activateDraft(draftKeyForSession(session.uuid))
   if (preserveDraft) {
     question.value = previousText
@@ -5507,8 +5425,6 @@ async function selectSession(session, updateRoute = true) {
   mySharesOpen.value = false
   clearAttachments()
   selectedSessionUuid.value = session.uuid
-  conversationModelRef.value = session.model_ref || ''
-  void loadConversationModelOptions(session.uuid)
   currentRun.value = null
   resetStreamState()
   runStatusResolvingSessionUuid.value = session.uuid
@@ -8634,26 +8550,6 @@ onBeforeUnmount(() => {
 }
 .composer-inline-toolbar :deep(.citation-toggle) {
   margin-inline-start: auto;
-}
-
-.conversation-model-select {
-  width: min(18rem, 42vw);
-  flex: none;
-}
-
-.conversation-model-select :deep(button) {
-  min-height: 2rem;
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 8px 26px;
-  color: var(--sl-text-muted);
-  font-size: 12px;
-}
-
-.conversation-model-select :deep(button:hover:not(:disabled)) {
-  border-color: var(--sl-border-default);
-  background: var(--sl-bg-surface);
-  color: var(--sl-text-primary);
 }
 
 .composer:focus-within {

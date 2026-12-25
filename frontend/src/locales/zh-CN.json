@@ -602,10 +602,6 @@
         "source": "源码"
       },
       "questionPlaceholder": "有什么问题，尽管问",
-      "conversationModel": "本次对话模型",
-      "followRuntimeModel": "跟随运行时默认模型",
-      "conversationModelUpdated": "本次对话模型已更新",
-      "conversationModelUpdateFailed": "本次对话模型更新失败",
       "startTitle": "今天想了解什么？",
       "startDescription": "向「{assistant}」提问，查看回答和来源。",
       "suggestions": {

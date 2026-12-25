@@ -602,10 +602,6 @@
         "source": "Texto original"
       },
       "questionPlaceholder": "Preguntar cualquier cosa",
-      "conversationModel": "Modelo de esta conversación",
-      "followRuntimeModel": "Seguir el modelo predeterminado del entorno",
-      "conversationModelUpdated": "Modelo de conversación actualizado",
-      "conversationModelUpdateFailed": "No se pudo actualizar el modelo de la conversación",
       "startTitle": "¿Qué te gustaría saber hoy?",
       "startDescription": "Hazle una pregunta a {assistant} y consulta la respuesta y sus fuentes.",
       "suggestions": {

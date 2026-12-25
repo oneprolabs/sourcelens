@@ -602,10 +602,6 @@
         "source": "Source"
       },
       "questionPlaceholder": "Ask anything",
-      "conversationModel": "Model for this conversation",
-      "followRuntimeModel": "Follow runtime default",
-      "conversationModelUpdated": "Conversation model updated",
-      "conversationModelUpdateFailed": "Could not update the conversation model",
       "startTitle": "What would you like to learn today?",
       "startDescription": "Ask {assistant} a question and explore the answer and its sources.",
       "suggestions": {

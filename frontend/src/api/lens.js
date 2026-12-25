@@ -488,11 +488,6 @@ export async function getSession(uuid) {
   return unwrapResponse(response)
 }
 
-export async function getSessionModelOptions(uuid) {
-  const response = await api.get(`/lens/sessions/${uuid}/model-options/`)
-  return unwrapResponse(response)
-}
-
 export async function listMessages(sessionUuid) {
   const response = await api.get(`/lens/sessions/${sessionUuid}/messages/`)
   return unwrapList(unwrapResponse(response))

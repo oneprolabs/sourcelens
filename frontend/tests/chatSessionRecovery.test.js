@@ -30,7 +30,6 @@ function chatContext(overrides = {}) {
     sessionLoadGeneration: 0,
     RUN_POLL_INTERVAL_MS: 3000,
     selectedSessionUuid: ref('a'),
-    conversationModelRef: ref(''),
     currentRun: ref({ uuid: 'run-a', status: 'streaming' }),
     messages: ref([]),
     streamController: ref(new AbortController()),
@@ -65,7 +64,6 @@ function chatContext(overrides = {}) {
       context.partialAnswer.value = ''
     },
     clearAttachments() {},
-    loadConversationModelOptions: async () => {},
     rememberChat() {},
     activateDraft() {},
     draftKeyForSession: (uuid) => uuid,
