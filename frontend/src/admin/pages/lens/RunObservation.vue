@@ -499,14 +499,7 @@
                 class="run-detail-id"
                 :title="selectedUuid"
               >
-                {{ selectedUuid
-                }}<template v-if="detail">
-                  ·
-                  <template v-if="!isDelegated">
-                    {{ historyCaller(detail) }} ·
-                  </template>
-                  {{ detail.assistant_name || '—' }}
-                </template>
+                {{ selectedUuid }}
               </p>
             </div>
             <div class="run-detail-controls flex shrink-0 items-center gap-1">
@@ -632,7 +625,7 @@
                           {{ detail.assistant_name || '-' }}
                         </h3>
                         <p
-                          v-if="canInspectConfiguration"
+                          v-if="canInspectConfiguration && !runRuntime"
                           class="overview-hero-context truncate"
                         >
                           {{ detail.execution?.task || '-' }}
@@ -913,9 +906,6 @@
                         <h3 class="overview-title">
                           {{ t('lensRuns.runtimeSection') }}
                         </h3>
-                        <p class="overview-section-description">
-                          {{ t('lensRuns.runtimeSectionDescription') }}
-                        </p>
                       </div>
                       <span v-if="runRuntime" class="overview-runtime-badge">
                         <RuntimePluginIcon
@@ -924,11 +914,10 @@
                           aria-hidden="true"
                         />
                         {{ runtimeLabel(runRuntime) }}
-                        <code>{{ runRuntime.runtime_id }}</code>
                       </span>
                     </div>
                     <dl v-if="runRuntime" class="overview-runtime-grid">
-                      <div>
+                      <div v-if="showRuntimeConnection">
                         <dt class="overview-label">
                           {{ t('lensRuns.runtimeConnection') }}
                         </dt>
@@ -955,14 +944,6 @@
                         </dt>
                         <dd class="overview-value">
                           {{ runRuntime.task || '—' }}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt class="overview-label">
-                          {{ t('lensRuns.runtimeRevision') }}
-                        </dt>
-                        <dd class="overview-value">
-                          {{ runRuntime.revision || '—' }}
                         </dd>
                       </div>
                       <div>
@@ -1046,9 +1027,6 @@
                           <h3 class="overview-title">
                             {{ t('lensRuns.overviewUsage') }}
                           </h3>
-                          <p class="overview-section-description">
-                            {{ t('lensRuns.overviewUsageDescription') }}
-                          </p>
                         </div>
                         <span class="overview-usage-callout">
                           {{
@@ -1187,14 +1165,6 @@
                           </span>
                         </dd>
                       </div>
-                      <div v-if="canInspectConfiguration">
-                        <dt class="overview-label">
-                          {{ t('lensRuns.lensnode') }}
-                        </dt>
-                        <dd class="overview-value">
-                          {{ detail.lensnode_name || '-' }}
-                        </dd>
-                      </div>
                       <div>
                         <dt class="overview-label">
                           {{ t('lensRuns.colOperations') }}
@@ -1234,9 +1204,6 @@
                         <h3 class="overview-title">
                           {{ t('lensRuns.overviewResources') }}
                         </h3>
-                        <p class="overview-section-description">
-                          {{ t('lensRuns.overviewResourcesDescription') }}
-                        </p>
                       </div>
                     </div>
 
@@ -1500,12 +1467,6 @@
                 data-testid="run-results-content"
                 class="run-results-history"
               >
-                <section class="run-results-question-row">
-                  <h3 class="sr-only">{{ t('lensRuns.question') }}</h3>
-                  <p class="run-results-question">
-                    {{ detail.question || '—' }}
-                  </p>
-                </section>
                 <section v-if="detail.answer" class="run-results-answer-row">
                   <h3 class="sr-only">{{ t('lensRuns.answer') }}</h3>
                   <span class="run-results-avatar">
@@ -1535,84 +1496,6 @@
                     )
                   }}
                 </p>
-
-                <section class="run-results-metadata">
-                  <h3>{{ t('lensRuns.historyDetailInfo') }}</h3>
-                  <dl>
-                    <dt>{{ t('lensRuns.colStatus') }}</dt>
-                    <dd>
-                      <span
-                        class="prototype-run-state"
-                        :data-tone="resultTone(detail)"
-                      >
-                        <i aria-hidden="true" />{{ resultText(detail) }}
-                      </span>
-                    </dd>
-                    <template v-if="!isDelegated">
-                      <dt>{{ t('lensRuns.colCaller') }}</dt>
-                      <dd>{{ historyCaller(detail) }}</dd>
-                    </template>
-                    <dt>{{ t('lensRuns.colAssistant') }}</dt>
-                    <dd>{{ detail.assistant_name || '—' }}</dd>
-                    <template v-if="canInspectConfiguration">
-                      <dt>{{ t('lensRuns.lensnode') }}</dt>
-                      <dd>{{ detail.lensnode_name || '—' }}</dd>
-                      <template v-if="runRuntime">
-                        <dt>{{ t('lensRuns.runtime') }}</dt>
-                        <dd class="run-results-runtime">
-                          <RuntimePluginIcon
-                            :name="runRuntime.runtime_icon"
-                            :size="14"
-                            aria-hidden="true"
-                          />
-                          <span>{{ runtimeLabel(runRuntime) }}</span>
-                          <span
-                            v-if="
-                              runRuntime.connection_name &&
-                              runRuntime.connection_name !==
-                                runtimeLabel(runRuntime)
-                            "
-                            class="run-results-runtime-meta"
-                            >· {{ runRuntime.connection_name }}</span
-                          >
-                        </dd>
-                      </template>
-                      <dt>{{ t('lensRuns.answerModels') }}</dt>
-                      <dd>{{ detail.answer_models?.join(', ') || '—' }}</dd>
-                      <dt>{{ t('lensRuns.decisionModels') }}</dt>
-                      <dd>{{ detail.decision_models?.join(', ') || '—' }}</dd>
-                    </template>
-                    <dt>{{ t('lensRuns.historyStartedAt') }}</dt>
-                    <dd>{{ formatDateTime(detail.started_at) }}</dd>
-                  </dl>
-                </section>
-
-                <section class="overview-section">
-                  <h3 class="overview-title">
-                    {{ t('lensRuns.evidenceTitle') }}
-                  </h3>
-                  <dl class="overview-grid">
-                    <div>
-                      <dt class="overview-label">
-                        {{ t('lensRuns.plannedEvidenceCitations') }}
-                      </dt>
-                      <dd class="overview-value tabular-nums">
-                        {{ plannedEvidence.citation_count ?? 0 }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt class="overview-label">
-                        {{ t('lensRuns.plannedEvidenceRetrievalCalls') }}
-                      </dt>
-                      <dd class="overview-value tabular-nums">
-                        {{ plannedEvidence.retrieval_call_count ?? 0 }}
-                      </dd>
-                    </div>
-                  </dl>
-                  <p class="mt-3 text-sm text-gray-600">
-                    {{ t('lensRuns.evidenceBoundary') }}
-                  </p>
-                </section>
 
                 <section
                   v-if="hasPlannedEvidence"
@@ -2484,6 +2367,17 @@ const runtimeSourceLabel = computed(() => {
 })
 
 const runtimeFeatures = computed(() => runRuntime.value?.features || [])
+
+const showRuntimeConnection = computed(() => {
+  const runtime = runRuntime.value
+  if (!runtime) return false
+  const connection = runtime.connection_name || runtime.connection_ref
+  if (!connection) return false
+  return !(
+    runtime.connection_built_in &&
+    runtime.connection_name === runtimeLabel(runtime)
+  )
+})
 
 const hasTerminationDetail = computed(() => {
   const value = detail.value?.termination_detail || {}
@@ -3447,26 +3341,10 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   gap: 16px;
   padding: 16px 18px;
 }
-.run-results-question-row,
 .run-results-answer-row {
   display: flex;
   min-width: 0;
   gap: 11px;
-}
-.run-results-question-row {
-  justify-content: flex-end;
-}
-.run-results-question {
-  max-width: 80%;
-  border: 1px solid transparent;
-  border-radius: 20px 20px 6px 20px;
-  padding: 10px 14px;
-  background: var(--sl-brand-soft);
-  color: var(--sl-text-primary);
-  font-size: 13.5px;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 .run-results-avatar {
   display: grid;
@@ -3517,48 +3395,6 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   border-color: rgba(242, 128, 111, 0.22);
   background: rgba(242, 128, 111, 0.14);
   color: #ffac9e;
-}
-.run-results-metadata h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  color: var(--sl-text-muted);
-  font: 600 10px/1 var(--sl-font-mono, monospace);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
-.run-results-metadata h3::after {
-  flex: 1;
-  height: 1px;
-  background: var(--sl-border-default);
-  content: '';
-}
-.run-results-metadata dl {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr);
-  align-items: baseline;
-  gap: 9px 12px;
-  overflow-wrap: anywhere;
-}
-.run-results-metadata dt {
-  color: var(--sl-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
-}
-.run-results-metadata dd {
-  color: var(--sl-text-primary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.run-results-runtime {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.run-results-runtime-meta {
-  color: var(--sl-text-muted);
 }
 .run-detail-resize-handle {
   display: none;
@@ -3634,17 +3470,9 @@ onBeforeUnmount(() => clearTimeout(detailRefreshTimer))
   .run-results-history {
     padding: 14px 12px;
   }
-  .run-results-question {
-    max-width: 92%;
-    padding: 9px 12px;
-    font-size: 14px;
-  }
   .run-results-avatar {
     flex-basis: 24px;
     height: 24px;
-  }
-  .run-results-metadata dl {
-    grid-template-columns: 88px minmax(0, 1fr);
   }
 }
 @media (pointer: coarse) {

@@ -115,17 +115,22 @@ test('run overview separates answer and decision models', async () => {
   assert.match(contents, /detail\.decision_models/)
 })
 
-test('run overview and results expose the frozen runtime environment', async () => {
+test('run overview exposes the frozen runtime environment', async () => {
   const contents = await source()
 
   assert.match(contents, /data-testid="run-overview-runtime"/)
   assert.match(contents, /lensRuns\.runtimeSection/)
   assert.match(contents, /RuntimePluginIcon/)
   assert.match(contents, /runtimeLabel\(runRuntime\)/)
-  assert.match(contents, /runRuntime\.connection_name/)
+  assert.match(contents, /runtime\.connection_name/)
+  assert.match(contents, /runtime\.connection_built_in/)
+  assert.match(contents, /showRuntimeConnection/)
+  assert.match(contents, /v-if="showRuntimeConnection"/)
   assert.match(contents, /runRuntime\.value\?\.model_mode/)
   assert.match(contents, /runtimeSourceLabel/)
-  assert.match(contents, /runRuntime\.revision/)
+  assert.doesNotMatch(contents, /runRuntime\.revision/)
+  assert.doesNotMatch(contents, /lensRuns\.runtimeRevision/)
+  assert.doesNotMatch(contents, /runRuntime\.runtime_id/)
   assert.match(contents, /runRuntime\.lensnode_agent_version/)
   assert.doesNotMatch(contents, /lensRuns\.runtimeProfile/)
   assert.doesNotMatch(contents, /runRuntime\.profile/)
@@ -133,6 +138,23 @@ test('run overview and results expose the frozen runtime environment', async () 
   assert.match(contents, /lensRuns\.modelSourceSubscription/)
   assert.match(contents, /runRuntime\.subscription_model_id/)
   assert.match(contents, /lensRuns\.runtimeUnavailable/)
+})
+
+test('run detail avoids repeating overview information in results and runtime sections', async () => {
+  const contents = await source()
+
+  assert.doesNotMatch(contents, /run-results-metadata/)
+  assert.doesNotMatch(contents, /run-results-question-row/)
+  assert.doesNotMatch(contents, /lensRuns\.historyDetailInfo/)
+  assert.doesNotMatch(contents, /lensRuns\.historyStartedAt/)
+  assert.doesNotMatch(contents, /lensRuns\.evidenceBoundary/)
+  assert.doesNotMatch(contents, /lensRuns\.runtimeSectionDescription/)
+  assert.doesNotMatch(contents, /lensRuns\.overviewUsageDescription/)
+  assert.doesNotMatch(contents, /lensRuns\.overviewResourcesDescription/)
+  assert.match(contents, /canInspectConfiguration && !runRuntime/)
+  const idIndex = contents.indexOf('data-testid="run-detail-id"')
+  assert.ok(idIndex >= 0)
+  assert.doesNotMatch(contents.slice(idIndex, idIndex + 160), /historyCaller/)
 })
 
 test('run termination detail only renders meaningful termination fields', async () => {
