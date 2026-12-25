@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import {
-  runtimeConnectionFlowSummary,
-  runtimeModelSummary
-} from '../src/pages/lens/runtimeConnectionSummary.js'
+import { runtimeModelSummary } from '../src/pages/lens/runtimeConnectionSummary.js'
 
 const t = (key) => key
 const models = [
@@ -76,28 +73,11 @@ test('connection defaults and subscription models keep readable names', () => {
   )
 })
 
-test('missing platform models and connection summaries stay explicit', () => {
+test('missing platform models stay explicit', () => {
   const missing = runtimeModelSummary(
     { model_source: 'platform_managed', default_model_ref: null },
     [],
     t
   )
   assert.equal(missing.label, 'lensAdmin.runtimeConnections.noGatewayModel')
-
-  const flow = runtimeConnectionFlowSummary(
-    [
-      { enabled: true, built_in: true, assistant_count: 2 },
-      { enabled: false, built_in: false, assistant_count: 3 },
-      { enabled: true, built_in: false }
-    ],
-    models
-  )
-  assert.deepEqual(flow, {
-    connectionCount: 3,
-    enabledConnectionCount: 2,
-    builtInCount: 1,
-    assistantCount: 5,
-    modelCount: 2,
-    defaultModelLabel: 'openai_compatible · default-model-name'
-  })
 })

@@ -14,52 +14,6 @@
       {{ t('common.loading') }}
     </p>
     <template v-else>
-      <nav class="runtime-flow" :aria-label="label('flowLabel')">
-        <router-link to="/management/llm/config" class="runtime-flow-step">
-          <span class="runtime-flow-icon"><BrainCircuit :size="16" aria-hidden="true" /></span>
-          <span class="min-w-0 flex-1">
-            <span class="runtime-flow-title">{{ label('flowModels') }}</span>
-            <span class="runtime-flow-copy" :data-state="flow.modelCount ? 'ready' : 'attention'">
-              {{
-                flow.modelCount
-                  ? label('flowModelsReady', { count: flow.modelCount, model: flow.defaultModelLabel })
-                  : label('flowModelsMissing')
-              }}
-            </span>
-          </span>
-          <ChevronRight :size="16" class="runtime-flow-arrow" aria-hidden="true" />
-        </router-link>
-        <span class="runtime-flow-step" aria-current="step" data-current>
-          <span class="runtime-flow-icon"><SquareTerminal :size="16" aria-hidden="true" /></span>
-          <span class="min-w-0 flex-1">
-            <span class="runtime-flow-title">{{ label('flowConnections') }}</span>
-            <span class="runtime-flow-copy">
-              {{
-                label('flowConnectionsReady', {
-                  enabled: flow.enabledConnectionCount,
-                  total: flow.connectionCount,
-                  builtIn: flow.builtInCount
-                })
-              }}
-            </span>
-          </span>
-        </span>
-        <router-link to="/management/lens/assistants" class="runtime-flow-step">
-          <span class="runtime-flow-icon"><Bot :size="16" aria-hidden="true" /></span>
-          <span class="min-w-0 flex-1">
-            <span class="runtime-flow-title">{{ label('flowAssistants') }}</span>
-            <span class="runtime-flow-copy">
-              {{
-                flow.assistantCount
-                  ? label('flowAssistantsReady', { count: flow.assistantCount })
-                  : label('flowAssistantsEmpty')
-              }}
-            </span>
-          </span>
-          <ChevronRight :size="16" class="runtime-flow-arrow" aria-hidden="true" />
-        </router-link>
-      </nav>
-
       <div class="mb-3 flex flex-wrap items-center gap-3">
         <BaseSelect v-model="runtimeFilter" :full-width="false" class="w-48 max-w-full" :aria-label="label('runtimeFilter')">
           <option value="">{{ label('allRuntimes') }}</option>
@@ -120,10 +74,19 @@
       </ul>
     </template>
 
-    <BaseModal :show="Boolean(draft)" :title="label(draft?.uuid ? 'editTitle' : 'add')" @close="close">
+    <BaseModal
+      :show="Boolean(draft)"
+      :title="label(draft?.uuid ? 'editTitle' : 'add')"
+      description-id="runtime-connection-description"
+      @close="close"
+    >
       <form v-if="draft" id="runtime-connection-form" class="grid gap-5" @submit.prevent="save">
+        <p id="runtime-connection-description" class="text-sm leading-relaxed text-theme-muted">
+          {{ label(draft.uuid ? 'editDescription' : 'createDescription') }}
+        </p>
         <fieldset v-if="!draft.uuid" :disabled="saving">
-          <legend class="mb-2 text-sm font-medium text-theme">{{ label('runtime') }}</legend>
+          <legend class="text-sm font-medium text-theme">{{ label('runtime') }}</legend>
+          <p class="mb-2 mt-1 text-xs text-theme-muted">{{ label('runtimeHint') }}</p>
           <div class="grid gap-2 sm:grid-cols-2">
             <label v-for="runtime in runtimes" :key="runtime.runtime_id" class="runtime-option">
               <input
@@ -151,6 +114,7 @@
         <template v-if="selectedRuntime">
           <BaseInput
             v-model="draft.name" :label="label('name')" :placeholder="runtimeLabel(selectedRuntime)"
+            :help="label('nameHint')"
             :error="saveError === 'nameExists' ? label(saveError) : ''"
             :disabled="saving" required maxlength="120" @update:model-value="saveError = ''"
           />
@@ -244,12 +208,13 @@
             </summary>
             <div class="grid gap-4 border-t border-line-soft p-3">
               <BaseSelect
-                v-model="draft.lensnode_uuid" :label="label('target')"
-                :help="label(loadingTargets ? 'loadingTargets' : targets.length ? 'targetHint' : 'noTargets')"
+                v-model="draft.lensnode_uuid"
+                :label="label(draft.model_source === 'instance_managed' ? 'subscriptionTarget' : 'target')"
+                :help="label(loadingTargets ? 'loadingTargets' : targets.length ? (draft.model_source === 'instance_managed' ? 'subscriptionTargetHint' : 'targetHint') : (draft.model_source === 'instance_managed' ? 'noSubscriptionTargets' : 'noTargets'))"
                 :disabled="saving || loadingTargets || targetError"
                 @update:model-value="selectTarget"
               >
-                <option value="">{{ label('automatic') }}</option>
+                <option v-if="draft.model_source !== 'instance_managed'" value="">{{ label('automatic') }}</option>
                 <option v-if="missingTarget" :value="draft.lensnode_uuid" disabled>
                   {{ draft.lensnode_name }} · {{ t('lensAdmin.assistantRuntime.unavailable') }}
                 </option>
@@ -286,7 +251,7 @@
 </template>
 
 <script setup>
-import { Bot, BrainCircuit, Check, ChevronDown, ChevronRight, Plus, SquareTerminal } from '@lucide/vue'
+import { Check, ChevronDown, Plus } from '@lucide/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -303,7 +268,7 @@ import { readApiErrorDetail } from '@/utils/api'
 
 import ListResultState from './components/ListResultState.vue'
 import { formatLLMConfigLabel } from './adminHelpers'
-import { runtimeConnectionFlowSummary, runtimeModelSummary } from './runtimeConnectionSummary'
+import { runtimeModelSummary } from './runtimeConnectionSummary'
 
 const props = defineProps({ readonly: Boolean })
 const { t } = useI18n()
@@ -328,7 +293,6 @@ let targetRequest = 0
 
 const selectedRuntime = computed(() => runtimes.value.find(({ runtime_id }) => runtime_id === draft.value?.runtime_id))
 const filteredRows = computed(() => rows.value.filter((row) => !runtimeFilter.value || row.runtime_id === runtimeFilter.value))
-const flow = computed(() => runtimeConnectionFlowSummary(rows.value, models.value))
 const modelSummaries = computed(() => new Map(rows.value.map((row) => [row.uuid, runtimeModelSummary(row, models.value, t)])))
 const tenantDefaultModel = computed(() => models.value.find((model) => model.is_default) || models.value[0])
 const draftModelSummary = computed(() => {
@@ -347,7 +311,7 @@ const draftModelSummary = computed(() => {
 })
 const missingTarget = computed(() => !loadingTargets.value && draft.value?.lensnode_uuid &&
   !targets.value.some(({ uuid }) => uuid === draft.value.lensnode_uuid))
-const canSave = computed(() => !props.readonly && !saving.value && selectedRuntime.value && Boolean(draft.value?.name.trim()))
+const canSave = computed(() => !props.readonly && !saving.value && selectedRuntime.value && Boolean(draft.value?.name.trim()) && (draft.value?.model_source !== 'instance_managed' || Boolean(draft.value?.lensnode_uuid)))
 
 function modelSummary(row) {
   return modelSummaries.value.get(row.uuid) || runtimeModelSummary(row, models.value, t)
@@ -449,7 +413,7 @@ function open(row) {
         subscription_status: row.subscription_status || ''
       }
     : {
-        name: '', runtime_id: runtimeFilter.value, model_source: 'platform_managed', lensnode_uuid: '',
+        name: '', runtime_id: runtimeFilter.value || 'deep-agents', model_source: 'platform_managed', lensnode_uuid: '',
         default_model_ref: '', subscription_model_id: '', subscription_models: [], subscription_status: '',
         enabled: true
       }
@@ -491,7 +455,9 @@ async function save() {
     saveError.value = {
       RUNTIME_CONNECTION_NAME_EXISTS: 'nameExists',
       RUNTIME_MODEL_UNAVAILABLE: 'modelUnavailable',
-      RUNTIME_TARGET_UNAVAILABLE: 'targetUnavailable'
+      RUNTIME_TARGET_REQUIRED: 'targetRequired',
+      RUNTIME_TARGET_UNAVAILABLE: 'targetUnavailable',
+      'The tenant subscription node is not authorized.': 'subscriptionUnauthorized'
     }[detail] || 'saveFailed'
   } finally {
     saving.value = false
@@ -505,42 +471,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.runtime-flow {
-  @apply mb-4 grid gap-2 md:grid-cols-3;
-}
-
-.runtime-flow-step {
-  @apply flex min-w-0 items-center gap-3 rounded-lg border border-line bg-surface-sunken px-3 py-2.5 text-left;
-}
-
-a.runtime-flow-step {
-  @apply transition-colors hover:border-primary-300 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500;
-}
-
-.runtime-flow-step[data-current] {
-  @apply border-primary-300 bg-surface;
-}
-
-.runtime-flow-icon {
-  @apply grid size-8 shrink-0 place-items-center rounded-md bg-surface text-theme-secondary;
-}
-
-.runtime-flow-title {
-  @apply block text-sm font-medium text-theme;
-}
-
-.runtime-flow-copy {
-  @apply mt-0.5 block text-xs leading-relaxed text-theme-muted;
-}
-
-.runtime-flow-copy[data-state='attention'] {
-  @apply text-warning-700;
-}
-
-.runtime-flow-arrow {
-  @apply hidden shrink-0 text-theme-subtle md:block;
-}
-
 .runtime-row {
   @apply grid items-center gap-3 px-4 py-3 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1.5fr)_minmax(11rem,auto)];
 }

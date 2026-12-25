@@ -1,7 +1,7 @@
 # Codex runtime
 
 In **Connections → Execution environments**, tenant administrators can create
-named connections for the Codex ACP and Deep Agents runtime plugins. Let the
+named connections for the Codex ACP and Native runtime plugins. Let the
 platform choose a compatible LensNode or pin an ordinary LensNode authorized
 for the tenant. A pinned node must also satisfy the assistant's existing
 node, data placement, and execution requirements.
@@ -9,7 +9,7 @@ node, data placement, and execution requirements.
 Select a built-in or configured execution environment when creating an
 assistant, or change it under
 **Assistants → Assistant details → Runtime → Execution mode**.
-The creation form starts with Deep Agents. Existing assistants keep their
+The creation form starts with Native. Existing assistants keep their
 saved runtime. For a platform-gateway connection, choose a default gateway model
 from the tenant's active shared models in the connection form, or leave it on
 the tenant default. The effective model resolves in this order: assistant

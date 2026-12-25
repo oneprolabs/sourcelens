@@ -50,21 +50,3 @@ export function runtimeModelSummary(row, models, t) {
     warning: ''
   }
 }
-
-export function runtimeConnectionFlowSummary(rows, models) {
-  const connections = Array.isArray(rows) ? rows : []
-  const modelRows = Array.isArray(models) ? models : []
-  const tenantDefault =
-    modelRows.find((model) => model.is_default) || modelRows[0]
-  return {
-    connectionCount: connections.length,
-    enabledConnectionCount: connections.filter((row) => row.enabled).length,
-    builtInCount: connections.filter((row) => row.built_in).length,
-    assistantCount: connections.reduce(
-      (total, row) => total + (Number(row.assistant_count) || 0),
-      0
-    ),
-    modelCount: modelRows.length,
-    defaultModelLabel: tenantDefault ? formatLLMConfigLabel(tenantDefault) : ''
-  }
-}

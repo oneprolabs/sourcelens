@@ -357,10 +357,10 @@ def allows_query_rewrite(runtime_id, snapshot=None):
 for _builtin in (
     RuntimeDescriptor(
         runtime_id=DEEP_AGENTS,
-        name="Deep Agents",
+        name="Native",
         label_key="deepAgents",
         icon="workflow",
-        description="Managed Deep Agents runtime",
+        description="Built-in native runtime",
         description_key="deepAgentsDescription",
         model_modes=(PLATFORM_MANAGED,),
         default=True,

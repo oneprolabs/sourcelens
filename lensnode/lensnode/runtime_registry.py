@@ -306,7 +306,7 @@ for _runtime_id, _registration in (
     (
         DEEP_AGENTS_RUNTIME,
         RuntimeRegistration(
-            "Deep Agents",
+            "Native",
             LensDeepAgentRuntime,
             supports=_BUILTIN_CAPABILITIES,
             default=True,

@@ -1,5 +1,5 @@
 type: feature
 audience: admin
-en: Admins can configure Deep Agents and Codex ACP execution environments, set a default gateway model, and assign environments to assistants.
-zh-CN: 管理员可以配置 Deep Agents 和 Codex ACP 执行环境，设置默认网关模型，并为助手选择执行环境。
-es: Los administradores pueden configurar entornos de ejecución de Deep Agents y Codex ACP, elegir un modelo predeterminado de la pasarela y asignar entornos a los asistentes.
+en: Admins can configure Native and Codex ACP execution environments, set a default gateway model, and assign environments to assistants.
+zh-CN: 管理员可以配置 Native 和 Codex ACP 执行环境，设置默认网关模型，并为助手选择执行环境。
+es: Los administradores pueden configurar entornos de ejecución de Native y Codex ACP, elegir un modelo predeterminado de la pasarela y asignar entornos a los asistentes.
