@@ -1,20 +1,21 @@
 # Codex runtime
 
-In **Connections → Runtime connections**, tenant administrators can create
+In **Connections → Execution environments**, tenant administrators can create
 named connections for the Codex ACP and Deep Agents runtime plugins. Let the
 platform choose a compatible LensNode or pin an ordinary LensNode authorized
 for the tenant. A pinned node must also satisfy the assistant's existing
 node, data placement, and execution requirements.
 
-Select a built-in or configured runtime connection when creating an assistant,
-or change it under
-**Assistant management → Assistant details → Runtime configuration → Execution mode**.
+Select a built-in or configured execution environment when creating an
+assistant, or change it under
+**Assistants → Assistant details → Runtime → Execution mode**.
 The creation form starts with Deep Agents. Existing assistants keep their
-saved runtime. In a managed connection's **Advanced settings**, choose a default
-gateway model from the tenant's active shared models. An assistant's model
-override takes precedence, followed by the connection default and the tenant
-default. Submitted Runs and evaluation batches keep their
-connection version, fixed target (if any), and model source. Disabling a
+saved runtime. For a platform-gateway connection, choose a default gateway model
+from the tenant's active shared models in the connection form, or leave it on
+the tenant default. The effective model resolves in this order: assistant
+override, the model selected for the current conversation, the connection
+default, then the tenant default. Submitted Runs and evaluation batches keep
+their connection version, fixed target (if any), and model source. Disabling a
 connection blocks new Runs, new batches, and retries.
 
 ## LensNode setup
@@ -39,12 +40,13 @@ its working directory and trusted additional directories exposed through the
 session. Codex keeps its native shell and file tools, and the bridge also
 offers the assistant's authorized Skills, plugins, MCP servers, automation
 helpers, and deliverables. Its loopback Responses bridge uses the Run's
-existing model gateway authorization and metering. The assistant's explicit
-conversation model or the tenant default model determines which upstream model
-the gateway calls; `LENSNODE_ACP_CODEX_MODEL` is the model identifier used
-inside the adapter. The bridge provides access to the assistant's authorized
-tools and selected sources, subject to its retrieval exclusions. Subject
-documents are materialized on the node and exposed as read-only sources, and
+existing model gateway authorization and metering. The effective platform model
+(assistant override, current conversation selection, connection default, or
+tenant default) determines which upstream model the gateway calls;
+`LENSNODE_ACP_CODEX_MODEL` is the model identifier used inside the adapter.
+The bridge provides access to the assistant's authorized tools and selected
+sources, subject to its retrieval exclusions. Subject documents are
+materialized on the node and exposed as read-only sources, and
 image inputs are added host-side to the model messages sent through the
 bridge. ACP Runs persist their host loop state in the node checkpoint store and
 resume after a disconnect when the node advertises `run_checkpoint_resume`; a
@@ -81,7 +83,7 @@ The tenant administrator provisions the subscription node on a dedicated host or
 1. Register and approve a tenant-private LensNode with protected run credentials.
 2. Create a fresh absolute directory with mode `0700` on the dedicated node. Set `CODEX_HOME` to that directory and complete the official ChatGPT device-auth flow with `codex login --device-auth`.
 3. Run `python manage.py configure_acp_subscription <node-uuid>`. On the node, set `LENSNODE_ACP_SUBSCRIPTION_HOME` and the returned `LENSNODE_ACP_SUBSCRIPTION_ID`. The node probes ACP authentication and reports `acp_subscription_v1` with the authorization status, bounded model catalog, and default model.
-4. In **Connections → Runtime connections**, choose **Tenant subscription**, bind the verified subscription node, and save the connection. Assistants use that connection directly; they do not need a user authorization step.
+4. In **Connections → Execution environments**, choose **Tenant subscription**, bind the verified subscription node, and save the connection. Assistants use that connection directly; they do not need a user authorization step.
 
 The control plane stores the tenant-to-node binding, a rotatable authorization UUID, status, and model catalog. It never stores the ChatGPT credential. Each Run rechecks that the node is online, protected, reports the current authorization UUID, and still exposes the selected model.
 
@@ -92,10 +94,10 @@ The management command provisions or revokes the tenant-scoped node authorizatio
 The runtime v2 cutover requires migration `lens.0078_runtime_connections`. It
 converts existing assistant selections to real connections, removes the old
 selector, and adds tenant subscription and model selection fields. Existing
-connections stay on the platform-managed gateway, and personal authorizations
-are not copied. Administrators must authorize a dedicated node and select
-**Tenant subscription** explicitly. The control plane and LensNodes require v2
-contracts for all new Runs.
+connections stay on the platform-managed gateway, and legacy user
+authorizations are not copied. Administrators must authorize a dedicated node
+and select **Tenant subscription** explicitly. The control plane and LensNodes
+require v2 contracts for all new Runs.
 
 The consolidated migration replaces the eight pre-release migrations: the
 original 0078 through 0083 runtime chain plus

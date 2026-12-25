@@ -1,4 +1,4 @@
-"""Verify the personal ACP handshake and keep it separate from the gateway."""
+"""Verify the tenant subscription ACP handshake and keep it separate from the gateway."""
 
 import asyncio
 import sys
@@ -79,7 +79,7 @@ send(id=prompt["id"], result={"stopReason": "end_turn"})
         assert not received.exists()
 
 
-def test_personal_node_refuses_platform_legacy_resume_and_old_authorization(tmp_path, monkeypatch):
+def test_subscription_node_refuses_platform_legacy_resume_and_old_authorization(tmp_path, monkeypatch):
     authorization = str(uuid4())
     config = SimpleNamespace(
         acp_subscription_id=authorization, acp_agent_path=sys.executable, agent_version="release-1",

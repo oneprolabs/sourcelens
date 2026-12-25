@@ -37,6 +37,8 @@ async function setup(file, overrides = {}) {
       (...args) =>
         events.push(args),
     useI18n: () => ({ t: (key) => key, locale: vue.ref('en') }),
+    useRoute: () => ({ path: '', query: {}, hash: '' }),
+    useRouter: () => ({ replace: async () => {} }),
     useToast: () => ({ showSuccess() {}, showError() {} }),
     useUserStore: () => ({ delegation: null }),
     isPlatformAdmin: () => false,

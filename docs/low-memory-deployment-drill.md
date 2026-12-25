@@ -9,7 +9,7 @@ restore the API, UI, worker and scheduler. Both commands share the deploy lock.
 
 1. Verify the candidate and previous API/UI/worker/scheduler images are retained
    locally and have an independently recoverable copy; compare image IDs and
-   version labels. The timeout candidate currently exists only on one host.
+   version labels.
 2. Verify schema compatibility in both directions, including tasks published by
    each API and scheduler to the other worker version. Check active runs and plan
    for graceful worker shutdown; rolling back does not reverse database writes,
