@@ -1640,7 +1640,6 @@
       "temperature": "Temperature",
       "topP": "Top P",
       "advancedOptions": "高级选项",
-      "visionCapability": "确认支持视觉输入",
       "capabilityInput": "输入：{value}",
       "capabilityOutput": "输出：{value}",
       "capabilityText": "文本",
@@ -1660,9 +1659,8 @@
         "speech-to-text": "语音转文本",
         "text-to-speech": "文本转语音"
       },
-      "confirmVisionSupport": "确认支持图片输入",
-      "confirmVisionSupportHint": "仅当服务商确认接受图片内容时启用。",
-      "visionNotDetected": "未检测到视觉输入支持",
+      "confirmVisionSupport": "支持图片输入",
+      "confirmVisionSupportHint": "仅在此模型接受图片作为输入时勾选。",
       "errors": {
         "invalid_api_key": "API Key 无效或已过期，请检查后重试。",
         "auth_failed": "认证失败，请检查 API Key 或账号权限。",

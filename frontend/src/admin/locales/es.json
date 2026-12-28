@@ -1640,7 +1640,6 @@
       "temperature": "Temperatura",
       "topP": "Top P",
       "advancedOptions": "Opciones avanzadas",
-      "visionCapability": "Entrada de visión confirmada",
       "capabilityInput": "Entrada: {value}",
       "capabilityOutput": "Salida: {value}",
       "capabilityText": "Texto",
@@ -1660,9 +1659,8 @@
         "speech-to-text": "Voz a texto",
         "text-to-speech": "Texto a voz"
       },
-      "confirmVisionSupport": "Confirmar soporte para entrada de imagen",
-      "confirmVisionSupportHint": "Solo habilítelo cuando el proveedor acepte contenido de imagen.",
-      "visionNotDetected": "No se detectó soporte de visión",
+      "confirmVisionSupport": "Admite imágenes como entrada",
+      "confirmVisionSupportHint": "Marca esta opción solo si el modelo admite imágenes como entrada.",
       "errors": {
         "invalid_api_key": "Clave API inválida o caducada. Por favor, verifica e intenta de nuevo.",
         "auth_failed": "Autenticación fallida. Por favor verifique la clave API o los permisos de la cuenta.",

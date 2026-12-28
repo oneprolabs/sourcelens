@@ -1640,7 +1640,6 @@
       "temperature": "Temperature",
       "topP": "Top P",
       "advancedOptions": "Advanced Options",
-      "visionCapability": "Confirmed vision input",
       "capabilityInput": "Input {value}",
       "capabilityOutput": "Output {value}",
       "capabilityText": "Text",
@@ -1660,9 +1659,8 @@
         "speech-to-text": "Speech to text",
         "text-to-speech": "Text to speech"
       },
-      "confirmVisionSupport": "Confirm support for image input",
-      "confirmVisionSupportHint": "Only enable this when the provider accepts image content.",
-      "visionNotDetected": "Vision support not detected",
+      "confirmVisionSupport": "Supports image input",
+      "confirmVisionSupportHint": "Check this only if this model accepts images as input.",
       "errors": {
         "invalid_api_key": "Invalid or expired API key. Please check and try again.",
         "auth_failed": "Authentication failed. Please check API key or account permissions.",
