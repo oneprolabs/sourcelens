@@ -1,0 +1,10 @@
+type: improvement
+audience: admin
+en: >-
+  Administrators can now choose whether a chat model supports image input,
+  even when the model catalog does not list this capability.
+zh-CN: >-
+  即使模型目录未标注图片输入能力，管理员也可以手动设置聊天模型是否支持图片输入。
+es: >-
+  Los administradores ya pueden indicar si un modelo de chat admite imágenes
+  como entrada, aunque el catálogo no indique esta capacidad.
