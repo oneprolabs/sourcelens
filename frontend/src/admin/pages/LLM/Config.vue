@@ -989,11 +989,12 @@
               </BaseSelect>
               <div v-if="isCustomModel" class="mt-2">
                 <input
-                  v-model="form.config.model"
+                  :value="form.config.model"
                   type="text"
                   class="llm-config-entry"
                   :aria-label="t('llm.config.modelCustom')"
                   :placeholder="t('llm.config.modelPlaceholder')"
+                  @input="updateModelId($event.target.value)"
                 />
               </div>
             </div>
@@ -1110,16 +1111,16 @@
               </li>
             </ul>
             <label
-              v-if="isCustomProvider && form.model_type !== 'decision'"
+              v-if="form.model_type === 'llm'"
               class="llm-config-vision-option"
             >
               <input
                 type="checkbox"
-                :checked="form.config.vision === true"
+                :checked="visionEnabled"
                 class="h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                 aria-labelledby="llm-config-vision-label"
                 aria-describedby="llm-config-vision-hint"
-                @change="updateParameterValue('vision', $event.target.checked)"
+                @change="form.config.supports_vision = $event.target.checked"
               />
               <span>
                 <span
@@ -1136,15 +1137,6 @@
                 </span>
               </span>
             </label>
-            <p
-              v-else-if="
-                form.model_type !== 'decision' &&
-                !selectedModelInfo?.capabilities.includes('vision')
-              "
-              class="llm-config-capability-details"
-            >
-              {{ t('llm.config.visionNotDetected') }}
-            </p>
           </section>
 
           <div class="llm-config-default-row">
@@ -1459,7 +1451,6 @@ const COMMON_EDITABLE_PARAMS = [
   'top_p',
   'request_timeout_seconds'
 ]
-const CUSTOM_EDITABLE_PARAMS = [...COMMON_EDITABLE_PARAMS, 'vision']
 const GLOBAL_PARAM_DEFAULTS = {
   max_tokens: 16384,
   temperature: 0.7,
@@ -1471,7 +1462,6 @@ const PARAM_LABEL_KEYS = {
   deployment: 'deployment',
   max_tokens: 'maxOutputTokens',
   request_timeout_seconds: 'requestTimeoutSeconds',
-  vision: 'visionCapability',
   temperature: 'temperature',
   top_p: 'topP',
   account_id: 'accountId',
@@ -1717,7 +1707,6 @@ const advancedEditableParams = computed(() =>
   getProviderEditableParams(form.provider).filter(
     (parameter) =>
       !CORE_CONFIG_PARAMS.has(parameter) &&
-      parameter !== 'vision' &&
       parameter !== 'account_id' &&
       !(managedInFallbackDrawer.value && fallbackRuntimeFields.has(parameter))
   )
@@ -1748,8 +1737,6 @@ const accountApiBase = computed(() =>
       )
     : ''
 )
-
-const isCustomProvider = computed(() => form.provider === 'openai_compatible')
 
 const currentProviderModels = computed(() => {
   if (form.model_type === 'decision')
@@ -1988,8 +1975,18 @@ const selectedModelPrice = computed(() =>
   refPriceLine(selectedModelInfo.value?.reference_pricing)
 )
 
+const visionEnabled = computed(
+  () =>
+    declaredVision(form.config) ??
+    Boolean(selectedModelInfo.value?.capabilities.includes('vision'))
+)
+
 const selectedModelCapabilityLabels = computed(() => {
-  const capabilities = selectedModelInfo.value?.capabilities || []
+  const catalog = selectedModelInfo.value?.capabilities || []
+  const capabilities =
+    form.model_type === 'llm'
+      ? capabilitiesWithVision(catalog, visionEnabled.value)
+      : catalog
   const modalities = modalityCapabilityLabels(capabilities)
   const qualifiers = modalities.length
     ? capabilities.filter(
@@ -2042,7 +2039,33 @@ function refPriceLine(rp) {
 }
 
 function selectModel(modelId) {
-  form.config.model = modelId === CUSTOM_MODEL_OPTION ? '' : modelId
+  updateModelId(modelId === CUSTOM_MODEL_OPTION ? '' : modelId)
+}
+
+function updateModelId(modelId) {
+  if (form.config.model.trim() !== modelId.trim()) {
+    resetVisionOverride()
+  }
+  form.config.model = modelId
+}
+
+function resetVisionOverride() {
+  if (form.model_type !== 'llm') return
+  form.config.supports_vision = null
+  form.config.vision = null
+}
+
+function declaredVision(config) {
+  const value = config?.supports_vision ?? config?.vision
+  return typeof value === 'boolean' ? value : undefined
+}
+
+function capabilitiesWithVision(capabilities, enabled) {
+  if (!enabled)
+    return capabilities.filter((capability) => capability !== 'vision')
+  return capabilities.includes('vision')
+    ? capabilities
+    : [...capabilities, 'vision']
 }
 
 function getRowCapabilities(row) {
@@ -2053,7 +2076,12 @@ function getRowCapabilities(row) {
     (p) => (p.id || '').toLowerCase() === provider
   )
   const model = prov?.models?.find((m) => (m.id || '').trim() === modelId)
-  return model?.capabilities || []
+  const catalog = model?.capabilities || []
+  const override =
+    row.model_type === 'llm' ? declaredVision(row.config) : undefined
+  return override === undefined
+    ? catalog
+    : capabilitiesWithVision(catalog, override)
 }
 
 function rowCapabilitiesLabel(row) {
@@ -2095,11 +2123,13 @@ function getProviderEditableParams(provider, modelType = form.model_type) {
       modelParamSchema(providerSchemas.value, provider, modelType)
     )
   if (provider === 'openai_compatible') {
-    return CUSTOM_EDITABLE_PARAMS
+    return COMMON_EDITABLE_PARAMS
   }
   const editableParams = providerSchemas.value[provider]?.editable_params
   if (Array.isArray(editableParams) && editableParams.length) {
-    return editableParams
+    return editableParams.filter(
+      (parameter) => parameter !== 'vision' && parameter !== 'supports_vision'
+    )
   }
   if (provider === 'azure_openai') {
     return [
@@ -2183,10 +2213,6 @@ function parameterPlaceholder(parameter) {
 }
 
 function updateParameterValue(parameter, value) {
-  if (parameter === 'vision') {
-    form.config[parameter] = value === true
-    return
-  }
   if (value === '') {
     form.config[parameter] = null
     return
@@ -2214,6 +2240,7 @@ function onProviderChange() {
   for (const parameter of Object.keys(form.config)) {
     if (!editableParams.has(parameter)) delete form.config[parameter]
   }
+  resetVisionOverride()
 }
 
 function resetForm() {
@@ -2468,8 +2495,20 @@ function stopTestCallStream() {
 function buildFormConfigPayload(includeEmpty = false) {
   const payload = {}
   const preserveFallbackDrawer = includeEmpty && managedInFallbackDrawer.value
-  if (form.model_type === 'llm' && !preserveFallbackDrawer) {
-    payload.fallback_model_uuids = fallbackRefs.value.filter(Boolean)
+  if (form.model_type === 'llm') {
+    if (!preserveFallbackDrawer) {
+      payload.fallback_model_uuids = fallbackRefs.value.filter(Boolean)
+    }
+    if (typeof form.config.supports_vision === 'boolean') {
+      payload.supports_vision = form.config.supports_vision
+    } else if (
+      includeEmpty &&
+      form.config.supports_vision === null &&
+      form.config.vision === null
+    ) {
+      payload.supports_vision = null
+      payload.vision = null
+    }
   }
   for (const parameter of getProviderEditableParams(form.provider)) {
     if (preserveFallbackDrawer && fallbackRuntimeFields.has(parameter)) continue

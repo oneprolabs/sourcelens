@@ -141,6 +141,59 @@ test('mobile model summaries describe catalogued modalities without guessing fro
   assert.deepEqual([...summary(['reasoning'])], ['reasoning'])
 })
 
+test('chat model vision settings honor the catalog and persist manual overrides', () => {
+  const catalog = ref(['text-to-text'])
+  const form = reactive({
+    provider: 'openai',
+    model_type: 'llm',
+    config: { model: 'text-model' }
+  })
+  const context = vm.createContext({
+    computed,
+    form,
+    selectedModelInfo: computed(() => ({ capabilities: catalog.value })),
+    managedInFallbackDrawer: ref(false),
+    fallbackRefs: ref([]),
+    getProviderEditableParams: () => ['model'],
+    CORE_CONFIG_PARAMS: new Set(['model'])
+  })
+  for (const [start, end] of [
+    ['const visionEnabled =', 'const selectedModelCapabilityLabels ='],
+    ['function updateModelId(', 'function getRowCapabilities('],
+    ['function buildFormConfigPayload(', 'async function testConnection(']
+  ]) {
+    vm.runInContext(
+      source.slice(source.indexOf(start), source.indexOf(end)),
+      context
+    )
+  }
+  const checked = () => vm.runInContext('visionEnabled.value', context)
+  const payload = (editing) => ({
+    ...vm.runInContext(`buildFormConfigPayload(${editing})`, context)
+  })
+
+  assert.equal(checked(), false)
+  form.config.supports_vision = true
+  assert.equal(checked(), true)
+  assert.equal(payload(false).supports_vision, true)
+
+  vm.runInContext('updateModelId("catalog-model")', context)
+  catalog.value = ['text-to-text', 'vision']
+  assert.equal(checked(), true)
+  assert.equal('supports_vision' in payload(false), false)
+  assert.equal(payload(true).supports_vision, null)
+  assert.equal(payload(true).vision, null)
+
+  form.config = { model: 'catalog-model', vision: true }
+  assert.equal(checked(), true)
+  form.config.supports_vision = false
+  assert.equal(checked(), false)
+  assert.equal(payload(true).supports_vision, false)
+
+  form.model_type = 'decision'
+  assert.equal('supports_vision' in payload(true), false)
+})
+
 test('changing model parameters invalidates both pending and completed connection tests', async () => {
   const requests = []
   const revealed = []
