@@ -27,9 +27,12 @@ from django.db.models.functions import (
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.delegation import is_delegated_request
+from accounts.permissions import HasPlatformSuperAdmin
 from lens.llm_resilience import MAX_FALLBACKS
 from lens.model_scope import HasModelAccess, model_tenant
 
@@ -143,10 +146,14 @@ def filter_usage_bucket(query, key, granularity, zone):
 
 
 def usage_queryset(request, zone, start, end):
+    """Filter records in the active billing scope."""
+
+    return filter_usage(scoped_usage(request), request.query_params, zone, start, end)
+
+
+def filter_usage(query, params, zone, start, end):
     """Validate filters before applying them to the authorized collection."""
 
-    query = scoped_usage(request)
-    params = request.query_params
     for key, value, is_end in (("start_date", start, False), ("end_date", end, True)):
         if value is None:
             continue
@@ -229,7 +236,7 @@ def series_bucket_key(bucket, granularity, zone):
     return (bucket.replace(tzinfo=None) if isinstance(bucket, datetime) else bucket).isoformat()
 
 
-def token_peak(query, items, model_series, granularity, zone):
+def token_peak(query, items, model_series, granularity, zone, *, include_user):
     """Flag the strongest bucket at least 3× the mean of at least three other active buckets."""
 
     active = [row for row in items if row["total_tokens"] > 0]
@@ -243,15 +250,17 @@ def token_peak(query, items, model_series, granularity, zone):
         return None
 
     key = peak["bucket"].removesuffix("+00:00")
-    peak_query = filter_usage_bucket(query, key, granularity, zone)
-    actor = (
-        peak_query.exclude(user_id=None)
-        .values("user_id", "user__username")
-        .annotate(tokens=Sum("total_tokens"))
-        .filter(tokens__gt=0)
-        .order_by("-tokens", "user_id")
-        .first()
-    )
+    actor = None
+    if include_user:
+        actor = (
+            filter_usage_bucket(query, key, granularity, zone)
+            .exclude(user_id=None)
+            .values("user_id", "user__username")
+            .annotate(tokens=Sum("total_tokens"))
+            .filter(tokens__gt=0)
+            .order_by("-tokens", "user_id")
+            .first()
+        )
     model = min(
         (row for row in model_series if row["bucket"] == peak["bucket"]),
         key=lambda row: (-row["total_tokens"], row["model"]),
@@ -540,12 +549,18 @@ class ModelStatsView(APIView):
     """Aggregate authorized raw rows; the vendor's global series has no tenant key."""
 
     permission_classes = [HasModelAccess]
+    include_peak_user = True
+
+    def get_usage_queryset(self, request, zone, start, end):
+        """Limit statistics to the active billing scope."""
+
+        return usage_queryset(request, zone, start, end)
 
     def get(self, request):
         """Return scope-local summary, per-model totals and chart buckets."""
 
         zone, start, end = usage_window(request.query_params)
-        query = usage_queryset(request, zone, start, end)
+        query = self.get_usage_queryset(request, zone, start, end)
         values = aggregate_values()
         summary = normalize(query.aggregate(**values), cost_totals(query))
         models = list(query.values("model").annotate(**values).order_by("-total_tokens"))
@@ -621,10 +636,29 @@ class ModelStatsView(APIView):
                     data["series_by_model"],
                     granularity,
                     zone,
+                    include_user=self.include_peak_user,
                 )
                 if request.query_params.get("include_performance_summary") == "1":
                     data["performance_by_model"] = model_performance_p50(query, [row["model"] for row in models])
         return Response(data)
+
+
+class PlatformModelStatsView(ModelStatsView):
+    """Aggregate platform and tenant usage without identifying individual users."""
+
+    permission_classes = [HasPlatformSuperAdmin]
+    include_peak_user = False
+
+    def get_usage_queryset(self, request, zone, start, end):
+        """Include only attributed usage and reject filters that can identify users."""
+
+        if is_delegated_request():
+            raise PermissionDenied("Platform model statistics are unavailable during tenant delegation.")
+        params = request.query_params
+        if "user_id" in params or "search" in params:
+            raise serializers.ValidationError("Platform model statistics do not support user filters.")
+        query = LLMUsage.objects.filter(ownership__isnull=False)
+        return filter_usage(query, params, zone, start, end)
 
 
 class UsageModelsView(APIView):

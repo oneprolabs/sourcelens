@@ -799,6 +799,64 @@ class ModelTenancyTests(TestCase):
         self.assertNotIn("foreign-model", platform_csv)
         self.assertNotIn("=model second", platform_csv)
 
+    def test_platform_model_stats_aggregate_owned_usage_without_user_details(self):
+        """Include all billing scopes without expanding access to individual records."""
+
+        now = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        for hour, (tenant, model, tokens, cost, currency) in enumerate(
+            (
+                (self.a, "tenant-a-model", 10, 1, "USD"),
+                (self.b, "tenant-b-model", 20, 2, "CNY"),
+                (None, "platform-model", 30, None, "USD"),
+                (self.a, "tenant-a-model", 100, 3, "USD"),
+            )
+        ):
+            with model_call_scope(tenant):
+                usage = LLMUsage.objects.create(
+                    user=self.admin, model=model, total_tokens=tokens, cost=cost, cost_currency=currency
+                )
+            LLMUsage.objects.filter(pk=usage.pk).update(created_at=now + timedelta(hours=hour))
+        unowned = LLMUsage.objects.create(model="unknown-model", total_tokens=999)
+        LLMUsage.objects.filter(pk=unowned.pk).update(created_at=now)
+        url = ROOT + "platform-token-stats/"
+        params = {
+            "granularity": "day",
+            "timezone": "UTC",
+            "start_date": now.date().isoformat(),
+            "end_date": now.date().isoformat(),
+        }
+        self.assertEqual(self.client.get(url, params, HTTP_X_MODEL_SCOPE="platform").status_code, 403)
+
+        self.client.force_authenticate(self.platform)
+        self.assertEqual(self.client.get(url, params, HTTP_X_CONSOLE_SCOPE="tenant").status_code, 403)
+        delegation = TenantDelegation.objects.create(
+            platform_user=self.platform,
+            tenant=self.a,
+            reason="Inspect model usage",
+            expires_at=timezone.now() + timedelta(minutes=10),
+            mode="readonly",
+        )
+        self.assertEqual(self.client.get(url, params, HTTP_X_DELEGATION_ID=str(delegation.uuid)).status_code, 403)
+
+        response = self.client.get(url, params)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["summary"]["total_calls"], 4)
+        self.assertEqual(response.data["summary"]["total_tokens"], 160)
+        self.assertEqual(response.data["summary"]["cost_totals"], {"USD": 4.0, "CNY": 2.0})
+        self.assertEqual(
+            {row["model"]: row["total_tokens"] for row in response.data["by_model"]},
+            {"tenant-a-model": 110, "tenant-b-model": 20, "platform-model": 30},
+        )
+        self.assertEqual(sum(row["total_tokens"] for row in response.data["series"]["items"]), 160)
+        self.assertEqual(response.data["token_peak"]["top_model"], "tenant-a-model")
+        self.assertIsNone(response.data["token_peak"]["top_user"])
+        for filter_params in ({"user_id": self.admin.pk}, {"search": self.admin.username}):
+            self.assertEqual(self.client.get(url, {**params, **filter_params}).status_code, 400)
+        self.assertEqual(self.client.get(ROOT + "llm-usage/").data["total"], 1)
+        self.assertEqual(self.client.get(ROOT + "token-stats/", params).data["summary"]["total_tokens"], 30)
+        tenant_stats = self.client.get(ROOT + "token-stats/", params, HTTP_X_DELEGATION_ID=str(delegation.uuid))
+        self.assertEqual(tenant_stats.data["summary"]["total_tokens"], 110)
+
     def test_usage_model_options_list_only_distinct_historical_models_in_scope(self):
         for tenant, model in (
             (self.a, "retired-model"),

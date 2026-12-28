@@ -1434,6 +1434,7 @@
     "stats": {
       "title": "Stats",
       "subtitle": "Token and cost overview",
+      "platformSubtitle": "Model calls, tokens, and costs across the platform and all tenants",
       "filterByUser": "User",
       "allUsers": "All users",
       "granularity": "Granularity",

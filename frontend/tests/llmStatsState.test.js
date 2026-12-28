@@ -205,6 +205,7 @@ test('statistics requests keep the latest result and expose failures for retry',
     selectedMonth: ref('2026-11'),
     selectedYear: ref(2026),
     selectedUserId: ref(''),
+    isPlatform: ref(false),
     t: () => 'Load failed',
     llmAdminApi: {
       getTokenStats: (params) =>
@@ -239,4 +240,36 @@ test('statistics requests keep the latest result and expose failures for retry',
   requests[3].resolve({ summary: { total_calls: 0 } })
   await retry
   assert.equal(context.statsData.value.summary.total_calls, 0)
+})
+
+test('platform statistics use the aggregate endpoint without a user filter', async () => {
+  const requests = []
+  const context = vm.createContext({
+    statsRequestId: 0,
+    loading: ref(false),
+    error: ref(''),
+    statsData: ref(null),
+    granularity: ref('day'),
+    usageTimezone: ref('UTC'),
+    selectedDate: ref('2026-11-20'),
+    selectedUserId: ref('42'),
+    isPlatform: ref(true),
+    llmAdminApi: {
+      getPlatformTokenStats: async (params) =>
+        requests.push(['platform', params]),
+      getTokenStats: async (params) => requests.push(['tenant', params])
+    }
+  })
+  vm.runInContext(extract('async function fetchStats()', '\n}'), context)
+  await vm.runInContext('fetchStats()', context)
+  context.isPlatform.value = false
+  await vm.runInContext('fetchStats()', context)
+
+  assert.deepEqual(
+    requests.map(([scope, params]) => [scope, params.user_id]),
+    [
+      ['platform', undefined],
+      ['tenant', '42']
+    ]
+  )
 })

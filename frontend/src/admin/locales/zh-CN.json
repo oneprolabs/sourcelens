@@ -1434,6 +1434,7 @@
     "stats": {
       "title": "使用统计",
       "subtitle": "LLM 调用与费用概览",
+      "platformSubtitle": "平台及所有租户的模型调用、Token 与费用汇总",
       "filterByUser": "用户",
       "allUsers": "全部用户",
       "granularity": "粒度",
