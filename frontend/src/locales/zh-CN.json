@@ -1701,6 +1701,10 @@
     "description": "这个页面遇到了意外错误。你可以重试当前页面，或返回工作台继续使用。",
     "retry": "刷新重试"
   },
+  "routeLoadError": {
+    "message": "目标页面加载失败。请先保存未提交的更改，再刷新页面重试。",
+    "refresh": "刷新页面"
+  },
   "archivedAssistantLink": {
     "title": "这个助手已下线",
     "description": "管理员已归档「{name}」。你可以切换到其他助手继续提问。"

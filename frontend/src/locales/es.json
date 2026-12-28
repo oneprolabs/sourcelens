@@ -1701,6 +1701,10 @@
     "description": "Ocurrió un error. Reintenta o vuelve al espacio de trabajo.",
     "retry": "Reintentar"
   },
+  "routeLoadError": {
+    "message": "No se pudo cargar la página de destino. Guarda tus cambios, actualiza esta página e inténtalo de nuevo.",
+    "refresh": "Actualizar página"
+  },
   "archivedAssistantLink": {
     "title": "Asistente fuera de servicio",
     "description": "Se archivó «{name}». Cambia de asistente para seguir preguntando."

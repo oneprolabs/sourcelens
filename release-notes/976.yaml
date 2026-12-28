@@ -1,0 +1,10 @@
+type: fix
+audience: user
+en: >-
+  If a page cannot load during navigation, SourceLens now suggests refreshing
+  and reminds you to save your changes first.
+zh-CN: >-
+  如果切换页面时目标页面未能加载，SourceLens 会提示刷新，并提醒先保存未提交的更改。
+es: >-
+  Si una página no se puede cargar al navegar, SourceLens sugiere actualizar
+  la página y te recuerda que guardes primero los cambios.

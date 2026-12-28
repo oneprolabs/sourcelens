@@ -1701,6 +1701,10 @@
     "description": "Something went wrong. Try again or go back to the workspace.",
     "retry": "Try again"
   },
+  "routeLoadError": {
+    "message": "The destination page couldn’t load. Save any changes, then refresh this page and try again.",
+    "refresh": "Refresh page"
+  },
   "archivedAssistantLink": {
     "title": "This assistant is offline",
     "description": "An administrator archived “{name}”. You can switch to another assistant to keep asking questions."
