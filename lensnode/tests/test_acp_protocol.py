@@ -482,6 +482,81 @@ def test_bridge_logs_tool_rejection_after_successful_upstream_call(monkeypatch, 
     assert all(private not in caplog.text for private in (private_name, "private-token", "Private question"))
 
 
+def test_bridge_replays_provider_reasoning_for_host_and_native_tool_turns(monkeypatch, caplog):
+    client_class = httpx.Client
+    state = {}
+    requests = []
+    host_reasoning = "opaque-host-reasoning\n"
+    native_reasoning = "opaque-native-reasoning\n"
+
+    def tool_call(call_id, name, arguments):
+        return {"id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}
+
+    def gateway(request):
+        messages = json.loads(request.content)["messages"]
+        requests.append(messages)
+        tool_turns = [message for message in messages if message.get("tool_calls")]
+        expected_reasoning = [host_reasoning, native_reasoning][:len(requests) - 1]
+        if [message.get("reasoning_content") for message in tool_turns] != expected_reasoning:
+            return httpx.Response(400, stream=httpx.ByteStream(b"Missing reasoning_content"))
+        if len(requests) == 1:
+            message = {
+                "reasoning_content": host_reasoning,
+                "tool_calls": [tool_call("host", "list_source_files", '{"pattern":"*"}')],
+            }
+        elif len(requests) == 2:
+            message = {
+                "content": "Checking both tools.",
+                "reasoning_content": native_reasoning,
+                "tool_calls": [
+                    tool_call("native-function", "shell_command", '{"command":"pwd"}'),
+                    tool_call("native-custom", "apply_patch", '{"input":"PATCH"}'),
+                ],
+            }
+        else:
+            message = {"content": "Both tools finished."}
+        return httpx.Response(200, stream=httpx.ByteStream(json.dumps({"message": message}).encode()))
+
+    upstream = httpx.MockTransport(gateway)
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **kwargs: client_class(transport=upstream, **kwargs))
+    workspace = SourceWorkspace({"target_dirs": []})
+
+    def complete(payload, call_model):
+        return complete_with_sources(
+            payload, call_model, workspace, threading.Event(), {}, max_turns=4, max_tools=3,
+            notify=lambda *_args, **_kwargs: None, acp_state=state,
+        )
+
+    with bridge.serve_gateway(
+        "http://gateway.test", "node-token", "model", "run-reasoning", "catalog", complete=complete,
+    ) as (base, key), client_class(trust_env=False) as client:
+        headers = {"Authorization": f"Bearer {key}"}
+        transcript = [{"role": "user", "content": "Check the workspace"}]
+        tools = [{"type": "function", "name": "shell_command"}, {"type": "custom", "name": "apply_patch"}]
+        first = client.post(f"{base}/responses", json={"input": transcript, "tools": tools}, headers=headers)
+        assert first.status_code == 200, first.text
+        events = [json.loads(line[6:]) for line in first.text.splitlines() if line.startswith("data: ")]
+        outputs = events[-1]["response"]["output"]
+        assert [item["type"] for item in outputs] == ["message", "function_call", "custom_tool_call"]
+
+        transcript = [
+            *transcript,
+            *outputs,
+            {"type": "function_call_output", "call_id": "native-function", "output": "cwd"},
+            {"type": "custom_tool_call_output", "call_id": "native-custom", "output": "ok"},
+        ]
+        final = client.post(f"{base}/responses", json={"input": transcript, "tools": tools}, headers=headers)
+
+    assert final.status_code == 200, final.text
+    assert "Both tools finished." in final.text
+    assert {message["tool_call_id"] for message in requests[-1] if message["role"] == "tool"} == {
+        "host", "native-function", "native-custom",
+    }
+    local_output = "\n".join((first.text, final.text, json.dumps(state), caplog.text))
+    for private in ("reasoning_content", host_reasoning.strip(), native_reasoning.strip()):
+        assert private not in local_output
+
+
 def test_generic_agent_selects_allow_option_for_permission_and_forwards_session_paths(tmp_path):
     agent = tmp_path / "agent.py"
     agent.write_text("""

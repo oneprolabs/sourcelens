@@ -41,6 +41,16 @@ def _looks_out_of_band(params):
     )
 
 
+def _with_tool_reasoning(message, reasoning_by_call):
+    """Restore provider reasoning on an outbound copy of an assistant tool turn."""
+    if message.get("role") == "assistant":
+        for call in message.get("tool_calls") or []:
+            call_id = call.get("id") if isinstance(call, dict) else None
+            if isinstance(call_id, str) and call_id in reasoning_by_call:
+                return {**message, "reasoning_content": reasoning_by_call[call_id]}
+    return message
+
+
 @contextlib.contextmanager
 def serve_gateway(
     url,
@@ -59,19 +69,23 @@ def serve_gateway(
     key = secrets.token_urlsafe(32)
     call_lock = threading.Lock()
     identity_lock = threading.Lock()
+    reasoning_by_call = {}
     calls = 0
     primary_identity = None
     with httpx.Client(timeout=timeout, trust_env=False, verify=verify) as upstream:
 
         def call_model(payload):
             nonlocal calls
+            external_payload = {
+                key: value for key, value in payload.items() if not str(key).startswith("_acp_")
+            }
             with call_lock:
                 if calls >= max_model_calls:
                     raise ACPFailure("model_gateway", "call_limit", "ACP model call limit reached")
                 calls += 1
-            external_payload = {
-                key: value for key, value in payload.items() if not str(key).startswith("_acp_")
-            }
+                external_payload["messages"] = [
+                    _with_tool_reasoning(message, reasoning_by_call) for message in payload["messages"]
+                ]
             headers = {"Authorization": f"Bearer {node_token}", "Accept-Encoding": "identity"}
             with upstream.stream("POST", url, json=external_payload, headers=headers) as result:
                 result.raise_for_status()
@@ -89,12 +103,21 @@ def serve_gateway(
                         )
                     body.extend(chunk)
                 try:
-                    return json.loads(body)
+                    reply = json.loads(body)
                 except ValueError as exc:
                     raise ACPFailure(
                         "model_gateway", "invalid_json", "Invalid LensNode gateway JSON",
                         upstream_status=result.status_code,
                     ) from exc
+            message = reply.get("message") if isinstance(reply, dict) else None
+            if isinstance(message, dict):
+                reasoning = message.pop("reasoning_content", None)
+                if isinstance(reasoning, str):
+                    with call_lock:
+                        for call in message.get("tool_calls") or []:
+                            if isinstance(call, dict) and isinstance(call_id := call.get("id"), str):
+                                reasoning_by_call[call_id] = reasoning
+            return reply
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_args):
