@@ -1,3 +1,4 @@
+from collections import Counter
 from urllib.parse import parse_qs
 
 import httpx
@@ -533,7 +534,7 @@ def test_incomplete_issue_search_is_retried_before_declaring_a_coverage_gap(monk
 
     result = _execute(permitted, permitted, handler)
 
-    assert len(attempts) == (2 if recovers else 4)
+    assert len(attempts) == (2 if recovers else 5)
     assert delays == ([0.25] if recovers else [0.25, 0.5])
     assert result["source_coverage_complete"] is recovers
     repository = result["repositories"][0]
@@ -671,7 +672,7 @@ def test_transient_discovery_failure_resumes_the_missing_page_only(monkeypatch):
         if request.url.path == "/orgs/oneprolabs/repos":
             page = int(request.url.params["page"])
             pages.append(page)
-            if page == 2 and len(pages) <= 4:
+            if page == 2 and len(pages) <= 5:
                 return httpx.Response(503)
             return httpx.Response(200, json=[
                 {"full_name": name} for name in (first_page if page == 1 else [last_repo])
@@ -680,7 +681,7 @@ def test_transient_discovery_failure_resumes_the_missing_page_only(monkeypatch):
         return _empty_activity(request, allowed)
 
     completed = _execute(["oneprolabs/*"], ["*"], handler)
-    assert pages == [1, 2, 2, 2, 2]
+    assert pages == [1, 2, 2, 2, 2, 2]
     assert len(activities) == len(set(activities)) == 5 * len(allowed)
     assert completed["coverage"]["resolved_repositories"] == allowed
     assert completed["source_coverage_complete"] is True
@@ -701,7 +702,7 @@ def test_supplement_overflow_keeps_prior_records_and_other_successful_repairs(mo
         page = int(request.url.params["page"])
         if field == "closed" and page == 1:
             closed_requests[repository] += 1
-            if closed_requests[repository] <= 3:
+            if closed_requests[repository] <= (4 if repository == permitted[1] else 3):
                 return httpx.Response(503)
         numbers = []
         if repository == permitted[0]:
@@ -714,7 +715,7 @@ def test_supplement_overflow_keeps_prior_records_and_other_successful_repairs(mo
 
     result = _execute(permitted, permitted, handler, max_bytes=900_000)
     projected = GITHUB_RUNTIME.project_tool_result("github_activity_summary", result, 900_000)
-    assert closed_requests == dict.fromkeys(permitted, 4)
+    assert closed_requests == {permitted[0]: 4, permitted[1]: 5}
     assert projected["_evidence"]["complete"] is False
     first, second = projected["repositories"]
     assert [item["number"] for item in first["issues"][:170]] == list(range(1, 171))
@@ -788,6 +789,88 @@ def test_transport_error_during_supplemental_search_retry_recovers(monkeypatch):
         "created": "empty",
         "closed": "empty",
     }
+
+
+@pytest.mark.parametrize("outcome", ["empty", "request_failed", "deadline"])
+def test_final_search_repair_only_retries_the_remaining_gap(monkeypatch, outcome):
+    """Only a successful response can close a gap left by the first supplemental pass."""
+    repository = "oneprolabs/a"
+    clock = [1000.0]
+    waits, updated_attempts = [], []
+    requests = Counter()
+    monkeypatch.setattr("time.monotonic", lambda: clock[0])
+
+    def sleep(delay):
+        waits.append(delay)
+        clock[0] += delay
+
+    monkeypatch.setattr("time.sleep", sleep)
+
+    def handler(request):
+        if request.url.path == "/search/issues":
+            field = request.url.params["q"].split()[2].split(":")[0]
+            requests[field] += 1
+            if field == "updated":
+                updated_attempts.append(clock[0])
+                if requests[field] == 1:
+                    return httpx.Response(429, headers={"Retry-After": "5"})
+                if requests[field] == 2 or outcome != "empty":
+                    return httpx.Response(503, headers={"Retry-After": "2"})
+        else:
+            requests[request.url.path] += 1
+        return _empty_activity(request, [repository])
+
+    deadline = 1007 if outcome == "deadline" else 1060
+    result = _execute([repository], [repository], handler, run_deadline=deadline)
+
+    assert waits == ([5.0] if outcome == "deadline" else [5.0, 2.0])
+    assert updated_attempts == ([1000.0, 1005.0] if outcome == "deadline" else [1000.0, 1005.0, 1007.0])
+    assert requests == {
+        f"/repos/{repository}/commits": 1,
+        f"/repos/{repository}/pulls": 1,
+        "updated": len(updated_attempts),
+        "created": 1,
+        "closed": 1,
+    }
+    group = result["repositories"][0]
+    assert group["issues"] == []
+    assert group["issue_coverage"] == {
+        "updated": "empty" if outcome == "empty" else "request_failed",
+        "created": "empty",
+        "closed": "empty",
+    }
+    assert group.get("errors") == (None if outcome == "empty" else {"issues": "GITHUB_REQUEST_FAILED"})
+    assert result["source_coverage_complete"] is (outcome == "empty")
+
+
+def test_final_search_repair_resumes_the_missing_page(monkeypatch):
+    """A resumed qualifier retains its prior pages and deduplicates overlapping results."""
+    permitted = ["oneprolabs/a"]
+    pages = []
+    monkeypatch.setattr("time.sleep", lambda _: None)
+
+    def handler(request):
+        if request.url.path != "/search/issues" or " updated:" not in request.url.params["q"]:
+            return _empty_activity(request, permitted)
+        page = int(request.url.params["page"])
+        pages.append(page)
+        if page == 2 and len(pages) <= 5:
+            return httpx.Response(503)
+        return httpx.Response(200, json={
+            "total_count": 2,
+            "incomplete_results": False,
+            "items": [
+                {"number": number, "updated_at": "2026-09-02T08:00:00Z"}
+                for number in range(1, page + 1)
+            ],
+        })
+
+    result = _execute(permitted, permitted, handler)
+
+    assert pages == [1, 2, 2, 2, 2, 2]
+    assert result["source_coverage_complete"] is True
+    assert result["repositories"][0]["issue_coverage"]["updated"] == "complete"
+    assert [issue["number"] for issue in result["repositories"][0]["issues"]] == [1, 2]
 
 
 @pytest.mark.parametrize("remaining,recovers", [(89, False), (120, True)])

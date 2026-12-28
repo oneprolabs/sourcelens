@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: GitHub activity reports make one final attempt to fill transient coverage gaps within the report deadline without repeating successful queries.
+zh-CN: GitHub 活动日报会在时限内对临时覆盖缺口做最后一次补查，不重复已成功的查询。
+es: Los informes de actividad de GitHub hacen un último intento dentro del plazo para cubrir lagunas transitorias sin repetir consultas exitosas.
