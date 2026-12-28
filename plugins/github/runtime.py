@@ -34,6 +34,7 @@ GET_MAX_ATTEMPTS = 3
 GET_RETRY_DELAY_SECONDS = 0.25
 GET_MAX_RETRY_WAIT_SECONDS = 65.0
 ACTIVITY_DEFAULT_TIMEOUT_SECONDS = 120.0
+ACTIVITY_MAX_SUPPLEMENTAL_PASSES = 2
 ACTIVITY_DEFAULT_PER_PAGE = 50
 ACTIVITY_MAX_PAGES = 10
 ACTIVITY_PULL_REQUEST_PER_PAGE = 10
@@ -336,27 +337,30 @@ def _activity_summary(client, arguments, secret, config, run_deadline, max_bytes
     deadline = run_deadline if run_deadline is not None else time.monotonic() + ACTIVITY_DEFAULT_TIMEOUT_SECONDS
     rate_limits = _ActivityRateLimits()
     first = _activity_pass(client, arguments, secret, config, deadline, rate_limits)
-    baseline = _without_activity_cursors(first)
-    if not first["_resume"] or time.monotonic() >= deadline:
-        return baseline
-
+    latest = first
     rate_limits.repairing = True
-    completed = _without_activity_cursors(
-        _activity_pass(client, arguments, secret, config, deadline, rate_limits, first)
-    )
-    if max_bytes is None or _activity_result_size(completed) <= max_bytes:
+    for _ in range(ACTIVITY_MAX_SUPPLEMENTAL_PASSES):
+        if not latest["_resume"] or time.monotonic() >= deadline:
+            break
+        repaired = _activity_pass(client, arguments, secret, config, deadline, rate_limits, latest)
+        if repaired is latest:
+            break
+        latest = repaired
+
+    completed = _without_activity_cursors(latest)
+    if latest is first or max_bytes is None or _activity_result_size(completed) <= max_bytes:
         return completed
 
     prefixes = {
         (group["repository"], resource): len(group[resource])
-        for group in baseline["repositories"]
+        for group in first["repositories"]
         for resource in ACTIVITY_RESOURCE_MAX
     }
     return project_tool_result("github_activity_summary", completed, max_bytes, preserve_prefixes=prefixes)
 
 
 def _activity_pass(client, arguments, secret, config, deadline, rate_limits, previous=None):
-    """Fetch approved resources, continuing only transient gaps on the second pass."""
+    """Fetch approved resources, resuming only transient gaps from earlier passes."""
 
     started = time.monotonic()
     deadline_token = _ACTIVITY_DEADLINE.set(deadline)
@@ -609,7 +613,7 @@ def _resolve_activity_repositories(client, selectors, secret, config, previous=N
                 }.get(error, "discovery_failed")
                 if reason == "discovery_failed":
                     errors[selector] = error
-                    if previous is None and isinstance(exc, (_RetryableGet, httpx.TransportError)):
+                    if isinstance(exc, (_RetryableGet, httpx.TransportError)):
                         pending[selector] = {**cursor, "retry_at": getattr(exc, "retry_at", 0)}
                 else:
                     coverage["reasons"].append(reason)
@@ -661,12 +665,12 @@ def _await_activity_retry(retry_at):
     return True
 
 
-def _activity_error(exc, page, seen, resuming):
-    """Keep a cursor only for transient failures from the original pass."""
+def _activity_error(exc, page, seen):
+    """Keep a page cursor only for transient failures."""
 
     error = str(exc) if isinstance(exc, PluginRuntimeError) else "GITHUB_REQUEST_FAILED"
     pending = None
-    if not resuming and isinstance(exc, (_RetryableGet, httpx.TransportError)):
+    if isinstance(exc, (_RetryableGet, httpx.TransportError)):
         pending = {"page": page, "seen": sorted(seen, key=str), "retry_at": getattr(exc, "retry_at", 0)}
     return error, pending
 
@@ -701,7 +705,7 @@ def _activity_resource(client, repository, resource, since, until, per_page, sec
         try:
             raw_payload = _items(_json_get(client, path, secret, params))
         except (PluginRuntimeError, httpx.HTTPError) as exc:
-            error, pending = _activity_error(exc, page, seen, cursor is not None)
+            error, pending = _activity_error(exc, page, seen)
             return items[:result_limit], True, {"error": error, "pending": pending}
         new_count = 0
         for item in raw_payload:
@@ -809,7 +813,7 @@ def _activity_issues(client, repository, since, until, page_size, secret, previo
                 ):
                     items.setdefault(item["number"], _activity_issue_summary(item))
             if exc is not None:
-                error, retry = _activity_error(exc, page, query_seen, cursor is not None)
+                error, retry = _activity_error(exc, page, query_seen)
                 coverage[field] = {
                     "GITHUB_ACCESS_DENIED": "access_denied",
                     "GITHUB_RATE_LIMITED": "rate_limited",
