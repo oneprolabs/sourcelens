@@ -1,0 +1,11 @@
+type: fix
+audience: admin
+en: >-
+  The platform console now includes tenant calls in model usage statistics,
+  showing combined call counts, tokens, and costs without exposing tenant call details.
+zh-CN: >-
+  平台控制台的大模型使用统计现在包含租户调用，可查看调用次数、Token 和费用汇总，
+  不开放跨租户调用明细。
+es: >-
+  La consola de plataforma ahora incluye las llamadas de las organizaciones en las estadísticas de modelos.
+  Muestra los totales de llamadas, tokens y costos sin exponer los detalles de cada llamada.
