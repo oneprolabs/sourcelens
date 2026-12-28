@@ -1,0 +1,4 @@
+type: fix
+audience: user
+en: Fixed Codex runs, including engineering reports, failing after tool calls with DeepSeek thinking models.
+zh-CN: 修复 Codex 使用 DeepSeek 思考模型调用工具后运行失败的问题，恢复受影响的研发日报生成。
