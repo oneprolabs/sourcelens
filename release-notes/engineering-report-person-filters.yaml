@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Engineering reports consistently display configured names and keep unmapped accounts labeled by their source.
+zh-CN: 研发日报统一显示已配置的人员姓名，未映射的账号保留来源平台标识。
+es: Los informes de ingeniería muestran los nombres configurados de forma uniforme e identifican el origen de las cuentas sin asignación.
