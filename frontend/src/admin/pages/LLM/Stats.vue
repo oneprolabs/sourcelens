@@ -4,7 +4,13 @@
       <header class="admin-page-heading stats-heading">
         <div class="admin-heading-copy">
           <h1>{{ t('llm.stats.title') }}</h1>
-          <p>{{ t('llm.stats.subtitle') }}</p>
+          <p>
+            {{
+              t(
+                isPlatform ? 'llm.stats.platformSubtitle' : 'llm.stats.subtitle'
+              )
+            }}
+          </p>
         </div>
       </header>
 
@@ -61,6 +67,7 @@
           </BaseSelect>
         </div>
         <BaseSelect
+          v-if="!isPlatform"
           v-model="selectedUserId"
           :aria-label="t('llm.stats.filterByUser')"
           class="stats-user-select"
@@ -121,10 +128,11 @@
             </svg>
           </div>
           <h2 class="stats-empty-title">{{ t('llm.stats.emptyTitle') }}</h2>
-          <p class="stats-empty-description">
+          <p v-if="!isPlatform" class="stats-empty-description">
             {{ t('llm.stats.emptyDescription') }}
           </p>
           <BaseButton
+            v-if="!isPlatform"
             class="mt-4"
             size="sm"
             @click="router.push(modelConfigPath)"
@@ -135,7 +143,7 @@
 
         <template v-else>
           <section
-            v-if="peakDestination"
+            v-if="tokenPeak"
             class="stats-peak-banner"
             :class="{ 'stats-peak-banner--dark': isDarkTheme }"
             aria-labelledby="stats-peak-title"
@@ -164,7 +172,11 @@
                 }}
               </span>
             </p>
-            <RouterLink :to="peakDestination" class="stats-peak-link">
+            <RouterLink
+              v-if="peakDestination"
+              :to="peakDestination"
+              class="stats-peak-link"
+            >
               {{ t('llm.stats.tokenPeakView') }}
             </RouterLink>
           </section>
@@ -530,11 +542,8 @@ ChartJS.register(
 const { t, locale } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const modelConfigPath = computed(() =>
-  route.meta.platformOnly
-    ? '/management/platform/llm/config'
-    : '/management/llm/config'
-)
+const isPlatform = computed(() => route.meta.platformOnly === true)
+const modelConfigPath = '/management/llm/config'
 const preferencesStore = usePreferencesStore()
 const usageTimezone = computed(() => preferencesStore.currentTimezone || 'UTC')
 
@@ -682,9 +691,10 @@ const seriesByModel = computed(() => {
 const tokenPeak = computed(() => statsData.value?.token_peak)
 const peakDestination = computed(() => {
   const series = statsData.value?.series
-  if (!tokenPeak.value?.bucket || !series?.timezone) return null
+  if (isPlatform.value || !tokenPeak.value?.bucket || !series?.timezone)
+    return null
   return {
-    name: route.meta.platformOnly ? 'PlatformLLMUsage' : 'LLMUsage',
+    name: 'LLMUsage',
     query: {
       bucket: tokenPeak.value.bucket,
       bucket_granularity: series.granularity,
@@ -1025,12 +1035,15 @@ async function fetchStats() {
     }
     if (start) params.start_date = start
     if (end) params.end_date = end
-    if (selectedUserId.value) params.user_id = selectedUserId.value
+    if (!isPlatform.value && selectedUserId.value)
+      params.user_id = selectedUserId.value
     if (start && end) {
       params.use_series = 1
       params.include_performance_summary = 1
     }
-    const data = await llmAdminApi.getTokenStats(params)
+    const data = isPlatform.value
+      ? await llmAdminApi.getPlatformTokenStats(params)
+      : await llmAdminApi.getTokenStats(params)
     if (requestId !== statsRequestId) return
     statsData.value = data ?? null
   } catch {
@@ -1044,7 +1057,7 @@ async function fetchStats() {
 
 onMounted(() => {
   resetSelectedPeriod()
-  fetchUserOptions()
+  if (!isPlatform.value) fetchUserOptions()
   fetchStats()
 })
 

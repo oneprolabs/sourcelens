@@ -41,6 +41,7 @@ The server checks the caller, credential, tenant, target, and current state. Vis
 | Read published content | When public policy permits | According to visibility and share rules | Same | Same | Same, with target scope applied |
 | Use tenant assistants | — | Tenant-wide assistants and private assistants they own or are granted | Assistants in their tenant, subject to execution state | Platform role alone confers no tenant use rights | Target tenant and specific feature rules |
 | Read conversation and run content | Published content allowed for anonymous access | Own sessions or expressly shared content | Own sessions and authorized tenant run audit | Governance and usage summaries; no automatic cross-tenant session access | Target tenant audit when permitted |
+| Read model usage statistics | — | — | Their tenant | Platform and all tenants in aggregate, without a user filter or cross-tenant call details | Target tenant only |
 | Edit tenant settings, assistants, and connections | — | — | Within their tenant | Platform resources and governance only | Target tenant and supported configuration operations |
 | Read member directory | — | — | Their tenant | Cross-tenant, read-only | — |
 | Invite or change members and groups | — | — | Their tenant | First administrator invitation when creating or activating a pending tenant; no general member edit | — |

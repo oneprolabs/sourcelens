@@ -1434,6 +1434,7 @@
     "stats": {
       "title": "Estadísticas",
       "subtitle": "Resumen de tokens y costos",
+      "platformSubtitle": "Llamadas a modelos, tokens y costos de la plataforma y todas las organizaciones",
       "filterByUser": "Usuario",
       "allUsers": "Todos los usuarios",
       "granularity": "Granularidad",

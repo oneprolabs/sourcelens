@@ -27,6 +27,12 @@ export const llmAdminApi = {
     return apiClient.get('/v1/admin/token-stats/', { params }).then(extractData)
   },
 
+  getPlatformTokenStats(params = {}) {
+    return apiClient
+      .get('/v1/admin/platform-token-stats/', { params })
+      .then(extractData)
+  },
+
   /** GET metering config (retention_days, cleanup, aggregation crontabs). */
   getMeteringConfig() {
     return apiClient.get('/v1/admin/metering-config/').then(extractData)

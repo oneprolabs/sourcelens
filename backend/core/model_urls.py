@@ -13,6 +13,7 @@ from core.views.model_usage import (
     ModelUsageExportView,
     ModelUsageView,
     ModelUsersView,
+    PlatformModelStatsView,
     UsageModelsView,
 )
 from core.views.models import (
@@ -54,6 +55,7 @@ class PlatformMeteringConfigView(APIView):
 urlpatterns = [
     path("users/", ModelUsersView.as_view()),
     path("token-stats/", ModelStatsView.as_view()),
+    path("platform-token-stats/", PlatformModelStatsView.as_view()),
     path("llm-usage/", ModelUsageView.as_view()),
     path("llm-usage/export/", ModelUsageExportView.as_view()),
     path("llm-usage/models/", UsageModelsView.as_view()),
