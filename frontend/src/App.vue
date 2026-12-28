@@ -25,6 +25,7 @@
     </Teleport>
     <ActivityNotificationStack />
     <Toast />
+    <RouteLoadNotice />
   </div>
 </template>
 
@@ -45,6 +46,7 @@ import { useUiStore } from '@/store/ui'
 import { usePreferencesStore } from '@/store/preferences'
 import ErrorBoundary from '@/components/ui/ErrorBoundary.vue'
 import ActivityNotificationStack from '@/components/ui/ActivityNotificationStack.vue'
+import RouteLoadNotice from '@/components/ui/RouteLoadNotice.vue'
 import Toast from '@/components/ui/Toast.vue'
 import {
   readUnreadSessions,

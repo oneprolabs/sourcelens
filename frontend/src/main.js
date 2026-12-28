@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import * as Sentry from '@sentry/vue'
 import App from './App.vue'
 import router from './router'
+import { routeLoadRecovery } from './router/routeLoadRecovery'
 import i18n, { initializeUiLanguage } from './i18n'
 import { toDocumentLang } from './utils/documentLang'
 import { usePreferencesStore } from './store/preferences'
@@ -52,6 +53,7 @@ preferencesStore.setThemeOverride(
   requiresLightManagementTheme(window.location.pathname) ? 'light' : null
 )
 
+routeLoadRecovery.install(router)
 router.afterEach((to) => {
   preferencesStore.setThemeOverride(
     requiresLightManagementTheme(to.path) ? 'light' : null
