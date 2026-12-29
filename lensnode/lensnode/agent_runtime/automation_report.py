@@ -1,6 +1,7 @@
 """Run the verified Engineering Report renderer for the ACP report profile."""
 
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from langchain_core.tools import tool
 
 from ..agent_tools import _RunSkillScriptArgs
 from .deliverable import save_automation_output
+from .report_people import normalize_report_people, report_account_mappings
 
 SKILL = "engineering-report"
 SCRIPT = "scripts/render_report.py"
@@ -61,16 +63,25 @@ def _copy_verified_assets(source, target):
     return True
 
 
-def build_automation_report_tool(resources, config, skill_dir):
+def build_automation_report_tool(resources, config, skill_dir, *, workspace_guide=""):
     """Use the existing Skill call contract with a fixed interpreter, entrypoint and output."""
+
+    account_mappings = report_account_mappings(workspace_guide)
 
     @tool("run_skill_script", args_schema=_RunSkillScriptArgs)
     def render_engineering_report(skill: str, script: str, args: list[str] | None = None, stdin: str = "") -> dict:
-        """Run the bound engineering-report/scripts/render_report.py with structured report JSON in stdin."""
+        """Render engineering-report JSON from stdin. Each people entry requires identity with provider
+        (github, gitlab, or jira) and the exact account from source evidence (not a display name or email).
+        Use identity: null and a short name only when no source account is known. Keep different accounts
+        separate in the input; the host applies confirmed aliases from the frozen workspace guide.
+        """
 
         if (skill, script) != (SKILL, SCRIPT) or args not in (None, _EXPORT_ARGS):
             return {"ok": False, "error": "AUTOMATION_SKILL_SCRIPT_NOT_APPROVED"}
-        data = stdin.encode("utf-8")
+        try:
+            data = stdin.encode("utf-8")
+        except UnicodeEncodeError:
+            return {"ok": False, "error": "INVALID_REPORT_INPUT", "message": "Supply UTF-8 report JSON."}
         if not data.strip() or len(data) > config.deliverable_max_bytes:
             return {"ok": False, "error": "INVALID_REPORT_INPUT", "message": "Supply nonempty report JSON in stdin."}
 
@@ -79,6 +90,15 @@ def build_automation_report_tool(resources, config, skill_dir):
                 root = Path(directory)
                 if not _copy_verified_assets(skill_dir, root):
                     return {"ok": False, "error": "UNVERIFIED_REPORT_BUNDLE"}
+                try:
+                    report = json.loads(data)
+                    data = json.dumps(normalize_report_people(report, account_mappings), ensure_ascii=False).encode()
+                except (json.JSONDecodeError, UnicodeError, RecursionError):
+                    return {"ok": False, "error": "INVALID_REPORT_DATA", "message": "Supply valid report JSON."}
+                except ValueError as exc:
+                    return {"ok": False, "error": "INVALID_REPORT_DATA", "message": str(exc)}
+                if len(data) > config.deliverable_max_bytes:
+                    return {"ok": False, "error": "INVALID_REPORT_INPUT", "message": "Report input is too large."}
                 output = root / FILENAME
                 completed = subprocess.run(
                     [sys.executable, "-I", "-B", str(root / SCRIPT), "--output", str(output)],

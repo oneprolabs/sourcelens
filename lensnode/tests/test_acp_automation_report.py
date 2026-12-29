@@ -92,9 +92,8 @@ def test_acp_report_publishes_verified_template_only(monkeypatch, resources, peo
                 return tool_reply("run_skill_script", script_arguments({
                     "title": title, "coverage": "本次数据源覆盖",
                     "people": [
-                        {"name": name, "completed": [], "in_progress": [], "risks": "无", "comment": "复核",
-                         "observed_completion": True}
-                        for name in people
+                        person("github", f"example-{index}", name="Daily nickname")
+                        for index in range(len(people))
                     ],
                 }))
             assert json.loads(latest) == {"ok": True, "filename": FILENAME}
@@ -111,6 +110,9 @@ def test_acp_report_publishes_verified_template_only(monkeypatch, resources, peo
         "task": "general_chat", "question": "Summarize the data.",
         "run_uuid": "report-run", "agent_model_ref": "model", "tenant_uuid": "tenant", "admission_id": "admission",
         **profile_fields, "automation_deliverables_v1": True, "chatgpt_read_only_v1": True,
+        "workspace_guide": "| 账号 | 真实姓名 |\n| --- | --- |\n" + "\n".join(
+            f"| github:example-{index} | {name} |" for index, name in enumerate(people)
+        ),
     }
     result = asyncio.run(acp_runtime.LensACPRuntime(config).answer(
         command, lambda *_args: None, lambda *_args: None, lambda: None, threading.Event(),
@@ -124,7 +126,7 @@ def test_acp_report_publishes_verified_template_only(monkeypatch, resources, peo
     assert css.search(markup)[0] == css.search((SKILL / "templates/report.html").read_text(encoding="utf-8"))[0]
     assert f"研发日报 &lt;{len(people)}&gt;" in markup
     assert markup.count("<article") == len(people)
-    assert all(name in markup for name in people)
+    assert filter_names(markup) == people
 
 
 def tool_reply(name, arguments):
@@ -135,16 +137,108 @@ def tool_reply(name, arguments):
     }}]}}
 
 
+def report_tool(resources, guide=""):
+    """Build the scheduled report tool with the Run's frozen guide."""
+
+    tools, _, _ = acp_runtime.prepare_acp_tools(
+        {"automation_deliverables_v1": True, "workspace_guide": guide}, resources,
+        SimpleNamespace(workspace_path=str(resources.root), deliverable_max_bytes=20000),
+        None, None, lambda *_args: None,
+    )
+    return next(tool for tool in tools if tool.name == "run_skill_script")
+
+
+def person(provider, account, **fields):
+    """Build an authored card that may contain an unstable display name."""
+
+    return {
+        "identity": {"provider": provider, "account": account}, "name": "Nickname (project and role)",
+        "completed": [], "in_progress": [], "risks": "Pending review", "comment": "Observed activity",
+        "observed_completion": False, **fields,
+    }
+
+
+def render_people(tool, resources, people, **fields):
+    """Read the final artifact produced by the normal scheduled tool."""
+
+    result = tool.invoke(script_arguments({"title": "Title", "coverage": "Complete", "people": people, **fields}))
+    assert result == {"ok": True, "filename": FILENAME}
+    return (resources.root / "deliverables" / FILENAME).read_text(encoding="utf-8")
+
+
+def filter_names(markup):
+    """Extract the generated person labels, excluding All."""
+
+    return re.findall(r'<label for="f-person-\d+">([^<]+)</label>', markup)
+
+
+def test_report_uses_frozen_guide_names_and_keeps_unknown_accounts_distinct(resources):
+    guide = (
+        "| 账号 | 真实姓名 | 说明 |\n| --- | --- | --- |\n"
+        "| `alice-dev` / `jira:alice` | 林晓 | Confirmed aliases |\n"
+        "| `gitlab:other` | 林晓 | Different person |\n"
+        "| inactive | 未活动成员 | |\n"
+    )
+    tool = report_tool(resources, guide)
+    first = render_people(tool, resources, [person("github", "alice-dev", name="Ali")])
+    assert filter_names(first) == ["林晓"]
+
+    second = render_people(tool, resources, [
+        person("jira", "alice", in_progress=["Verify SL-12"], comment="Validation in progress"),
+        person("github", "alice-dev", completed=["Merged PR 10"], in_progress=["Verify SL-12"],
+               observed_completion=True),
+        person("gitlab", "other", completed=["Other person's evidence"]),
+        person("gitlab", "alice", completed=["Unconfirmed GitLab identity"]),
+        person("jira", "alice-dev1", completed=["Similar login is not a match"]),
+    ], workspace_guide="| 账号 | 真实姓名 |\n| --- | --- |\n| alice-dev1 | Forged |")
+    assert filter_names(second) == ["林晓", "林晓", "GitLab · alice", "Jira · alice-dev1"]
+    assert "Nickname" not in second and "未活动成员" not in second and "Forged" not in second
+    cards = re.findall(r"<article.*?</article>", second, re.DOTALL)
+    assert all(value in cards[0] for value in ("Verify SL-12", "Merged PR 10", "Validation in progress", "status-ok"))
+    assert cards[0].count("Verify SL-12") == 1
+    assert "Other person&#x27;s evidence" not in cards[0]
+    assert "Other person&#x27;s evidence" in cards[1]
+
+
+def test_report_does_not_guess_conflicting_aliases(resources):
+    tool = report_tool(resources, (
+        "| 账号 | 真实姓名 |\n| --- | --- |\n"
+        "| alice-dev / jira:shared | Alice |\n"
+        "| bob-dev / jira:shared | Bob |\n"
+    ))
+    markup = render_people(tool, resources, [
+        person("jira", "shared"), person("github", "alice-dev"), person("github", "bob-dev"),
+    ])
+    assert filter_names(markup) == ["Jira · shared", "Alice", "Bob"]
+
+
+def test_report_leaves_unverified_names_and_distinct_connections_separate(resources):
+    tool = report_tool(resources, "```markdown\n| Account | Display name |\n| --- | --- |\n| alice | Wrong |\n```")
+    markup = render_people(tool, resources, [
+        person("gitlab", "alice", identity={"provider": "gitlab", "account": "alice", "connection": "first"}),
+        person("gitlab", "alice", identity={"provider": "gitlab", "account": "alice", "connection": "second"}),
+        person("jira", "unused", identity=None, name="Source display name"),
+        person("jira", "unused", identity=None, name="Source display name"),
+    ])
+    assert filter_names(markup) == ["GitLab · alice", "GitLab · alice", "Source display name", "Source display name"]
+
+
+@pytest.mark.parametrize("identity", [None, {"provider": "jira", "account": ""}, {"provider": "other", "account": "a"}])
+def test_report_rejects_malformed_or_missing_identity(resources, identity):
+    tool = report_tool(resources)
+    card = person("jira", "alice", identity=identity)
+    if identity is None:
+        del card["identity"]
+    payload = {"title": "Title", "coverage": "Complete", "people": [card]}
+    assert tool.invoke(script_arguments(payload))["error"] == "INVALID_REPORT_DATA"
+    assert not (resources.root / "deliverables").exists()
+
+
 @pytest.mark.parametrize("asset", ["scripts/render_report.py", "templates/report.html", "templates/person.html"])
 def test_acp_report_rejects_a_changed_bundle(resources, asset):
     """Reject changed files despite the trusted name, and reject unapproved script calls."""
 
-    tools, _, _ = acp_runtime.prepare_acp_tools(
-        {"automation_deliverables_v1": True}, resources,
-        SimpleNamespace(workspace_path=str(resources.root), deliverable_max_bytes=20000),
-        None, None, lambda *_args: None,
-    )
-    run_script = next(tool for tool in tools if tool.name == "run_skill_script")
+    run_script = report_tool(resources)
     arguments = script_arguments({"title": "Title", "coverage": "Complete", "people": []})
     denied = run_script.invoke({**arguments, "script": "scripts/other.py"})
     assert denied["error"] == "AUTOMATION_SKILL_SCRIPT_NOT_APPROVED"

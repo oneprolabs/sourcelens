@@ -83,7 +83,11 @@ def automation_artifact_tools(resources, config, command):
         ),
     ]
     if report_skill:
-        tools.append(build_automation_report_tool(resources, config, report_skill))
+        tools.append(
+            build_automation_report_tool(
+                resources, config, report_skill, workspace_guide=command.get("workspace_guide") or ""
+            )
+        )
     return tools
 
 
