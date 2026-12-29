@@ -144,8 +144,8 @@
       <TurnstileWidget
         ref="pwTurnstileRef"
         @verified="onPwVerified"
-        @expired="pwTurnstileToken = ''"
-        @error="pwTurnstileToken = ''"
+        @expired="pwTurnstileToken = null"
+        @error="pwTurnstileToken = null"
       />
 
       <div
@@ -160,7 +160,7 @@
         variant="primary"
         class="w-full"
         :loading="loading"
-        :disabled="loading"
+        :disabled="passwordSubmitDisabled"
       >
         {{ loading ? t('auth.signingIn') : t('auth.signIn') }}
       </BaseButton>
@@ -265,11 +265,14 @@ const credentialError = computed(() =>
 const formData = reactive({ email: '', password: '' })
 const errors = reactive({ email: '', password: '' })
 
-const pwTurnstileToken = ref('')
+const pwTurnstileToken = ref(null)
 const pwTurnstileRef = ref(null)
+const passwordSubmitDisabled = computed(
+  () => loading.value || pwTurnstileToken.value === null
+)
 
 const onPwVerified = (token) => {
-  pwTurnstileToken.value = token || ''
+  pwTurnstileToken.value = token
 }
 
 const toggleMode = () => {
@@ -277,7 +280,7 @@ const toggleMode = () => {
 }
 
 const setMode = (value) => {
-  if (mode.value !== value) pwTurnstileToken.value = ''
+  if (mode.value !== value) pwTurnstileToken.value = null
   mode.value = value
   passwordVisible.value = false
   errorMessage.value = ''
@@ -301,7 +304,7 @@ const validateLogin = () => {
 }
 
 const handleLogin = async () => {
-  if (!validateLogin()) {
+  if (passwordSubmitDisabled.value || !validateLogin()) {
     return
   }
   loading.value = true
@@ -323,7 +326,7 @@ const handleLogin = async () => {
       t,
       'auth.loginError'
     )
-    pwTurnstileToken.value = ''
+    pwTurnstileToken.value = null
     pwTurnstileRef.value?.reset?.()
     loading.value = false
   }
