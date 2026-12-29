@@ -6,7 +6,7 @@ import {
   getVerificationErrorMessage
 } from '../src/utils/verificationError.js'
 
-async function loginComponent(responseData) {
+async function loginComponent(responseData, onLogin = () => {}) {
   const source = await readFile(
     new URL('../src/components/auth/LoginForm.vue', import.meta.url),
     'utf8'
@@ -25,15 +25,23 @@ async function loginComponent(responseData) {
     'defineProps',
     'getVerificationErrorMessage',
     'console',
-    `${script}\nreturn { handleLogin, formData, errorMessage, errorCode, loading, mode, setMode, passwordVisible };`
+    `${script}\nreturn {
+      handleLogin, formData, errorMessage, errorCode, loading, mode, setMode,
+      passwordVisible, onPwVerified, pwTurnstileRef, passwordSubmitDisabled
+    };`
   )
   const component = run(
-    () => ({}),
+    (get) => ({
+      get value() {
+        return get()
+      }
+    }),
     (value) => value,
     (value) => ({ value }),
     () => ({ t: (key) => key, locale: { value: 'en' } }),
     () => ({
-      login: async () => {
+      login: async (credentials) => {
+        onLogin(credentials)
         const error = new Error('Login failed')
         error.response = { data: responseData }
         throw error
@@ -52,6 +60,7 @@ async function failedPasswordLogin(responseData) {
   const component = await loginComponent(responseData)
   component.formData.email = 'test@example.com'
   component.formData.password = 'test-password'
+  component.onPwVerified('')
   await component.handleLogin()
   assert.equal(component.loading.value, false)
   return component.errorMessage.value
@@ -75,11 +84,55 @@ test('password login retains the server error code for contextual recovery', asy
   })
   component.formData.email = 'test@example.com'
   component.formData.password = 'test-password'
+  component.onPwVerified('')
   await component.handleLogin()
   assert.equal(component.errorCode.value, 'PASSWORD_LOGIN_LOCKED')
   component.setMode('code')
   assert.equal(component.errorCode.value, '')
   assert.equal(component.errorMessage.value, '')
+})
+
+test('password submission waits for verification and requires a fresh token after a failure', async () => {
+  const tokens = []
+  const component = await loginComponent({}, ({ turnstile_token }) =>
+    tokens.push(turnstile_token)
+  )
+  component.formData.email = 'test@example.com'
+  component.formData.password = 'test-password'
+  assert.equal(component.passwordSubmitDisabled.value, true)
+  await component.handleLogin()
+  assert.deepEqual(tokens, [])
+
+  component.onPwVerified('first-token')
+  assert.equal(component.passwordSubmitDisabled.value, false)
+  await Promise.all([component.handleLogin(), component.handleLogin()])
+  assert.deepEqual(tokens, ['first-token'])
+  assert.equal(component.passwordSubmitDisabled.value, true)
+  await component.handleLogin()
+  assert.deepEqual(tokens, ['first-token'])
+
+  component.onPwVerified('second-token')
+  assert.equal(component.passwordSubmitDisabled.value, false)
+  component.setMode('code')
+  component.setMode('password')
+  assert.equal(component.passwordSubmitDisabled.value, true)
+})
+
+test('password submission stays available after failure when verification is not required', async () => {
+  const tokens = []
+  const component = await loginComponent({}, ({ turnstile_token }) =>
+    tokens.push(turnstile_token)
+  )
+  component.formData.email = 'test@example.com'
+  component.formData.password = 'test-password'
+  component.pwTurnstileRef.value = { reset: () => component.onPwVerified('') }
+  component.onPwVerified('')
+
+  assert.equal(component.passwordSubmitDisabled.value, false)
+  await component.handleLogin()
+  assert.equal(component.passwordSubmitDisabled.value, false)
+  await component.handleLogin()
+  assert.deepEqual(tokens, ['', ''])
 })
 
 test('password login identifies human verification failures in both response formats', async () => {
