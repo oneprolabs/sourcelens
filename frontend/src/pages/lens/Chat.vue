@@ -1324,7 +1324,9 @@
                     <MarkdownRenderer
                       :content="messageContentForDisplay(message)"
                       :references="messageReferences(message)"
+                      :deliverables="message.output_files || NO_MESSAGE_FILES"
                       @reference-click="openInlineCitation(message, $event)"
+                      @deliverable-click="openInlineDeliverable"
                     />
                   </div>
                   <template v-else>
@@ -2169,6 +2171,7 @@
                     <MarkdownRenderer
                       :content="partialAnswer"
                       :streaming="showCursor"
+                      :deliverables="NO_MESSAGE_FILES"
                     />
                   </div>
                 </div>
@@ -2870,6 +2873,7 @@ const citationSourceLoading = ref(false)
 const citationSourceError = ref('')
 let citationRequestId = 0
 const NO_MESSAGE_REFERENCES = []
+const NO_MESSAGE_FILES = []
 const messageReferenceCache = new WeakMap()
 
 const RUN_POLL_INTERVAL_MS = 3000
@@ -6088,6 +6092,14 @@ const previewFile = ref(null)
 
 function openPreview(file) {
   previewFile.value = file
+}
+
+function openInlineDeliverable(file) {
+  if (isPreviewable(file)) {
+    openPreview(file)
+  } else {
+    void downloadOutputFile(file)
+  }
 }
 
 function messageContentForDisplay(message) {
