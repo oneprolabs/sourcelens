@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Password sign-in is now enabled only after any required human verification passes.
+zh-CN: 如果需要人机验证，通过后才能提交密码登录。
+es: Si se requiere verificación humana, solo podrás iniciar sesión con contraseña después de completarla.
