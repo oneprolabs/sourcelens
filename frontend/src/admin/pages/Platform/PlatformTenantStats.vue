@@ -531,6 +531,15 @@
                   @click="clearFilters"
                   >{{ t('management.platformStatsClearFilters') }}</BaseButton
                 >
+                <BaseButton
+                  v-else
+                  class="tenant-stats-empty-action tenant-stats-create"
+                  size="sm"
+                  @click="showCreateTenant = true"
+                >
+                  <Plus :size="14" :stroke-width="1.8" aria-hidden="true" />
+                  {{ t('management.createTenant.title') }}
+                </BaseButton>
               </div>
             </div>
             <PaginationBar
@@ -605,6 +614,11 @@
           </section>
         </div>
       </section>
+      <TenantCreateDrawer
+        :show="showCreateTenant"
+        @close="showCreateTenant = false"
+        @created="handleTenantCreated"
+      />
       <TenantSummaryDrawer
         :tenant="selectedTenant"
         :starting-tenant-id="startingTenantId"
@@ -625,6 +639,7 @@ import {
   Download,
   Layers,
   MessageSquare,
+  Plus,
   Search,
   X,
   Zap
@@ -641,8 +656,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import PaginationBar from '@/components/ui/PaginationBar.vue'
 import RowActionMenu from '@/components/ui/RowActionMenu.vue'
 import { getPlatformTenantStats, getPlatformTenants } from '@/api/platform'
+import { useToast } from '@/composables/useToast'
 import { sumTenantCosts } from './tenantStatsCosts'
 import { useEnterTenant } from './useEnterTenant'
+import TenantCreateDrawer from './TenantCreateDrawer.vue'
 import TenantSummaryDrawer from './TenantSummaryDrawer.vue'
 
 const { t, locale } = useI18n()
@@ -676,6 +693,7 @@ const search = ref('')
 const searchTerm = computed(() => search.value.trim())
 const searchInput = ref(null)
 const pageHeading = ref(null)
+const showCreateTenant = ref(false)
 const statusFilter = ref('')
 const sortKey = ref('run_count')
 const sortDir = ref('desc')
@@ -1113,6 +1131,22 @@ async function fetchStats(retryButton) {
   }
 }
 
+async function handleTenantCreated(result, setupMode) {
+  showCreateTenant.value = false
+  const { showSuccess, showError } = useToast()
+  const options = { placement: 'bottom' }
+  if (result.invitation_delivered)
+    showSuccess(t('management.createTenant.created'), undefined, options)
+  else
+    showError(t('management.createTenant.deliveryFailed'), undefined, options)
+
+  await fetchStats()
+  if (setupMode === 'proxy') await enterTenant(result.tenant?.uuid)
+  await nextTick()
+  if (document.activeElement === document.body)
+    pageHeading.value?.focus({ preventScroll: true })
+}
+
 onMounted(fetchStats)
 </script>
 
@@ -1538,6 +1572,17 @@ onMounted(fetchStats)
   box-shadow: none;
 }
 @media (hover: hover) {
+  .tenant-stats-empty .tenant-stats-create[data-variant='primary']:hover {
+    background: #6384f4;
+  }
+  :global(
+    :root[data-theme='dark']
+      .tenant-stats-empty
+      .tenant-stats-create[data-variant='primary']:hover
+  ) {
+    background: #849df7;
+    filter: brightness(1.08);
+  }
   .tenant-stats-empty .tenant-stats-retry[data-variant='primary']:hover {
     background: var(--tenant-stats-retry-bg);
     filter: brightness(1.08);

@@ -1,0 +1,5 @@
+type: improvement
+audience: admin
+en: "Platform administrators can create the first tenant from the empty tenant statistics page."
+zh-CN: "平台管理员可在租户统计的空页面上创建首个租户。"
+es: "Los administradores de la plataforma pueden crear el primer inquilino desde la página vacía de estadísticas."
