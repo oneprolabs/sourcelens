@@ -1788,6 +1788,7 @@
       </Transition>
       <FilePreviewModal
         :file="previewFile"
+        allow-html-links
         @close="closePreview"
         @download="downloadOutputFile"
       />

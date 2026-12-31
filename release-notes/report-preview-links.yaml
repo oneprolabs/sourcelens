@@ -1,0 +1,5 @@
+type: fix
+audience: user
+en: Web links in report previews now open in a new tab without closing the report.
+zh-CN: 预览报告时，点击正文中的网页链接会在新标签页打开，原报告保持打开。
+es: Los enlaces web de la vista previa se abren en una pestaña nueva sin cerrar el informe.

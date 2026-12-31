@@ -2547,6 +2547,7 @@
     <FilePreviewModal
       v-if="chatRouteActive"
       :file="previewFile"
+      allow-html-links
       @close="closePreview"
       @download="downloadOutputFile"
     />
