@@ -383,6 +383,7 @@
     <FilePreviewModal
       v-if="reportRouteActive"
       :file="previewFile"
+      allow-html-links
       :allow-html-source="!!previewFile && isHtmlFile(previewFile)"
       :show-html-preview-note="false"
       @close="previewIndex = -1"

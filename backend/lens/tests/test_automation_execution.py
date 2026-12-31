@@ -13,12 +13,12 @@ from agentcore_metering.adapters.django.models import LLMConfig
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, close_old_connections, connection, transaction
-from django.test import TransactionTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from django.utils import timezone
 from lens.automation import dispatch_task, start_trial, validate_automation_run
 from lens.assistant_lifecycle import create_assistant_session
 from lens.automation_notifications import deliver_once
-from lens.automation_reports import finalize_execution
+from lens.automation_reports import finalize_execution, report_html
 from lens.datasource.snapshots import capture_session_datasources
 from lens.execution import execute_answer_run
 from lens.execution_profiles import (
@@ -79,6 +79,24 @@ COVERAGE_ONLY = {
     "assessment": {"execution": "completed", "coverage": "incomplete", "review": "not_requested"},
     "warnings": ["evidence_incomplete"],
 }
+
+
+class ReportPreviewTests(SimpleTestCase):
+    """Check the rendered report body before it reaches the preview iframe."""
+
+    def test_markdown_keeps_web_links_without_enabling_embedded_html_or_images(self):
+        """Only explicit HTTP(S) links should reach the preview."""
+
+        content = (
+            "[Ticket](https://example.org/42?a=1&b=2#notes) [Build](http://example.org/build) "
+            "[Bad](javascript:alert) [Local](/admin) ![Image](https://example.org/img) "
+            '<a href="https://example.org/raw">Raw</a>'
+        )
+        body = report_html("Report", content, "notes.md")
+        self.assertIn('<a href="https://example.org/42?a=1&amp;b=2#notes">Ticket</a>', body)
+        self.assertIn('<a href="http://example.org/build">Build</a>', body)
+        self.assertEqual(body.count('<a href="'), 2)
+        self.assertNotIn("<img", body)
 
 
 class AutomationExecutionTests(TransactionTestCase):

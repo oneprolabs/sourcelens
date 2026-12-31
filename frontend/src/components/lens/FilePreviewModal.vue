@@ -18,6 +18,7 @@ const props = defineProps({
   // The delivered file to preview, or null when the modal is closed.
   file: { type: Object, default: null },
   drawer: { type: Boolean, default: false },
+  allowHtmlLinks: { type: Boolean, default: false },
   allowHtmlSource: { type: Boolean, default: true },
   showHtmlPreviewNote: { type: Boolean, default: true }
 })
@@ -257,12 +258,30 @@ function buildHtmlPreviewDocument(source) {
   document
     .querySelectorAll('script, base, meta[http-equiv="refresh"]')
     .forEach((element) => element.remove())
-  document.querySelectorAll('a[href], area[href]').forEach((element) => {
-    element.removeAttribute('href')
+  document.querySelectorAll('a, area').forEach((element) => {
+    const href = element.getAttribute('href')?.trim() || ''
+    element.removeAttribute('xlink:href')
+    element.removeAttribute('download')
+    element.removeAttribute('ping')
+    element.removeAttribute('attributionsrc')
+    if (props.allowHtmlLinks && href.startsWith('#')) {
+      // Bare fragments in srcdoc resolve against the parent application's URL.
+      element.setAttribute('href', `about:srcdoc${href}`)
+      element.setAttribute('target', '_self')
+    } else if (
+      props.allowHtmlLinks &&
+      /^https?:\/\//i.test(href) &&
+      URL.canParse(href)
+    ) {
+      element.setAttribute('target', '_blank')
+      element.setAttribute('rel', 'noopener noreferrer')
+    } else {
+      element.removeAttribute('href')
+    }
   })
   const policy =
     "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline' data:; " +
-    "font-src data:; form-action 'none'; base-uri 'none'; navigate-to 'none'"
+    "font-src data:; form-action 'none'; base-uri 'none'"
   const policyTag = `<meta http-equiv="Content-Security-Policy" content="${policy}">`
   document.head.insertAdjacentHTML('afterbegin', policyTag)
   return `<!doctype html>${document.documentElement.outerHTML}`
@@ -638,7 +657,11 @@ onUnmounted(() => {
             :title="file.filename"
             class="preview-frame"
             tabindex="-1"
-            sandbox=""
+            :sandbox="
+              allowHtmlLinks
+                ? 'allow-popups allow-popups-to-escape-sandbox'
+                : ''
+            "
           ></iframe>
 
           <div v-else-if="kind === 'xlsx'" class="preview-xlsx">

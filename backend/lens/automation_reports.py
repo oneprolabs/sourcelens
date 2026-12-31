@@ -112,14 +112,21 @@ def safe_markdown(content):
 
 
 def report_html(title, content, filename):
-    """Render a standalone document with inert formatting only."""
+    """Render a static document with web links but no active content."""
 
     extension = PurePath(filename).suffix.lower()
     if extension in {".md", ".markdown"}:
-        content = markdown.markdown(safe_markdown(content), extensions=["tables", "fenced_code"])
+        content = content.replace("<", "&lt;").replace(">", "&gt;")
+        content = markdown.markdown(content, extensions=["tables", "fenced_code"])
     elif extension not in {".html", ".htm"}:
         content = f"<pre>{escape(content)}</pre>"
-    body = bleach.clean(content, tags=REPORT_TAGS, attributes={}, protocols=[], strip=True)
+    body = bleach.clean(
+        content,
+        tags=[*REPORT_TAGS, "a"],
+        attributes={"a": lambda tag, name, value: name == "href" and value.lower().startswith(("https://", "http://"))},
+        protocols=["https", "http"],
+        strip=True,
+    )
     return (
         '<!doctype html><html><head><meta charset="utf-8">'
         f'<meta http-equiv="Content-Security-Policy" content="{REPORT_CSP}">'
